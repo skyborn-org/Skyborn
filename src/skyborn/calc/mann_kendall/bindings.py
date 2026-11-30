@@ -39,6 +39,7 @@ _grouped_sen_slope_kernel = _kernel_handles["_grouped_sen_slope_kernel"]
 _grouped_correlated_stats_kernel = _kernel_handles["_grouped_correlated_stats_kernel"]
 _partial_stats_kernel = _kernel_handles["_partial_stats_kernel"]
 _partial_stats_sen_kernel = _kernel_handles["_partial_stats_sen_kernel"]
+_mk_partial_batch_v2_kernel = _kernel_handles["_mk_partial_batch_v2_kernel"]
 
 
 def _score_variance_batch(

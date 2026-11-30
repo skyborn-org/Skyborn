@@ -7,12 +7,14 @@ the single-series MK families implemented in the core module.
 """
 
 import warnings
-from typing import Any, Dict, Optional, Union
+from typing import Dict, Optional, Union
 
 import numpy as np
 import scipy.stats as stats
 import xarray as xr
 
+from . import bindings as _bindings
+from ._compiled import _as_v2_float_array
 from .bindings import _partial_stats_batch, _partial_stats_sen_batch, _sen_slope_batch
 from .regression import (
     _linregress_slope_batch,
@@ -195,7 +197,7 @@ def partial_mann_kendall_test(
 
     with np.errstate(divide="ignore", invalid="ignore"):
         z = s_value / np.sqrt(var_s)
-    p_value = 2.0 * (1.0 - stats.norm.cdf(abs(z)))
+    p_value = 2.0 * stats.norm.sf(abs(z))
     h = bool(abs(z) > stats.norm.ppf(1.0 - alpha / 2.0)) if np.isfinite(z) else False
 
     slope, intercept, std_error = _response_trend_scalar(response, normalized_method)
@@ -260,16 +262,37 @@ def partial_mann_kendall_multidim(
         raise ValueError("String axis names are only supported for xarray inputs.")
 
     normalized_method = _validate_partial_method(method)
-    response_time_first, cov_time_first = _broadcast_numpy_covariate(
-        np.asarray(data, dtype=np.float64),
-        np.asarray(covariate, dtype=np.float64),
-        int(axis),
-    )
+    v2_kernel = _bindings._mk_partial_batch_v2_kernel
+    time_axis = int(axis)
+
+    if v2_kernel is not None:
+        response_arr = _as_v2_float_array(data)
+        cov_arr = _as_v2_float_array(covariate)
+    else:
+        response_arr = np.asarray(data, dtype=np.float64)
+        cov_arr = np.asarray(covariate, dtype=np.float64)
+
+    response_time_first = np.moveaxis(response_arr, time_axis, 0)
+    if cov_arr.ndim == 1:
+        if cov_arr.shape[0] != response_time_first.shape[0]:
+            raise ValueError(
+                "1D covariate must have the same length as the response time axis."
+            )
+        cov_is_1d = True
+        cov_time_first = None
+    elif cov_arr.shape == response_arr.shape:
+        cov_is_1d = False
+        cov_time_first = np.moveaxis(cov_arr, time_axis, 0)
+    else:
+        raise ValueError(
+            "For NumPy inputs, covariate must be 1D with the same time length or "
+            "have the same shape as data."
+        )
 
     if response_time_first.ndim == 1:
         return partial_mann_kendall_test(
             response_time_first,
-            cov_time_first,
+            cov_arr if cov_is_1d else cov_time_first,
             alpha=alpha,
             method=normalized_method,
         )
@@ -279,7 +302,7 @@ def partial_mann_kendall_multidim(
     n_points = int(np.prod(spatial_shape))
 
     response_2d = response_time_first.reshape(time_steps, n_points)
-    cov_2d = cov_time_first.reshape(time_steps, n_points)
+    z_crit = float(stats.norm.ppf(1.0 - alpha / 2.0))
 
     results_flat = {
         "trend": np.full(n_points, np.nan, dtype=np.float64),
@@ -295,12 +318,61 @@ def partial_mann_kendall_multidim(
         "n_dropped": np.full(n_points, float(time_steps), dtype=np.float64),
     }
 
+    if n_points == 0:
+        return {
+            key: values.reshape(spatial_shape) for key, values in results_flat.items()
+        }
+
     if chunk_size is None:
         max_memory_mb = 200
         bytes_per_series = max(1, time_steps) * 8 * 6
         chunk_size = max(
             100, min(n_points, (max_memory_mb * 1024 * 1024) // bytes_per_series)
         )
+
+    if v2_kernel is not None:
+        method_kind = 0 if normalized_method == "theilslopes" else 1
+        cov_2d = None if cov_is_1d else cov_time_first.reshape(time_steps, n_points)
+        for start_idx in range(0, n_points, chunk_size):
+            end_idx = min(start_idx + chunk_size, n_points)
+            response_chunk = response_2d[:, start_idx:end_idx]
+            cov_arg = cov_arr if cov_is_1d else cov_2d[:, start_idx:end_idx]
+            (
+                trend,
+                h,
+                p,
+                z,
+                tau,
+                s,
+                var_s,
+                intercept,
+                std_error,
+                n_vals,
+                n_dropped,
+            ) = v2_kernel(response_chunk, cov_arg, method_kind, z_crit)
+            results_flat["trend"][start_idx:end_idx] = trend
+            results_flat["h"][start_idx:end_idx] = np.asarray(h, dtype=bool)
+            results_flat["p"][start_idx:end_idx] = p
+            results_flat["z"][start_idx:end_idx] = z
+            results_flat["tau"][start_idx:end_idx] = tau
+            results_flat["s"][start_idx:end_idx] = s
+            results_flat["var_s"][start_idx:end_idx] = var_s
+            results_flat["intercept"][start_idx:end_idx] = intercept
+            results_flat["std_error"][start_idx:end_idx] = std_error
+            results_flat["n"][start_idx:end_idx] = n_vals
+            results_flat["n_dropped"][start_idx:end_idx] = n_dropped
+        return {
+            key: values.reshape(spatial_shape) for key, values in results_flat.items()
+        }
+
+    if cov_is_1d:
+        cov_shape = (cov_arr.shape[0],) + (1,) * (response_time_first.ndim - 1)
+        cov_2d = np.broadcast_to(
+            cov_arr.reshape(cov_shape),
+            response_time_first.shape,
+        ).reshape(time_steps, n_points)
+    else:
+        cov_2d = cov_time_first.reshape(time_steps, n_points)
 
     for start_idx in range(0, n_points, chunk_size):
         end_idx = min(start_idx + chunk_size, n_points)
@@ -310,6 +382,8 @@ def partial_mann_kendall_multidim(
         joint_valid_counts = np.sum(
             np.isfinite(response_chunk) & np.isfinite(cov_chunk), axis=0
         )
+        results_flat["n"][start_idx:end_idx] = joint_valid_counts
+        results_flat["n_dropped"][start_idx:end_idx] = time_steps - joint_valid_counts
         valid_series = joint_valid_counts >= 3
         if not np.any(valid_series):
             continue
@@ -347,8 +421,8 @@ def partial_mann_kendall_multidim(
 
             with np.errstate(divide="ignore", invalid="ignore"):
                 z_values = partial_stats["s"] / np.sqrt(partial_stats["var_s"])
-            p_values = 2.0 * (1.0 - stats.norm.cdf(np.abs(z_values)))
-            h_values = np.abs(z_values) > stats.norm.ppf(1.0 - alpha / 2.0)
+            p_values = 2.0 * stats.norm.sf(np.abs(z_values))
+            h_values = np.abs(z_values) > z_crit
 
             global_clean = start_idx + clean_local
             results_flat["trend"][global_clean] = response_trend["trend"]
@@ -375,14 +449,7 @@ def partial_mann_kendall_multidim(
             for key, value in result.items():
                 results_flat[key][global_idx] = value
 
-    return {
-        key: (
-            values.reshape(spatial_shape)
-            if key != "h"
-            else values.reshape(spatial_shape)
-        )
-        for key, values in results_flat.items()
-    }
+    return {key: values.reshape(spatial_shape) for key, values in results_flat.items()}
 
 
 def partial_mann_kendall_xarray(
@@ -396,12 +463,15 @@ def partial_mann_kendall_xarray(
     data_aligned, covariate_aligned = xr.align(
         data, covariate, join="exact", copy=False
     )
-    covariate_broadcast = covariate_aligned.broadcast_like(data_aligned)
+    if covariate_aligned.dims == (dim,) or covariate_aligned.dims == data_aligned.dims:
+        covariate_values = covariate_aligned.values
+    else:
+        covariate_values = covariate_aligned.broadcast_like(data_aligned).values
 
     time_axis = data_aligned.get_axis_num(dim)
     results = partial_mann_kendall_multidim(
         data_aligned.values,
-        covariate_broadcast.values,
+        covariate_values,
         axis=time_axis,
         alpha=alpha,
         method=method,
