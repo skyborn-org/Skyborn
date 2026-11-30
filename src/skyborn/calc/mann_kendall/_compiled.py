@@ -15,6 +15,9 @@ _KERNEL_ENTRY_POINTS = {
     "_grouped_correlated_stats_kernel": "grouped_correlated_stats_batch",
     "_partial_stats_kernel": "partial_stats_batch",
     "_partial_stats_sen_kernel": "partial_stats_sen_batch",
+    "_mk_batch_v2_kernel": "mk_batch_v2",
+    "_mk_grouped_batch_v2_kernel": "mk_grouped_batch_v2",
+    "_mk_partial_batch_v2_kernel": "mk_partial_batch_v2",
 }
 
 
@@ -85,6 +88,16 @@ def _as_core_input_2d(data_2d: np.ndarray) -> np.ndarray:
     if array.flags.f_contiguous:
         return array
     return np.asfortranarray(array)
+
+
+def _as_v2_float_array(data, ndim: Optional[int] = None) -> np.ndarray:
+    """Return a native f32/f64 ndarray view without copying compatible inputs."""
+    array = np.asarray(data)
+    if ndim is not None and array.ndim != ndim:
+        raise ValueError(f"Expected a {ndim}D array for Mann-Kendall v2 kernels.")
+    if array.dtype not in (np.float32, np.float64) or not array.dtype.isnative:
+        array = array.astype(np.float64)
+    return array
 
 
 def _require_kernel(function, function_name: str):

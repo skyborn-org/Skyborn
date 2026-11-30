@@ -2997,6 +2997,7 @@ class TestMannKendallComprehensive:
         def _boom(*args, **kwargs):
             raise RuntimeError("boom")
 
+        monkeypatch.setattr(mann_kendall_module, "_mk_grouped_batch_v2_kernel", None)
         monkeypatch.setattr(mann_kendall_module, "mann_kendall_test", _boom)
         recovered = _vectorized_grouped_mk_test(
             np.array(
@@ -3380,6 +3381,7 @@ class TestMannKendallComprehensive:
         def _raise_once(*args, **kwargs):
             raise RuntimeError("boom")
 
+        monkeypatch.setattr(mann_kendall_module, "_mk_batch_v2_kernel", None)
         monkeypatch.setattr(mann_kendall_module, "mann_kendall_test", _raise_once)
         result = _vectorized_mk_test(data, method="theilslopes", test="original")
         assert np.isnan(result["trend"][1])
@@ -3425,9 +3427,12 @@ class TestMannKendallComprehensive:
         def _boom(*args, **kwargs):
             raise RuntimeError("boom")
 
-        monkeypatch.setattr(mann_kendall_module, "mann_kendall_test", _boom)
-        result = _dask_mann_kendall(data, dim="time", alpha=0.05, method="theilslopes")
-        assert np.all(np.isnan(result["trend"]))
+        with monkeypatch.context() as mp:
+            mp.setattr(mann_kendall_module, "_vectorized_mk_test", _boom)
+            result = _dask_mann_kendall(
+                data, dim="time", alpha=0.05, method="theilslopes"
+            )
+            assert np.all(np.isnan(result["trend"]))
 
         # Test lines 555-558 - chunk processing edge cases
         # Test with chunk size larger than data
@@ -4392,6 +4397,212 @@ class TestMannKendallComprehensive:
             lag=1,
         )
         assert np.isnan(corrected).all()
+
+    @pytest.mark.parametrize("method", ["theilslopes", "linregress"])
+    def test_dask_batch_parity_with_numpy_and_f32(self, method):
+        """Dask map_blocks should match eager xarray/numpy on f64 and f32 with NaNs."""
+        rng = np.random.default_rng(1234)
+        base = rng.normal(size=(24, 6, 8)) + np.linspace(0.0, 1.5, 24)[:, None, None]
+        base[3, 1, 2] = np.nan
+        base[10, 1, 2] = np.nan
+        base[:, 0, 0] = np.nan
+        base[1:, 4, 5] = np.nan
+
+        for dtype in (np.float64, np.float32):
+            arr = np.ascontiguousarray(base.astype(dtype))
+            da_xr = xr.DataArray(
+                arr,
+                dims=["time", "lat", "lon"],
+                coords={
+                    "time": np.arange(24),
+                    "lat": np.arange(6),
+                    "lon": np.arange(8),
+                },
+            ).chunk({"time": -1, "lat": 3, "lon": 4})
+
+            eager = mann_kendall_xarray(
+                da_xr, dim="time", method=method, use_dask=False
+            )
+            dask_res = mann_kendall_xarray(
+                da_xr, dim="time", method=method, use_dask=True
+            )
+
+            assert dask_res["h"].dtype == bool
+            np.testing.assert_array_equal(dask_res["h"].values, eager["h"].values)
+            for key in ("trend", "p", "z", "tau", "std_error"):
+                np.testing.assert_allclose(
+                    dask_res[key].values,
+                    eager[key].values,
+                    rtol=0.0,
+                    atol=1e-12,
+                    equal_nan=True,
+                )
+
+    @pytest.mark.parametrize(
+        ("test_name", "extra_kwargs"),
+        [
+            ("original", {}),
+            ("yue_wang", {"lag": 4}),
+            ("hamed_rao", {"lag": 4}),
+            ("pre_whitening", {}),
+            ("trend_free_pre_whitening", {}),
+            ("seasonal", {"period": 6}),
+            ("correlated_seasonal", {"period": 6}),
+        ],
+    )
+    @pytest.mark.parametrize("method", ["theilslopes", "linregress"])
+    def test_f32_c_order_and_nan_parity_across_variants(
+        self, monkeypatch, test_name, extra_kwargs, method
+    ):
+        """f32 C-order and NaN columns must match f64 and v1/scalar references."""
+        rng = np.random.default_rng(77)
+        arr_f32 = np.ascontiguousarray(
+            (
+                rng.normal(size=(24, 3, 4))
+                + np.linspace(0.0, 2.0, 24)[:, None, None]
+            ).astype(np.float32)
+        )
+        # Inject NaNs, constant column, and insufficient column
+        arr_f32[2, 0, 1] = np.nan
+        arr_f32[11, 0, 1] = np.nan
+        arr_f32[17, 1, 2] = np.nan
+        arr_f32[:, 2, 0] = 3.5
+        arr_f32[2:, 2, 3] = np.nan
+
+        arr_f64 = arr_f32.astype(np.float64)
+        res_f32 = mann_kendall_multidim(
+            arr_f32, axis=0, method=method, test=test_name, **extra_kwargs
+        )
+        res_f64 = mann_kendall_multidim(
+            arr_f64, axis=0, method=method, test=test_name, **extra_kwargs
+        )
+
+        # Verify v1 fallback parity explicitly as well
+        with monkeypatch.context() as mp:
+            mp.setattr(mann_kendall_module, "_mk_batch_v2_kernel", None)
+            res_v1 = mann_kendall_multidim(
+                arr_f64, axis=0, method=method, test=test_name, **extra_kwargs
+            )
+
+        assert res_f32["h"].dtype == bool
+        np.testing.assert_array_equal(res_f32["h"], res_f64["h"])
+        np.testing.assert_array_equal(res_f64["h"], res_v1["h"])
+        for key in ("trend", "p", "z", "tau", "std_error"):
+            np.testing.assert_allclose(
+                res_f32[key], res_f64[key], rtol=0.0, atol=1e-12, equal_nan=True
+            )
+            np.testing.assert_allclose(
+                res_f64[key], res_v1[key], rtol=0.0, atol=1e-12, equal_nan=True
+            )
+
+    @pytest.mark.parametrize("test_name", ["multivariate", "correlated_multivariate"])
+    @pytest.mark.parametrize("method", ["theilslopes", "linregress"])
+    def test_grouped_f32_and_nan_parity(self, monkeypatch, test_name, method):
+        """Grouped MK must match across f32 C-order, NaNs, and v1 fallback."""
+        rng = np.random.default_rng(91)
+        arr_f32 = np.ascontiguousarray(
+            (
+                rng.normal(size=(12, 3, 2, 2))
+                + np.linspace(0.0, 2.0, 12)[:, None, None, None]
+            ).astype(np.float32)
+        )
+        arr_f32[1, 0, 0, 1] = np.nan
+        arr_f32[5, 2, 0, 1] = np.nan
+        arr_f32[:, :, 1, 0] = 2.0
+        arr_f32[1:, :, 1, 1] = np.nan
+
+        arr_f64 = arr_f32.astype(np.float64)
+        res_f32 = mann_kendall_multidim(
+            arr_f32, axis=0, group_axis=1, method=method, test=test_name
+        )
+        res_f64 = mann_kendall_multidim(
+            arr_f64, axis=0, group_axis=1, method=method, test=test_name
+        )
+        with monkeypatch.context() as mp:
+            mp.setattr(mann_kendall_module, "_mk_grouped_batch_v2_kernel", None)
+            res_v1 = mann_kendall_multidim(
+                arr_f64, axis=0, group_axis=1, method=method, test=test_name
+            )
+
+        assert res_f32["h"].dtype == bool
+        np.testing.assert_array_equal(res_f32["h"], res_f64["h"])
+        np.testing.assert_array_equal(res_f64["h"], res_v1["h"])
+        for key in ("trend", "p", "z", "tau", "std_error"):
+            np.testing.assert_allclose(
+                res_f32[key], res_f64[key], rtol=0.0, atol=1e-12, equal_nan=True
+            )
+            np.testing.assert_allclose(
+                res_f64[key], res_v1[key], rtol=0.0, atol=1e-12, equal_nan=True
+            )
+
+    @pytest.mark.parametrize("method", ["theilslopes", "linregress"])
+    def test_partial_1d_covariate_f32_nan_and_xarray_parity(self, monkeypatch, method):
+        """Partial MK with 1D covariate must match across f32, NaNs, xarray, and v1."""
+        rng = np.random.default_rng(314)
+        resp_f32 = np.ascontiguousarray(
+            (
+                rng.normal(size=(16, 3, 4))
+                + np.linspace(0.0, 2.5, 16)[:, None, None]
+            ).astype(np.float32)
+        )
+        cov_1d_f32 = np.ascontiguousarray(
+            (np.linspace(0.0, 1.5, 16) + rng.normal(scale=0.2, size=16)).astype(
+                np.float32
+            )
+        )
+        resp_f32[2, 0, 1] = np.nan
+        resp_f32[9, 0, 1] = np.nan
+        cov_1d_f32[5] = np.nan
+        resp_f32[2:, 2, 3] = np.nan
+
+        resp_f64 = resp_f32.astype(np.float64)
+        cov_1d_f64 = cov_1d_f32.astype(np.float64)
+
+        res_f32 = partial_mann_kendall_multidim(
+            resp_f32, cov_1d_f32, axis=0, method=method, chunk_size=5
+        )
+        res_f64 = partial_mann_kendall_multidim(
+            resp_f64, cov_1d_f64, axis=0, method=method
+        )
+        with monkeypatch.context() as mp:
+            mp.setattr(bindings_module, "_mk_partial_batch_v2_kernel", None)
+            res_v1 = partial_mann_kendall_multidim(
+                resp_f64, cov_1d_f64, axis=0, method=method
+            )
+
+        da_resp = xr.DataArray(
+            resp_f32,
+            dims=["time", "lat", "lon"],
+            coords={"time": np.arange(16), "lat": np.arange(3), "lon": np.arange(4)},
+        )
+        da_cov = xr.DataArray(cov_1d_f32, dims=["time"], coords={"time": np.arange(16)})
+        res_xr = partial_mann_kendall_xarray(da_resp, da_cov, dim="time", method=method)
+
+        assert res_f32["h"].dtype == bool
+        np.testing.assert_array_equal(res_f32["h"], res_f64["h"])
+        np.testing.assert_array_equal(res_f64["h"], res_v1["h"])
+        np.testing.assert_array_equal(res_xr["h"].values, res_f32["h"])
+        for key in (
+            "trend",
+            "p",
+            "z",
+            "tau",
+            "s",
+            "var_s",
+            "intercept",
+            "std_error",
+            "n",
+            "n_dropped",
+        ):
+            np.testing.assert_allclose(
+                res_f32[key], res_f64[key], rtol=0.0, atol=1e-12, equal_nan=True
+            )
+            np.testing.assert_allclose(
+                res_f64[key], res_v1[key], rtol=0.0, atol=1e-12, equal_nan=True
+            )
+            np.testing.assert_allclose(
+                res_xr[key].values, res_f32[key], rtol=0.0, atol=1e-12, equal_nan=True
+            )
 
 
 if __name__ == "__main__":

@@ -66,6 +66,7 @@ from dask.diagnostics import ProgressBar
 
 from ._compiled import (
     _as_core_input_2d,
+    _as_v2_float_array,
     _load_core_module_from,
     _require_kernel,
     _resolve_kernel_handles,
@@ -103,6 +104,27 @@ __all__ = [
 
 
 _GROUPED_TESTS = {"multivariate", "regional", "correlated_multivariate"}
+
+_V2_TEST_KINDS = {
+    "original": 0,
+    "yue_wang": 1,
+    "hamed_rao": 2,
+    "pre_whitening": 3,
+    "trend_free_pre_whitening": 4,
+    "seasonal": 5,
+    "correlated_seasonal": 6,
+}
+
+_V2_GROUPED_TEST_KINDS = {
+    "multivariate": 0,
+    "regional": 0,
+    "correlated_multivariate": 1,
+}
+
+_V2_METHOD_KINDS = {
+    "theilslopes": 0,
+    "linregress": 1,
+}
 
 
 def _normalize_test_name(test: str) -> str:
@@ -171,6 +193,8 @@ _hamed_rao_slope_kernel = _kernel_handles["_hamed_rao_slope_kernel"]
 _sen_slope_kernel = _kernel_handles["_sen_slope_kernel"]
 _grouped_sen_slope_kernel = _kernel_handles["_grouped_sen_slope_kernel"]
 _grouped_correlated_stats_kernel = _kernel_handles["_grouped_correlated_stats_kernel"]
+_mk_batch_v2_kernel = _kernel_handles["_mk_batch_v2_kernel"]
+_mk_grouped_batch_v2_kernel = _kernel_handles["_mk_grouped_batch_v2_kernel"]
 
 
 def _kernels_ready() -> bool:
@@ -251,13 +275,19 @@ def _yue_wang_score_variance_slope_batch(
 
 
 def _hamed_rao_score_variance_slope_batch(
-    data_2d: np.ndarray, alpha: float, lag: int
+    data_2d: np.ndarray,
+    alpha: float,
+    lag: int,
+    z_crit: Optional[float] = None,
 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Run the compiled Hamed-Rao score/variance/slope kernel."""
     kernel = _require_kernel(
         _hamed_rao_slope_kernel, "mk_hamed_rao_score_var_sen_batch"
     )
-    interval = float(stats.norm.ppf(1 - alpha / 2) / np.sqrt(data_2d.shape[0]))
+    critical = (
+        float(stats.norm.ppf(1 - alpha / 2)) if z_crit is None else float(z_crit)
+    )
+    interval = float(critical / np.sqrt(data_2d.shape[0]))
     s_values, var_values, slopes = kernel(
         _as_core_input_2d(data_2d), interval, int(lag)
     )
@@ -429,7 +459,7 @@ def mann_kendall_test(
             else:
                 z = (S + 1) / np.sqrt(var_s)
 
-        p_value = 2 * (1 - stats.norm.cdf(abs(z)))
+        p_value = 2 * stats.norm.sf(abs(z))
         h = abs(z) > stats.norm.ppf(1 - alpha / 2)
         tau = S / denom if denom != 0.0 else np.nan
         grouped_x = _grouped_time_index(
@@ -501,7 +531,7 @@ def mann_kendall_test(
             with np.errstate(divide="ignore", invalid="ignore"):
                 z = S / np.sqrt(var_s)
 
-        p_value = 2 * (1 - stats.norm.cdf(abs(z)))
+        p_value = 2 * stats.norm.sf(abs(z))
         h = abs(z) > stats.norm.ppf(1 - alpha / 2)
         tau = S / denom if denom != 0.0 else np.nan
         finite_index = np.arange(season_values.size, dtype=np.float64)[finite_mask]
@@ -535,61 +565,61 @@ def mann_kendall_test(
     if method not in {"theilslopes", "linregress"}:
         raise ValueError(f"Unknown method: {method}. Use 'theilslopes' or 'linregress'")
 
-    if method == "theilslopes":
-        slope = float(_sen_slope_batch(y.reshape(-1, 1))[0])
-        intercept = np.median(y) - slope * np.median(x)
-    else:
+    z_crit = float(stats.norm.ppf(1 - alpha / 2))
+    y_col = y.reshape(-1, 1)
+
+    if method == "linregress":
         slope, intercept = stats.linregress(x, y)[:2]
+    elif test_name in {"pre_whitening", "trend_free_pre_whitening"}:
+        slope = float(_sen_slope_batch(y_col)[0])
 
     if test_name == "pre_whitening":
         stat_n = n - 1
-        s_values, var_values = _pre_whiten_score_variance_batch(y.reshape(-1, 1))
+        s_values, var_values = _pre_whiten_score_variance_batch(y_col)
         S = int(np.rint(s_values[0]))
         var_s = float(var_values[0])
     elif test_name == "yue_wang":
         lag_limit = _autocorr_lag_limit(n, lag)
         if lag is None and method == "theilslopes":
-            S_values, var_values, _ = _score_variance_slope_batch(
-                y.reshape(-1, 1), modified=True
+            S_values, var_values, slopes = _score_variance_slope_batch(
+                y_col, modified=True
             )
+            slope = float(slopes[0])
             var_s = float(var_values[0])
         elif lag is None:
-            S_values, var_values = _score_variance_batch(
-                y.reshape(-1, 1), modified=True
-            )
+            S_values, var_values = _score_variance_batch(y_col, modified=True)
             var_s = float(var_values[0])
         else:
             S_values, var_values, correction_slopes = (
-                _yue_wang_score_variance_slope_batch(y.reshape(-1, 1), lag_limit)
+                _yue_wang_score_variance_slope_batch(y_col, lag_limit)
             )
             var_s = float(var_values[0])
             if method == "theilslopes":
                 slope = float(correction_slopes[0])
-                intercept = np.median(y) - slope * np.median(x)
         S = int(np.rint(S_values[0]))
         stat_n = n
     elif test_name == "trend_free_pre_whitening":
         stat_n = n - 1
         s_values, var_values = _trend_free_pre_whiten_score_variance_batch(
-            y.reshape(-1, 1), np.asarray([slope], dtype=np.float64)
+            y_col, np.asarray([slope], dtype=np.float64)
         )
         S = int(np.rint(s_values[0]))
         var_s = float(var_values[0])
     elif test_name == "hamed_rao":
         lag_limit = _autocorr_lag_limit(n, lag)
         s_values, var_values, correction_slopes = _hamed_rao_score_variance_slope_batch(
-            y.reshape(-1, 1), alpha=alpha, lag=lag_limit
+            y_col, alpha=alpha, lag=lag_limit, z_crit=z_crit
         )
         S = int(np.rint(s_values[0]))
         var_s = float(var_values[0])
         if method == "theilslopes":
             slope = float(correction_slopes[0])
-            intercept = np.median(y) - slope * np.median(x)
         stat_n = n
     elif method == "theilslopes":
-        S_values, var_values, _ = _score_variance_slope_batch(
-            y.reshape(-1, 1), modified=False
+        S_values, var_values, slopes = _score_variance_slope_batch(
+            y_col, modified=False
         )
+        slope = float(slopes[0])
         S = int(np.rint(S_values[0]))
         var_s = float(var_values[0])
         stat_n = n
@@ -598,6 +628,9 @@ def mann_kendall_test(
         var_s = _calculate_mk_variance(y, n, modified=False)
         stat_n = n
 
+    if method == "theilslopes":
+        intercept = np.median(y) - slope * np.median(x)
+
     if S > 0:
         z = (S - 1) / np.sqrt(var_s)
     elif S == 0:
@@ -605,8 +638,8 @@ def mann_kendall_test(
     else:
         z = (S + 1) / np.sqrt(var_s)
 
-    p_value = 2 * (1 - stats.norm.cdf(abs(z)))
-    h = abs(z) > stats.norm.ppf(1 - alpha / 2)
+    p_value = 2 * stats.norm.sf(abs(z))
+    h = abs(z) > z_crit
     tau = S / (0.5 * stat_n * (stat_n - 1))
     y_detrend = y - (x * slope + intercept)
     std_error = np.std(y_detrend) / np.sqrt(n)
@@ -686,6 +719,34 @@ def _vectorized_grouped_mk_test(
     if method not in {"theilslopes", "linregress"}:
         raise ValueError(f"Unknown method: {method}. Use 'theilslopes' or 'linregress'")
 
+    if _mk_grouped_batch_v2_kernel is not None:
+        data_v2 = _as_v2_float_array(data_chunk, ndim=3)
+        time_steps, n_groups, n_series = data_v2.shape
+        if n_series == 0 or time_steps * n_groups < 3:
+            return {
+                "trend": np.full(n_series, np.nan),
+                "h": np.zeros(n_series, dtype=bool),
+                "p": np.full(n_series, np.nan),
+                "z": np.full(n_series, np.nan),
+                "tau": np.full(n_series, np.nan),
+                "std_error": np.full(n_series, np.nan),
+            }
+        z_crit = float(stats.norm.ppf(1.0 - alpha / 2.0))
+        trend, h, p, z, tau, std_error = _mk_grouped_batch_v2_kernel(
+            data_v2,
+            _V2_GROUPED_TEST_KINDS[test_name],
+            _V2_METHOD_KINDS[method],
+            z_crit,
+        )
+        return {
+            "trend": np.asarray(trend, dtype=np.float64),
+            "h": np.asarray(h, dtype=bool),
+            "p": np.asarray(p, dtype=np.float64),
+            "z": np.asarray(z, dtype=np.float64),
+            "tau": np.asarray(tau, dtype=np.float64),
+            "std_error": np.asarray(std_error, dtype=np.float64),
+        }
+
     time_steps, n_groups, n_series = data_chunk.shape
     grouped_x = _grouped_time_index(time_steps, n_groups)
 
@@ -752,7 +813,7 @@ def _vectorized_grouped_mk_test(
             z_values[negative_mask] = (S_values[negative_mask] + 1) / np.sqrt(
                 var_s_values[negative_mask]
             )
-        p_values = 2 * (1 - stats.norm.cdf(np.abs(z_values)))
+        p_values = 2 * stats.norm.sf(np.abs(z_values))
         h_values = np.abs(z_values) > stats.norm.ppf(1 - alpha / 2)
         tau_values = (
             S_values / grouped_denom
@@ -956,16 +1017,15 @@ def mann_kendall_multidim(
     # Flatten result arrays for efficient assignment
     results_flat = {key: val.ravel() for key, val in results.items()}
 
-    # Determine chunk size
+    # Determine chunk size using linear per-series memory estimate
     if chunk_size is None:
-        # Estimate memory usage and set reasonable chunk size
         max_memory_mb = 200  # 200MB limit
-        bytes_per_element = 8
-        max_chunk_size = (max_memory_mb * 1024 * 1024) // (
-            time_steps * time_steps * bytes_per_element
+        series_steps = (
+            time_steps * group_size if actual_group_axis is not None else time_steps
         )
-        chunk_size = min(max_chunk_size, n_points, 10000)
-        chunk_size = max(chunk_size, 100)  # Minimum chunk size
+        bytes_per_series = max(series_steps * 8 * 8, 64)
+        max_chunk_size = (max_memory_mb * 1024 * 1024) // bytes_per_series
+        chunk_size = max(100, min(max_chunk_size, n_points)) if n_points > 0 else 1
 
     # Process in chunks
     for start_idx in range(0, n_points, chunk_size):
@@ -1021,8 +1081,50 @@ def _vectorized_mk_test(
     """
     test_name = _normalize_test_name(test)
     effective_period = _resolve_seasonal_period(test_name, period)
+    if effective_period is not None and effective_period <= 0:
+        raise ValueError("period must be a positive integer.")
     if method not in {"theilslopes", "linregress"}:
         raise ValueError(f"Unknown method: {method}. Use 'theilslopes' or 'linregress'")
+
+    if _mk_batch_v2_kernel is not None and test_name in _V2_TEST_KINDS:
+        raw_chunk = (
+            data_chunk.compute() if hasattr(data_chunk, "compute") else data_chunk
+        )
+        data_v2 = _as_v2_float_array(raw_chunk, ndim=2)
+        time_steps, n_series = data_v2.shape
+        if n_series == 0 or time_steps < 3:
+            return {
+                "trend": np.full(n_series, np.nan),
+                "h": np.zeros(n_series, dtype=bool),
+                "p": np.full(n_series, np.nan),
+                "z": np.full(n_series, np.nan),
+                "tau": np.full(n_series, np.nan),
+                "std_error": np.full(n_series, np.nan),
+            }
+        if lag is None:
+            lag_arg = -1
+        else:
+            lag_int = int(lag)
+            lag_arg = 0 if lag_int < 0 else lag_int
+        z_crit = float(stats.norm.ppf(1.0 - alpha / 2.0))
+        period_arg = 0 if effective_period is None else int(effective_period)
+        trend, h, p, z, tau, std_error = _mk_batch_v2_kernel(
+            data_v2,
+            _V2_TEST_KINDS[test_name],
+            _V2_METHOD_KINDS[method],
+            z_crit,
+            period_arg,
+            lag_arg,
+        )
+        return {
+            "trend": np.asarray(trend, dtype=np.float64),
+            "h": np.asarray(h, dtype=bool),
+            "p": np.asarray(p, dtype=np.float64),
+            "z": np.asarray(z, dtype=np.float64),
+            "tau": np.asarray(tau, dtype=np.float64),
+            "std_error": np.asarray(std_error, dtype=np.float64),
+        }
+
     time_steps, n_series = data_chunk.shape
     x = np.arange(time_steps, dtype=np.float64)
 
@@ -1062,6 +1164,7 @@ def _vectorized_mk_test(
         else:
             clean_data_computed = np.asarray(data_chunk[:, no_nan_indices])
 
+        z_crit = float(stats.norm.ppf(1 - alpha / 2))
         clean_data_computed = np.asarray(clean_data_computed, dtype=np.float64)
         if test_name in {"seasonal", "correlated_seasonal"}:
             core_input = _as_core_input_2d(clean_data_computed)
@@ -1108,24 +1211,30 @@ def _vectorized_mk_test(
                 core_input, slopes
             )
         elif test_name == "hamed_rao":
-            if method == "theilslopes":
-                S_values, base_var_values, slopes = _score_variance_slope_batch(
-                    clean_data_computed, modified=False
+            if method == "theilslopes" and _hamed_rao_slope_kernel is not None:
+                lag_limit = _autocorr_lag_limit(time_steps, lag)
+                S_values, var_s_values, slopes = _hamed_rao_score_variance_slope_batch(
+                    clean_data_computed, alpha=alpha, lag=lag_limit, z_crit=z_crit
                 )
-                correction_slopes = slopes
             else:
-                S_values, base_var_values = _score_variance_batch(
-                    clean_data_computed, modified=False
+                if method == "theilslopes":
+                    S_values, base_var_values, slopes = _score_variance_slope_batch(
+                        clean_data_computed, modified=False
+                    )
+                    correction_slopes = slopes
+                else:
+                    S_values, base_var_values = _score_variance_batch(
+                        clean_data_computed, modified=False
+                    )
+                    slopes = _linregress_slope_batch(clean_data_computed, x)
+                    correction_slopes = _sen_slope_batch(clean_data_computed)
+                var_s_values = _hamed_rao_variance_batch(
+                    clean_data_computed,
+                    base_var_values,
+                    correction_slopes,
+                    alpha=alpha,
+                    lag=lag,
                 )
-                slopes = _linregress_slope_batch(clean_data_computed, x)
-                correction_slopes = _sen_slope_batch(clean_data_computed)
-            var_s_values = _hamed_rao_variance_batch(
-                clean_data_computed,
-                base_var_values,
-                correction_slopes,
-                alpha=alpha,
-                lag=lag,
-            )
             stat_n = time_steps
         elif test_name == "yue_wang":
             if lag is None and method == "theilslopes":
@@ -1137,6 +1246,11 @@ def _vectorized_mk_test(
                     clean_data_computed, modified=True
                 )
                 slopes = _linregress_slope_batch(clean_data_computed, x)
+            elif method == "theilslopes" and _yue_wang_slope_kernel is not None:
+                lag_limit = _autocorr_lag_limit(time_steps, lag)
+                S_values, var_s_values, slopes = _yue_wang_score_variance_slope_batch(
+                    clean_data_computed, lag=lag_limit
+                )
             else:
                 if method == "theilslopes":
                     S_values, base_var_values, slopes = _score_variance_slope_batch(
@@ -1182,8 +1296,8 @@ def _vectorized_mk_test(
                 var_s_values[negative_mask]
             )
 
-        p_values = 2 * (1 - stats.norm.cdf(np.abs(z_values)))
-        h_values = np.abs(z_values) > stats.norm.ppf(1 - alpha / 2)
+        p_values = 2 * stats.norm.sf(np.abs(z_values))
+        h_values = np.abs(z_values) > z_crit
 
         if (
             test_name
@@ -1500,52 +1614,40 @@ def _dask_mann_kendall(
         dask_data = da.from_array(data.values, chunks=chunks)
 
     def mk_block_processor(block):
-        """Process a block of data with Mann-Kendall analysis."""
-        # Move time axis to front
+        """Process a block of data with vectorized Mann-Kendall analysis."""
         block = np.moveaxis(block, time_axis, 0)
         time_steps = block.shape[0]
-
-        # Get spatial shape and flatten
         spatial_shape = block.shape[1:]
-        spatial_size = np.prod(spatial_shape)
+        output_shape = (6,) + spatial_shape
+        spatial_size = int(np.prod(spatial_shape))
+
+        if time_steps < 3:
+            return np.full(output_shape, np.nan, dtype=np.float64)
+        if spatial_size == 0:
+            return np.empty(output_shape, dtype=np.float64)
+
         block_2d = block.reshape(time_steps, spatial_size)
+        try:
+            block_res = _vectorized_mk_test(
+                block_2d,
+                alpha=alpha,
+                method=method,
+                test=test,
+                period=period,
+                lag=lag,
+            )
+        except Exception:
+            return np.full(output_shape, np.nan, dtype=np.float64)
 
-        # Initialize output arrays
-        output_shape = (6,) + spatial_shape  # 6 output variables
-        output = np.full(output_shape, np.nan)
+        output = np.empty(output_shape, dtype=np.float64)
         output_2d = output.reshape(6, spatial_size)
-
-        # Process each spatial point
-        for i in range(spatial_size):
-            series = block_2d[:, i]
-
-            # Skip if insufficient data
-            if len(series) < 3 or np.sum(np.isfinite(series)) < 3:
-                continue
-
-            try:
-                # Perform Mann-Kendall test
-                result = mann_kendall_test(
-                    series,
-                    alpha=alpha,
-                    method=method,
-                    test=test,
-                    period=period,
-                    lag=lag,
-                )
-
-                # Store results: [trend, h, p, z, tau, std_error]
-                output_2d[0, i] = result["trend"]
-                output_2d[1, i] = float(result["h"])
-                output_2d[2, i] = result["p"]
-                output_2d[3, i] = result["z"]
-                output_2d[4, i] = result["tau"]
-                output_2d[5, i] = result["std_error"]
-
-            except Exception:
-                continue  # Skip problematic series
-
-        return output.reshape(output_shape)
+        output_2d[0] = block_res["trend"]
+        output_2d[1] = block_res["h"]
+        output_2d[2] = block_res["p"]
+        output_2d[3] = block_res["z"]
+        output_2d[4] = block_res["tau"]
+        output_2d[5] = block_res["std_error"]
+        return output
 
     # Determine output chunks
     output_chunks = list(dask_data.chunks)
