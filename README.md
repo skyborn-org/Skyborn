@@ -17,20 +17,20 @@
 
 ## Architecture & Platform Support
 
-**Skyborn v0.5.0** is a pure-Python orchestration toolkit (`py3-none-any` wheel, built with `hatchling`) powered by three self-contained **Pure-Rust** compiled backend packages:
+**Skyborn** is a pure-Python orchestration toolkit (`py3-none-any` wheel, built with `hatchling`) powered by self-contained **Pure-Rust** compiled backend packages:
 
-| Package | Role | Key Capabilities |
-| :--- | :--- | :--- |
-| **[`skyborn-backend`](https://github.com/skyborn-org/skyborn-backend)** (`>=0.2.1`) | Computational kernels (`_backend_rs`, PyO3 + Rayon) | Mann-Kendall v2 & Theil-Sen batch, GPI / CAPE / DCAPE / SRH, Poisson & `SphericalPlan` gridfill, hybrid-to-pressure & bilinear/conservative regridding, Eady growth rate, Lanczos filter, Liang/Granger causality |
-| **[`skyborn-spharm`](https://github.com/skyborn-org/skyborn-spharm)** (`>=0.2.0`) | Spherical harmonic transforms (`_spharm_rs`, `faer` + `rustfft`) | Zero-copy C-order & South-to-North (`S2N`) transforms, native `float32`/`float64`, ultra-high-res `F480` (`960×1920`), packed reduced Gaussian grids (`O80`–`O1280`), drop-in `pyspharm` & `VectorWind` compatibility |
-| **[`skyborn-plot`](https://github.com/skyborn-org/skyborn-plot)** (`>=0.2.0`) | Vector & contour plotting (`_plot_rs`) | NCL-style `curly_vector` integration, batched glyph tracing & candidate thinning, swept & open contour arrow heads, `ref_length_px` cross-panel key scaling |
-| **[`skyborn-cdo`](https://github.com/skyborn-org/Skyborn-cdo)** (`>=2.6.0.3`, optional `[cdo]`) | Bundled CDO CLI wrapper | Pre-compiled Climate Data Operators (`cdo`) binary & shared libraries for Linux `x86_64`, macOS `arm64`, and Windows `x86_64` |
+| Package | Latest | Role | Key Capabilities |
+| :--- | :---: | :--- | :--- |
+| **[`skyborn-backend`](https://github.com/skyborn-org/skyborn-backend)** | [![PyPI](https://img.shields.io/pypi/v/skyborn-backend)](https://pypi.org/project/skyborn-backend/) | Computational kernels (`_backend_rs`, PyO3 + Rayon) | Mann-Kendall &amp; Theil-Sen batch, GPI / CAPE / DCAPE / SRH, Poisson &amp; `SphericalPlan` gridfill, hybrid-to-pressure &amp; bilinear/conservative regridding, Eady growth rate, Lanczos filter, Liang/Granger causality |
+| **[`skyborn-spharm`](https://github.com/skyborn-org/skyborn-spharm)** | [![PyPI](https://img.shields.io/pypi/v/skyborn-spharm)](https://pypi.org/project/skyborn-spharm/) | Spherical harmonic transforms (`_spharm_rs`, `faer` + `rustfft`) | Zero-copy C-order &amp; South-to-North (`S2N`) transforms, native `float32`/`float64`, ultra-high-res `F480` (`960×1920`), packed reduced Gaussian grids (`O80`–`O1280`), drop-in `pyspharm` &amp; `VectorWind` compatibility |
+| **[`skyborn-plot`](https://github.com/skyborn-org/skyborn-plot)** | [![PyPI](https://img.shields.io/pypi/v/skyborn-plot)](https://pypi.org/project/skyborn-plot/) | Vector &amp; contour plotting (`_plot_rs`) | NCL-style `curly_vector` integration, batched glyph tracing &amp; candidate thinning, swept &amp; open contour arrow heads, `ref_length_px` cross-panel key scaling |
+| **[`skyborn-cdo`](https://github.com/skyborn-org/Skyborn-cdo)** *(optional `[cdo]`)* | [![PyPI](https://img.shields.io/pypi/v/skyborn-cdo)](https://pypi.org/project/skyborn-cdo/) | Bundled CDO CLI wrapper | Pre-compiled Climate Data Operators (`cdo`) binary &amp; shared libraries |
 
 <p align="center">
-  <img src="assets/skyborn_architecture.svg" alt="Skyborn v0.5.0 Pure-Python and Pure-Rust Ecosystem Architecture" width="880"/>
+  <img src="assets/skyborn_architecture.svg" alt="Skyborn Pure-Python and Pure-Rust Ecosystem Architecture" width="880"/>
 </p>
 
-- **Cross-Platform First-Class Support**: Linux (`manylinux2014` `x86_64`), macOS (`arm64` / `x86_64`), and Windows (`win_amd64`), across **Python 3.9–3.15**.
+- **Cross-Platform First-Class Support**: Linux (`manylinux2014` `x86_64`), macOS (`arm64` / `x86_64`), and Windows (`win_amd64`), across **Python 3.9+**.
 - **Zero Compiler or Fortran Runtime Dependencies**: Installing `skyborn` requires no `gfortran`, `libgfortran`, `Cython`, or `Meson` toolchain.
 
 ## Installation
@@ -119,50 +119,17 @@ ax.coastlines()
 ax.set_global()
 ```
 
-## Pure-Rust Performance Benchmarks
+## Pure-Rust Performance Highlights
 
-All timings below are observed median wall times measured against live PyPI releases (`skyborn-backend==0.2.1`, `skyborn-plot==0.2.0`, `skyborn-spharm==0.2.0`, `pymannkendall==1.4.3`, `tcpyPI==1.5.0`) on Apple M5 (`arm64`, 10 CPU, 32 GB RAM, Python 3.13.18; `0.1.0` baselines on Python 3.12.16, `numpy==2.5.5`):
+*Measured on Apple M5 (`arm64`, 10 CPU, 32 GB RAM) comparing Pure-Rust releases against legacy Fortran/C/Cython and external Python libraries (`pymannkendall`, `tcpyPI`):*
 
 <p align="center">
   <img src="assets/skyborn_benchmarks.svg" alt="Skyborn Pure-Rust Ecosystem Performance Benchmarks" width="880"/>
 </p>
 
-### 1. `skyborn-backend==0.2.1` vs. External Python Libraries
-
-| Benchmark | Shape / Size | `skyborn-backend 0.2.1` | Reference Library | Speedup | Numerical Agreement |
-| :--- | :--- | :---: | :---: | :---: | :--- |
-| Mann-Kendall Hamed-Rao | `(60, 500)` | **0.63 ms** | `400.96 ms` (`pymannkendall 1.4.3`) | **633.3×** | `tau` max diff `0.0`, slope `6.94e-18` |
-| Mann-Kendall Original | `(60, 2000)` | **2.59 ms** | `1465.47 ms` (`pymannkendall 1.4.3`) | **566.9×** | `z`/`tau` max diff `0.0`, slope `1.39e-17` |
-| GPI Gridded | `(8, 32, 64)` | **3.18 ms** | `37.45 ms` (`tcpyPI 1.5.0` loop) | **11.76×** | `vmax` max diff `0.365 m/s` (f32 vs f64 constants) |
-| GPI Single Profile | `(8,)` | **0.0083 ms** | `0.0194 ms` (`tcpyPI 1.5.0`) | **2.32×** | `vmax` abs diff `0.051 m/s` |
-| GPI Gridded Throughput | `(8, 73, 144)` | **19.69 ms** | — | **533,941 profiles/s** | 10,512 global profiles |
-
-### 2. Pure-Rust v0.2 vs. v0.1.0 Release Highlights
-
-| Kernel | Shape / Size | v0.2 Median | v0.1.0 Median | Speedup | Max Abs Diff |
-| :--- | :--- | :---: | :---: | :---: | :---: |
-| `contour_build_arrow_segments` (`skyborn-plot`) | `200` contours | **0.0105 ms** | `0.2594 ms` | **24.80×** | `0.0` |
-| `mk_score_var_sen_batch` (`skyborn-backend`) | `(60, 2000)` | **1.91 ms** | `37.69 ms` | **19.73×** | `0.0` |
-| `mk_hamed_rao` (`skyborn-backend`) | `(60, 2000)` | **2.43 ms** | `42.98 ms` | **17.68×** | `7.28e-12` |
-| `sen_slope_batch` (`skyborn-backend`) | `(60, 2000)` | **1.52 ms** | `26.69 ms` | **17.61×** | `0.0` |
-| `bilinear_regrid_nd` (`skyborn-backend`) | `(12, 360, 181) → (180, 91)` | **0.17 ms** | `1.74 ms` | **10.38×** | `8.88e-16` |
-| `gridfill_poisson` (`skyborn-backend`) | `(73, 144, 12)` | **8.47 ms** | `82.74 ms` | **9.77×** | `0.0` |
-| `dcape_grid` (`skyborn-backend`) | `(11, 64, 128)` | **43.88 ms** | `268.61 ms` | **6.12×** | `1.85e-11` |
-| `trace_ncl_glyphs` (`skyborn-plot` batch vs loop) | `400` glyphs | **0.43 ms** | `2.57 ms` | **5.92×** | `3.55e-15` |
-| `conservative_regrid` (`skyborn-backend`) | `(12, 360, 181) → (180, 91)` | **21.99 ms** | `101.57 ms` | **4.62×** | `4.44e-16` |
-| `cape_grid` (`skyborn-backend`) | `(11, 64, 128)` | **94.83 ms** | `424.44 ms` | **4.48×** | `1.84e-10` |
-| `dbaroc_growth_rate_profiles` (`skyborn-backend`) | `(17, 600)` | **863.70 ms** | `2835.54 ms` | **3.28×** | `3.41e-19` |
-
-### 3. Live `skyborn-spharm==0.2.0` (`S2N` C-Order `float32`)
-
-| Grid | `nt` | `grdtospec` | `spectogrd` | `getvrtdivspec` | `getuv` | Round-Trip Max Err |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| `2.5°` Regular (`73×144`) | `64` | **1.18 ms** | **0.84 ms** | **2.92 ms** | **1.82 ms** | `1.49e-08` (`4.03e-16` in `float64`) |
-| `1.0°` Regular (`181×360`) | `96` | **11.94 ms** | **9.68 ms** | **40.41 ms** | **32.05 ms** | `7.77e-09` |
-| `0.5°` Regular (`361×720`) | `32` | **21.11 ms** | **19.41 ms** | **76.73 ms** | **59.72 ms** | `5.82e-09` |
-| `F160` Gaussian (`160×320`) | `96` | **10.52 ms** | **8.35 ms** | **33.75 ms** | **23.32 ms** | `9.42e-09` |
-| `F480` Gaussian (`960×1920`) | `8` | **70.47 ms** | **149.09 ms** | **421.09 ms** | **498.84 ms** | `3.53e-09` |
-| `O80` Reduced (`27,840 pts`) | `32` | **3.86 ms** | **3.77 ms** | — | — | `6.54e-03` |
+- **Climate Trend & Causality (`skyborn-backend`)**: Up to **633.3×** faster Mann–Kendall Hamed–Rao and **566.9×** faster Original MK than `pymannkendall` with exact `tau`/`z` parity (`0.0` diff), plus **19.73×** faster Sen's slope batches and **9.77×** faster Poisson `gridfill` than legacy Cython.
+- **Tropical Cyclone Intensity & Thermo (`skyborn-backend`)**: **11.22×** faster gridded GPI than `tcpyPI` (`2.33 ms` vs `26.18 ms` on `2,048` profiles) with Emanuel `JMIN` numerical parity (`1.57e-4 m/s` max `vmax` diff), sustaining **533,941 profiles/s** on global `2.5°` grids.
+- **Spherical Harmonics & Plotting (`skyborn-spharm` / `skyborn-plot`)**: Sub-millisecond to few-millisecond `S2N` C-order transforms supporting `F480` (`960×1920`) and `O80`–`O1280` reduced Gaussian grids, paired with up to **24.80×** faster contour/curly-vector geometry kernels.
 
 ## Citation
 
