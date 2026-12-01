@@ -1,8 +1,25 @@
 Changelog
 =========
 
-Version 0.5.0 (Current)
+Version 0.5.1 (Current)
 -----------------------
+
+**Pure-Rust Backend Alignment, Python 3.15 & Modernized Packaging**
+
+* **Pure-Rust Backend Dependencies & Python 3.15**: Aligned core dependencies
+  with the Pure-Rust backend releases (``skyborn-backend>=0.2.1``,
+  ``skyborn-spharm>=0.2.0``, ``skyborn-plot>=0.2.0``) and added full Python
+  3.15 support across Linux, macOS, and Windows.
+* **Hatchling Build Modernization & Cleanup**: Migrated the build backend from
+  ``setuptools`` to ``hatchling`` for clean universal ``py3-none-any`` wheel
+  and source distribution builds, removed obsolete legacy C++ CDO sources
+  (``src/skyborn/interp/cdo/``), ``MANIFEST.in``, and disabled workflows, while
+  preserving optional ``pip install "skyborn[cdo]"`` support.
+* **Streamlined Documentation**: Updated ``README.md`` and SVG architecture /
+  benchmark diagrams with live PyPI badges.
+
+Version 0.5.0
+-------------
 
 **Modular Architecture & Pure-Python Core**
 
