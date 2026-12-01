@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="880" height="650" viewBox="0 0 880 650">
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="656" viewBox="0 0 880 656">
   <title>Skyborn Pure-Rust Core Benchmarks (v0.2 Ecosystem)</title>
-  <rect x="0" y="0" width="880" height="650" fill="#FFFFFF"/>
+  <rect x="0" y="0" width="880" height="656" fill="#FFFFFF"/>
   <rect x="16" y="12" width="848" height="60" rx="10" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
   <text x="32" y="36" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" fill="#0F172A">Skyborn Pure-Rust Ecosystem Performance</text>
   <text x="32" y="55" font-family="Arial, Helvetica, sans-serif" font-size="10.8" fill="#475569">Apple M5 (arm64, 10 CPU, 32 GB RAM) · Live PyPI releases: skyborn-backend 0.2.1, skyborn-plot 0.2.0, skyborn-spharm 0.2.0</text>
@@ -53,7 +53,7 @@
   <text x="582.4" y="241" font-family="Arial, Helvetica, sans-serif" font-size="9.6" fill="#475569">37.45 ms</text>
   <rect x="772" y="221" width="76" height="20" rx="10" fill="#FFF7ED" stroke="#D95F02" stroke-width="1"/>
   <text x="810" y="234.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="10.5" font-weight="700" fill="#D95F02">11.76×</text>
-  <text x="266" y="265" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="10.8" font-weight="700" fill="#0F172A">GPI Single Profile (n=8)</text>
+  <text x="266" y="265" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="10.8" font-weight="700" fill="#0F172A">GPI Single Profile (8 levels)</text>
   <text x="266" y="278" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="9.4" fill="#475569">vs tcpyPI (vmax diff 0.051 m/s)</text>
   <rect x="276.0" y="256" width="17.2" height="11" rx="2.5" fill="#1D4E89"/>
   <text x="299.2" y="265" font-family="Arial, Helvetica, sans-serif" font-size="9.8" font-weight="700" fill="#1D4E89">0.0083 ms</text>
