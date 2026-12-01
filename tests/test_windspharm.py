@@ -18,7 +18,6 @@ try:
     from skyborn.windspharm import VectorWind
     from skyborn.windspharm import _common as common_mod
     from skyborn.windspharm import standard, tools
-    from skyborn.windspharm.examples import example_data_path
     from skyborn.windspharm.standard import VectorWind as StandardVectorWind
     from skyborn.windspharm.tools import (
         get_recovery,
@@ -27,6 +26,21 @@ try:
         recover_data,
         reverse_latdim,
     )
+
+    try:
+        from skyborn.windspharm.examples import example_data_path
+    except ImportError:
+        _EXAMPLE_DATA_DIR = (
+            Path(__file__).resolve().parent.parent
+            / "src"
+            / "skyborn"
+            / "windspharm"
+            / "examples"
+            / "example_data"
+        )
+
+        def example_data_path(filename=None):
+            return str(_EXAMPLE_DATA_DIR / (filename or ""))
 
     WINDSPHARM_AVAILABLE = True
 except ImportError:
@@ -1575,14 +1589,20 @@ class TestWindSpharmTargetedCoverage:
         v = np.random.randn(nlat, nlon)
         vw = VectorWind(u, v)
 
-        calls = {"count": 0}
-        original_spectogrd = vw.s.spectogrd
+        calls = {"pair": 0, "single": 0}
+        original_pair = vw.s._spectogrd_pair
+        original_single = vw.s.spectogrd
 
-        def counting_spectogrd(*args, **kwargs):
-            calls["count"] += 1
-            return original_spectogrd(*args, **kwargs)
+        def counting_pair(*args, **kwargs):
+            calls["pair"] += 1
+            return original_pair(*args, **kwargs)
 
-        monkeypatch.setattr(vw.s, "spectogrd", counting_spectogrd)
+        def counting_single(*args, **kwargs):
+            calls["single"] += 1
+            return original_single(*args, **kwargs)
+
+        monkeypatch.setattr(vw.s, "_spectogrd_pair", counting_pair)
+        monkeypatch.setattr(vw.s, "spectogrd", counting_single)
 
         vrt, div = vw.vrtdiv()
 
@@ -1590,7 +1610,8 @@ class TestWindSpharmTargetedCoverage:
         assert div.shape == (nlat, nlon)
         assert np.all(np.isfinite(vrt))
         assert np.all(np.isfinite(div))
-        assert calls["count"] == 1
+        assert calls["pair"] == 1
+        assert calls["single"] == 0
 
     def test_rossbywavesource_reuses_vrtdiv_analysis(self, monkeypatch):
         """RWS should avoid separate vorticity and divergence vector analyses."""
@@ -1600,20 +1621,32 @@ class TestWindSpharmTargetedCoverage:
         vw = VectorWind(u, v)
 
         calls = {"count": 0}
-        original_analyze = vw.s._analyze_vector_harmonics_flattened
+        original_getvrtdivspec = vw.s.getvrtdivspec
 
-        def counting_analyze(*args, **kwargs):
+        def counting_getvrtdivspec(*args, **kwargs):
             calls["count"] += 1
-            return original_analyze(*args, **kwargs)
+            return original_getvrtdivspec(*args, **kwargs)
 
-        monkeypatch.setattr(
-            vw.s, "_analyze_vector_harmonics_flattened", counting_analyze
-        )
+        monkeypatch.setattr(vw.s, "getvrtdivspec", counting_getvrtdivspec)
         monkeypatch.setattr(
             vw.s,
             "getchispec",
             lambda *args, **kwargs: (_ for _ in ()).throw(
                 AssertionError("rossbywavesource should reuse the first divspec")
+            ),
+        )
+        monkeypatch.setattr(
+            vw.s,
+            "getvrtspec",
+            lambda *args, **kwargs: (_ for _ in ()).throw(
+                AssertionError("rossbywavesource should reuse getvrtdivspec")
+            ),
+        )
+        monkeypatch.setattr(
+            vw.s,
+            "getdivspec",
+            lambda *args, **kwargs: (_ for _ in ()).throw(
+                AssertionError("rossbywavesource should reuse getvrtdivspec")
             ),
         )
 
@@ -1696,29 +1729,20 @@ class TestWindSpharmTargetedCoverage:
 
         calls = {"count": 0}
         original_asfortranarray = standard.np.asfortranarray
-        original_layout_builder = vw._vector_analysis_layout_inputs
 
         def counting_asfortranarray(*args, **kwargs):
             calls["count"] += 1
             return original_asfortranarray(*args, **kwargs)
 
-        layout_calls = {"count": 0}
-
-        def counting_layout_builder():
-            layout_calls["count"] += 1
-            return original_layout_builder()
-
         monkeypatch.setattr(standard.np, "asfortranarray", counting_asfortranarray)
-        monkeypatch.setattr(
-            vw, "_vector_analysis_layout_inputs", counting_layout_builder
-        )
 
-        vw.vorticity()
-        vw.divergence()
-        vw.sfvp()
+        first = vw._vector_analysis_layout_inputs()
+        second = vw._vector_analysis_layout_inputs()
 
-        assert layout_calls["count"] == 3
-        assert calls["count"] >= 2
+        assert first[0] is second[0]
+        assert first[1] is second[1]
+        assert first[2] == (2, 3)
+        assert calls["count"] == 2
         assert vw._vector_analysis_layout_cache[0].flags["F_CONTIGUOUS"]
         assert vw._vector_analysis_layout_cache[1].flags["F_CONTIGUOUS"]
 

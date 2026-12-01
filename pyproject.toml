@@ -1,17 +1,10 @@
 [build-system]
-requires = [
-    "setuptools>=61.0",
-    "wheel",
-]
-build-backend = "setuptools.build_meta"
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
 
 [project]
 name = "skyborn"
-dynamic = [
-    "version",
-    "dependencies",
-    "optional-dependencies",
-] # Use dynamic versioning and dependencies
+dynamic = ["version"]
 description = "Atmospheric science research utilities"
 readme = "README.md"
 authors = [{ name = "Qianye Su", email = "suqianye2000@gmail.com" }]
@@ -38,9 +31,51 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Operating System :: MacOS",
     "Operating System :: Microsoft :: Windows",
     "Operating System :: POSIX :: Linux",
+]
+dependencies = [
+    "numpy",
+    "pandas",
+    "xarray",
+    "matplotlib",
+    "netCDF4",
+    "metpy",
+    "tqdm",
+    "statsmodels",
+    "scipy",
+    "scikit-learn",
+    "dask",
+    "skyborn-plot>=0.2.0",
+    "skyborn-spharm>=0.2.0",
+    "skyborn-backend>=0.2.1",
+]
+
+[project.optional-dependencies]
+cdo = [
+    'skyborn-cdo>=2.6.0.3; (platform_system == "Windows" and platform_machine == "AMD64") or (platform_system == "Linux" and platform_machine == "x86_64") or (platform_system == "Darwin" and platform_machine == "arm64")',
+]
+grib = [
+    "cfgrib",
+    "eccodes",
+]
+dev = [
+    "pytest>=7.4.4",
+    "pytest-cov>=4.1.0",
+    "black>=22.12.0",
+    "flake8>=5.0.4",
+    "mypy>=1.20.2",
+    "jupyterlab>=3.6.8",
+    "pymannkendall>=1.4.3",
+]
+docs = [
+    "sphinx>=5.3.0",
+    "sphinx-book-theme>=1.1.4",
+    "myst-nb>=0.17.2",
+    "sphinx-copybutton>=0.5.2",
+    "toml>=0.10.2",
 ]
 
 [project.urls]
@@ -49,42 +84,30 @@ classifiers = [
 "Repository" = "https://github.com/skyborn-org/Skyborn"
 "Bug Tracker" = "https://github.com/skyborn-org/Skyborn/issues"
 
-[tool.setuptools]
-package-dir = { "" = "src" }
-include-package-data = false
+[tool.hatch.version]
+path = "src/skyborn/__init__.py"
 
-[tool.setuptools.packages.find]
-where = ["src"]
+[tool.hatch.build.targets.wheel]
+packages = ["src/skyborn"]
 exclude = [
-    "*.tests",
-    "*.tests.*",
-    "*.examples",
-    "*.examples.*",
-    "*.build*",
-    "*.build*.*",
-    "*.build",
-    "*.build.*",
+    "src/skyborn/gridfill/tests",
+    "src/skyborn/windspharm/tests",
+    "src/skyborn/windspharm/examples",
 ]
 
-[tool.setuptools.exclude-package-data]
-"*" = [
-    "*.pyc",
-    "*.pyo",
-    "__pycache__/*",
-    "build/*",
-    "build_local/*",
-    "meson-private/*",
-    "meson-logs/*",
-    "meson-info/*",
+[tool.hatch.build.targets.sdist]
+exclude = [
+    "assets/**",
+    "docs/**",
+    "examples/**",
+    "DATA/**",
+    "recipe/**",
+    "tests/**",
+    "src/skyborn/gridfill/tests/**",
+    "src/skyborn/windspharm/tests/**",
+    "src/skyborn/windspharm/examples/**",
+    "*.egg-info/**",
 ]
-
-[tool.setuptools.dynamic]
-version = { attr = "skyborn.__version__" }
-dependencies = { file = ["requirements/base.txt"] }
-optional-dependencies.cdo = { file = ["requirements/cdo.txt"] }
-optional-dependencies.grib = { file = ["requirements/grib.txt"] }
-optional-dependencies.dev = { file = ["requirements/dev.txt"] }
-optional-dependencies.docs = { file = ["requirements/docs.txt"] }
 
 # Tool configurations for code quality
 
@@ -174,7 +197,6 @@ source = ["src"]
 omit = [
     "*/tests/*",
     "*/test_*",
-    "setup.py",
     "*/skyborn/cdo/*",
 ]
 

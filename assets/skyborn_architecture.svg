@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="512" viewBox="0 0 880 512">
+  <title>Skyborn v0.5.0 Pure-Python &amp; Pure-Rust Ecosystem Architecture</title>
+  <rect x="0" y="0" width="880" height="512" fill="#FFFFFF"/>
+  <rect x="16" y="12" width="848" height="58" rx="10" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+  <text x="32" y="36" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" fill="#0F172A">Skyborn v0.5.0 Ecosystem Architecture</text>
+  <text x="32" y="55" font-family="Arial, Helvetica, sans-serif" font-size="11.2" fill="#475569">Pure-Python orchestration layer (py3-none-any, Hatchling) backed by three compiled Pure-Rust extension crates</text>
+  <rect x="656" y="25" width="192" height="28" rx="14" fill="#EFF6FF" stroke="#1D4E89" stroke-width="1"/>
+  <text x="752" y="43" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="10.8" font-weight="700" fill="#1D4E89">Python 3.9–3.15 · Zero Fortran</text>
+  <rect x="16" y="84" width="848" height="114" rx="10" fill="#EFF6FF" stroke="#1D4E89" stroke-width="1.5"/>
+  <rect x="16" y="84" width="848" height="32" rx="10" fill="#1D4E89"/>
+  <rect x="16" y="102" width="848" height="14" fill="#1D4E89"/>
+  <text x="32" y="105" font-family="Arial, Helvetica, sans-serif" font-size="12.5" font-weight="700" fill="#FFFFFF">skyborn (Pure-Python Frontend · py3-none-any · Linux / macOS / Windows)</text>
+  <text x="848" y="105" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="10.5" font-weight="700" fill="#DBEAFE">NumPy · xarray · Dask · Matplotlib · Cartopy</text>
+  <rect x="30" y="128" width="198" height="56" rx="7" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1"/>
+  <text x="40" y="149" font-family="Arial, Helvetica, sans-serif" font-size="11.2" font-weight="700" fill="#1D4E89">skyborn.calc</text>
+  <text x="40" y="167" font-family="Arial, Helvetica, sans-serif" font-size="9.8" fill="#475569">GPI, CAPE/DCAPE, MK, Eady, ROF</text>
+  <rect x="240" y="128" width="204" height="56" rx="7" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1"/>
+  <text x="250" y="149" font-family="Arial, Helvetica, sans-serif" font-size="11.2" font-weight="700" fill="#1D4E89">skyborn.interp / gridfill</text>
+  <text x="250" y="167" font-family="Arial, Helvetica, sans-serif" font-size="9.8" fill="#475569">Hybrid-to-p, Regrid, Poisson Fill</text>
+  <rect x="456" y="128" width="206" height="56" rx="7" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1"/>
+  <text x="466" y="149" font-family="Arial, Helvetica, sans-serif" font-size="11.2" font-weight="700" fill="#1D4E89">skyborn.spharm / windspharm</text>
+  <text x="466" y="167" font-family="Arial, Helvetica, sans-serif" font-size="9.8" fill="#475569">S2N C-order SHT &amp; VectorWind</text>
+  <rect x="674" y="128" width="174" height="56" rx="7" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1"/>
+  <text x="684" y="149" font-family="Arial, Helvetica, sans-serif" font-size="11.2" font-weight="700" fill="#1D4E89">skyborn.plot / cdo</text>
+  <text x="684" y="167" font-family="Arial, Helvetica, sans-serif" font-size="9.8" fill="#475569">Curly Vector &amp; Optional CDO API</text>
+  <line x1="151" y1="198" x2="151" y2="224" stroke="#2E86AB" stroke-width="2"/>
+  <polygon points="151,229 146,220 156,220" fill="#2E86AB"/>
+  <line x1="440" y1="198" x2="440" y2="224" stroke="#1B9E77" stroke-width="2"/>
+  <polygon points="440,229 435,220 445,220" fill="#1B9E77"/>
+  <line x1="729" y1="198" x2="729" y2="224" stroke="#D95F02" stroke-width="2"/>
+  <polygon points="729,229 724,220 734,220" fill="#D95F02"/>
+  <rect x="16" y="232" width="270" height="186" rx="10" fill="#F0F9FF" stroke="#2E86AB" stroke-width="1.3"/>
+  <rect x="16" y="232" width="270" height="44" rx="10" fill="#2E86AB"/>
+  <rect x="16" y="262" width="270" height="14" fill="#2E86AB"/>
+  <text x="30" y="252" font-family="Arial, Helvetica, sans-serif" font-size="12.2" font-weight="700" fill="#FFFFFF">skyborn-backend &gt;= 0.2.1</text>
+  <text x="30" y="269" font-family="Arial, Helvetica, sans-serif" font-size="9.8" fill="#F8FAFC">Pure-Rust _backend_rs (PyO3 + Rayon)</text>
+  <text x="30" y="295" font-family="Arial, Helvetica, sans-serif" font-size="10.2" fill="#0F172A">• Mann-Kendall v2 &amp; Theil-Sen batch</text>
+  <text x="30" y="315" font-family="Arial, Helvetica, sans-serif" font-size="10.2" fill="#0F172A">• GPI / CAPE / DCAPE / SRH thermo</text>
+  <text x="30" y="335" font-family="Arial, Helvetica, sans-serif" font-size="10.2" fill="#0F172A">• Poisson &amp; SphericalPlan gridfill</text>
+  <text x="30" y="355" font-family="Arial, Helvetica, sans-serif" font-size="10.2" fill="#0F172A">• Hybrid-to-p, bilinear/conserv regrid</text>
+  <text x="30" y="375" font-family="Arial, Helvetica, sans-serif" font-size="10.2" fill="#0F172A">• Eady growth rate, Lanczos, causality</text>
+  <rect x="30" y="390" width="242" height="20" rx="10" fill="#FFFFFF" stroke="#2E86AB" stroke-width="0.9"/>
+  <text x="151.0" y="403.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="9.6" font-weight="700" fill="#2E86AB">Self-contained wheels · cp39–cp315</text>
+  <rect x="305" y="232" width="270" height="186" rx="10" fill="#ECFDF5" stroke="#1B9E77" stroke-width="1.3"/>
+  <rect x="305" y="232" width="270" height="44" rx="10" fill="#1B9E77"/>
+  <rect x="305" y="262" width="270" height="14" fill="#1B9E77"/>
+  <text x="319" y="252" font-family="Arial, Helvetica, sans-serif" font-size="12.2" font-weight="700" fill="#FFFFFF">skyborn-spharm &gt;= 0.2.0</text>
+  <text x="319" y="269" font-family="Arial, Helvetica, sans-serif" font-size="9.8" fill="#F8FAFC">Pure-Rust _spharm_rs (faer + rustfft)</text>
+  <text x="319" y="295" font-family="Arial, Helvetica, sans-serif" font-size="10.2" fill="#0F172A">• Zero-copy C-order &amp; S2N transforms</text>
+  <text x="319" y="315" font-family="Arial, Helvetica, sans-serif" font-size="10.2" fill="#0F172A">• Native float32 &amp; float64 (f64 tables)</text>
+  <text x="319" y="335" font-family="Arial, Helvetica, sans-serif" font-size="10.2" fill="#0F172A">• High-res F480 (960×1920), no int32 bug</text>
+  <text x="319" y="355" font-family="Arial, Helvetica, sans-serif" font-size="10.2" fill="#0F172A">• Reduced Gaussian O80–O1280 grids</text>
+  <text x="319" y="375" font-family="Arial, Helvetica, sans-serif" font-size="10.2" fill="#0F172A">• Drop-in pyspharm &amp; VectorWind API</text>
+  <rect x="319" y="390" width="242" height="20" rx="10" fill="#FFFFFF" stroke="#1B9E77" stroke-width="0.9"/>
+  <text x="440.0" y="403.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="9.6" font-weight="700" fill="#1B9E77">Zero libgfortran · cp39–cp315</text>
+  <rect x="594" y="232" width="270" height="186" rx="10" fill="#FFF7ED" stroke="#D95F02" stroke-width="1.3"/>
+  <rect x="594" y="232" width="270" height="44" rx="10" fill="#D95F02"/>
+  <rect x="594" y="262" width="270" height="14" fill="#D95F02"/>
+  <text x="608" y="252" font-family="Arial, Helvetica, sans-serif" font-size="12.2" font-weight="700" fill="#FFFFFF">skyborn-plot &gt;= 0.2.0</text>
+  <text x="608" y="269" font-family="Arial, Helvetica, sans-serif" font-size="9.8" fill="#F8FAFC">Pure-Rust _plot_rs (SIMD/Rayon)</text>
+  <text x="608" y="295" font-family="Arial, Helvetica, sans-serif" font-size="10.2" fill="#0F172A">• NCL-style curly_vector rendering</text>
+  <text x="608" y="315" font-family="Arial, Helvetica, sans-serif" font-size="10.2" fill="#0F172A">• Batched glyph tracing &amp; thinning</text>
+  <text x="608" y="335" font-family="Arial, Helvetica, sans-serif" font-size="10.2" fill="#0F172A">• Swept &amp; open contour arrow heads</text>
+  <text x="608" y="355" font-family="Arial, Helvetica, sans-serif" font-size="10.2" fill="#0F172A">• ref_length_px cross-panel key scale</text>
+  <text x="608" y="375" font-family="Arial, Helvetica, sans-serif" font-size="10.2" fill="#0F172A">• Native Cartopy &amp; vertical profiles</text>
+  <rect x="608" y="390" width="242" height="20" rx="10" fill="#FFFFFF" stroke="#D95F02" stroke-width="0.9"/>
+  <text x="729.0" y="403.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="9.6" font-weight="700" fill="#D95F02">Matplotlib-native · cp39–cp315</text>
+  <rect x="16" y="434" width="848" height="64" rx="10" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2" stroke-dasharray="6 4"/>
+  <rect x="30" y="446" width="166" height="22" rx="11" fill="#F1F5F9" stroke="#475569" stroke-width="0.9"/>
+  <text x="113" y="460.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="10.2" font-weight="700" fill="#0F172A">Optional Extra: [cdo]</text>
+  <text x="210" y="460" font-family="Arial, Helvetica, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">pip install &quot;skyborn[cdo]&quot;  →  skyborn-cdo &gt;= 2.6.0.3</text>
+  <text x="210" y="479" font-family="Arial, Helvetica, sans-serif" font-size="10.2" fill="#475569">Pre-compiled CDO CLI binary &amp; shared libs (Linux x86_64, macOS arm64, Windows x86_64) · optional for core pure-Rust installs.</text>
+</svg>

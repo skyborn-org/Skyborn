@@ -20,27 +20,12 @@ sphinx:
   configuration: docs/source/conf.py
   fail_on_warning: false
 
-# Use custom build script optimized for RTD
+# Build pure-Python skyborn package and docs requirements
 build:
   os: ubuntu-22.04
   tools:
     python: "mambaforge-22.9"
   jobs:
-    pre_build:
-      # Set up compilation environment
-      - export FC=gfortran
-      - export CC=gcc
-      - export F77=gfortran
-      - export F90=gfortran
-      # Test compiler availability
-      - echo "🔧 Testing compilation tools..."
-      - gfortran --version
-      - gcc --version
-      - meson --version
-      - ninja --version
-      # Build skyborn with Fortran/Cython extensions
-      - echo "🏗️ Building Skyborn with compiled extensions..."
-      - python setup.py build_ext --inplace --verbose
     post_build:
       # Verify documentation was generated
       - test -f $READTHEDOCS_OUTPUT/html/index.html && echo "✅ Entry page generated" || echo "❌ Entry page missing"
