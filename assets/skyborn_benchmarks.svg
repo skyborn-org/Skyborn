@@ -46,65 +46,66 @@
   <rect x="772" y="183" width="76" height="20" rx="10" fill="#FFF7ED" stroke="#D95F02" stroke-width="1"/>
   <text x="810" y="196.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="10.5" font-weight="700" fill="#D95F02">566.9×</text>
   <text x="266" y="227" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="10.8" font-weight="700" fill="#0F172A">GPI Gridded (8×32×64)</text>
-  <text x="266" y="240" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="9.4" fill="#475569">vs tcpyPI JMIN (vmax Δ 1.6e-4)</text>
-  <rect x="276.0" y="218" width="206.9" height="11" rx="2.5" fill="#1D4E89"/>
-  <text x="488.9" y="227" font-family="Arial, Helvetica, sans-serif" font-size="9.8" font-weight="700" fill="#1D4E89">2.33 ms</text>
-  <rect x="276.0" y="232" width="288.4" height="11" rx="2.5" fill="#94A3B8"/>
-  <text x="570.4" y="241" font-family="Arial, Helvetica, sans-serif" font-size="9.6" fill="#475569">26.18 ms</text>
+  <text x="266" y="227" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="10.8" font-weight="700" fill="#0F172A">GPI Gridded (8×32×64)</text>
+  <text x="266" y="240" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="9.4" fill="#475569">vs tcpyPI JMIN (vmax Δ 5.5e-4)</text>
+  <rect x="276.0" y="218" width="173.8" height="11" rx="2.5" fill="#1D4E89"/>
+  <text x="455.8" y="227" font-family="Arial, Helvetica, sans-serif" font-size="9.8" font-weight="700" fill="#1D4E89">1.30 ms</text>
+  <rect x="276.0" y="232" width="293.7" height="11" rx="2.5" fill="#94A3B8"/>
+  <text x="575.7" y="241" font-family="Arial, Helvetica, sans-serif" font-size="9.6" fill="#475569">37.44 ms</text>
   <rect x="772" y="221" width="76" height="20" rx="10" fill="#FFF7ED" stroke="#D95F02" stroke-width="1"/>
-  <text x="810" y="234.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="10.5" font-weight="700" fill="#D95F02">11.22×</text>
+  <text x="810" y="234.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="10.5" font-weight="700" fill="#D95F02">28.80×</text>
   <text x="266" y="265" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="10.8" font-weight="700" fill="#0F172A">GPI Single Profile (8 levels)</text>
-  <text x="266" y="278" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="9.4" fill="#475569">vs tcpyPI JMIN (vmax Δ 7.6e-6)</text>
-  <rect x="276.0" y="256" width="17.2" height="11" rx="2.5" fill="#1D4E89"/>
-  <text x="299.2" y="265" font-family="Arial, Helvetica, sans-serif" font-size="9.8" font-weight="700" fill="#1D4E89">0.0083 ms</text>
-  <rect x="276.0" y="270" width="45.6" height="11" rx="2.5" fill="#94A3B8"/>
-  <text x="327.6" y="279" font-family="Arial, Helvetica, sans-serif" font-size="9.6" fill="#475569">0.0194 ms</text>
+  <text x="266" y="278" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="9.4" fill="#475569">vs tcpyPI JMIN (vmax Δ 3.4e-5)</text>
+  <rect x="276.0" y="256" width="4.0" height="11" rx="2.5" fill="#1D4E89"/>
+  <text x="286.0" y="265" font-family="Arial, Helvetica, sans-serif" font-size="9.8" font-weight="700" fill="#1D4E89">0.0050 ms</text>
+  <rect x="276.0" y="270" width="22.8" height="11" rx="2.5" fill="#94A3B8"/>
+  <text x="304.8" y="279" font-family="Arial, Helvetica, sans-serif" font-size="9.6" fill="#475569">0.0190 ms</text>
   <rect x="772" y="259" width="76" height="20" rx="10" fill="#FFF7ED" stroke="#D95F02" stroke-width="1"/>
-  <text x="810" y="272.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="10.5" font-weight="700" fill="#D95F02">2.32×</text>
+  <text x="810" y="272.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="10.5" font-weight="700" fill="#D95F02">3.79×</text>
   <rect x="16" y="324" width="500" height="314" rx="10" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
   <text x="30" y="346" font-family="Arial, Helvetica, sans-serif" font-size="14.5" font-weight="700" fill="#000000">b</text>
   <text x="50" y="346" font-family="Arial, Helvetica, sans-serif" font-size="12.5" font-weight="700" fill="#0F172A">Pure-Rust Speedup vs. Legacy Baseline</text>
   <text x="502" y="346" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="9.6" fill="#475569">Median speedup (×)</text>
-  <text x="196" y="377" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" fill="#0F172A">contour_build_arrow (n=200)</text>
-  <rect x="204.0" y="367" width="166.0" height="13" rx="3" fill="#D95F02"/>
-  <text x="375.0" y="377" font-family="Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" fill="#D95F02">24.80×</text>
-  <text x="502" y="377" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="8.8" fill="#475569">0.0105 vs 0.259 ms</text>
-  <text x="196" y="403" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" fill="#0F172A">mk_score_var_sen (60×2000)</text>
-  <rect x="204.0" y="393" width="132.0" height="13" rx="3" fill="#2E86AB"/>
-  <text x="341.0" y="403" font-family="Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" fill="#2E86AB">19.73×</text>
-  <text x="502" y="403" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="8.8" fill="#475569">1.91 vs 37.69 ms</text>
+  <text x="196" y="377" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" fill="#0F172A">cape_grid (11×64×128)</text>
+  <rect x="204.0" y="367" width="152.0" height="13" rx="3" fill="#2E86AB"/>
+  <text x="361.0" y="377" font-family="Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" fill="#2E86AB">49.39×</text>
+  <text x="502" y="377" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="8.8" fill="#475569">7.74 vs 382.03 ms</text>
+  <text x="196" y="403" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" fill="#0F172A">dcape_grid (11×64×128)</text>
+  <rect x="204.0" y="393" width="128.2" height="13" rx="3" fill="#2E86AB"/>
+  <text x="337.2" y="403" font-family="Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" fill="#2E86AB">41.66×</text>
+  <text x="502" y="403" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="8.8" fill="#475569">4.56 vs 189.89 ms</text>
   <text x="196" y="429" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" fill="#0F172A">mk_hamed_rao (60×2000)</text>
-  <rect x="204.0" y="419" width="118.3" height="13" rx="3" fill="#2E86AB"/>
-  <text x="327.3" y="429" font-family="Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" fill="#2E86AB">17.68×</text>
-  <text x="502" y="429" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="8.8" fill="#475569">2.43 vs 42.98 ms</text>
-  <text x="196" y="455" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" fill="#0F172A">sen_slope_batch (60×2000)</text>
-  <rect x="204.0" y="445" width="117.9" height="13" rx="3" fill="#2E86AB"/>
-  <text x="326.9" y="455" font-family="Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" fill="#2E86AB">17.61×</text>
-  <text x="502" y="455" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="8.8" fill="#475569">1.52 vs 26.69 ms</text>
-  <text x="196" y="481" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" fill="#0F172A">bilinear_regrid_nd (12×360×181)</text>
-  <rect x="204.0" y="471" width="69.5" height="13" rx="3" fill="#2E86AB"/>
-  <text x="278.5" y="481" font-family="Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" fill="#2E86AB">10.38×</text>
-  <text x="502" y="481" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="8.8" fill="#475569">0.17 vs 1.74 ms</text>
-  <text x="196" y="507" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" fill="#0F172A">gridfill_poisson (73×144×12)</text>
-  <rect x="204.0" y="497" width="65.4" height="13" rx="3" fill="#2E86AB"/>
-  <text x="274.4" y="507" font-family="Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" fill="#2E86AB">9.77×</text>
-  <text x="502" y="507" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="8.8" fill="#475569">8.47 vs 82.74 ms</text>
-  <text x="196" y="533" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" fill="#0F172A">dcape_grid (11×64×128)</text>
-  <rect x="204.0" y="523" width="41.0" height="13" rx="3" fill="#2E86AB"/>
-  <text x="250.0" y="533" font-family="Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" fill="#2E86AB">6.12×</text>
-  <text x="502" y="533" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="8.8" fill="#475569">43.88 vs 268.61 ms</text>
-  <text x="196" y="559" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" fill="#0F172A">trace_ncl_glyphs (400 glyphs)</text>
-  <rect x="204.0" y="549" width="39.6" height="13" rx="3" fill="#D95F02"/>
-  <text x="248.6" y="559" font-family="Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" fill="#D95F02">5.92×</text>
-  <text x="502" y="559" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="8.8" fill="#475569">0.43 vs 2.57 ms</text>
-  <text x="196" y="585" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" fill="#0F172A">conservative_regrid (12×360×181)</text>
-  <rect x="204.0" y="575" width="30.9" height="13" rx="3" fill="#2E86AB"/>
-  <text x="239.9" y="585" font-family="Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" fill="#2E86AB">4.62×</text>
-  <text x="502" y="585" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="8.8" fill="#475569">21.99 vs 101.57 ms</text>
-  <text x="196" y="611" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" fill="#0F172A">cape_grid (11×64×128)</text>
-  <rect x="204.0" y="601" width="30.0" height="13" rx="3" fill="#2E86AB"/>
-  <text x="239.0" y="611" font-family="Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" fill="#2E86AB">4.48×</text>
-  <text x="502" y="611" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="8.8" fill="#475569">94.83 vs 424.44 ms</text>
+  <rect x="204.0" y="419" width="89.2" height="13" rx="3" fill="#2E86AB"/>
+  <text x="298.2" y="429" font-family="Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" fill="#2E86AB">28.98×</text>
+  <text x="502" y="429" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="8.8" fill="#475569">1.37 vs 39.60 ms</text>
+  <text x="196" y="455" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" fill="#0F172A">mk_score_var_sen (60×2000)</text>
+  <rect x="204.0" y="445" width="87.6" height="13" rx="3" fill="#2E86AB"/>
+  <text x="296.6" y="455" font-family="Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" fill="#2E86AB">28.47×</text>
+  <text x="502" y="455" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="8.8" fill="#475569">1.31 vs 37.37 ms</text>
+  <text x="196" y="481" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" fill="#0F172A">conservative_regrid (12×360×181)</text>
+  <rect x="204.0" y="471" width="78.4" height="13" rx="3" fill="#2E86AB"/>
+  <text x="287.4" y="481" font-family="Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" fill="#2E86AB">25.46×</text>
+  <text x="502" y="481" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="8.8" fill="#475569">2.92 vs 74.39 ms</text>
+  <text x="196" y="507" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" fill="#0F172A">contour_build_arrow (n=200)</text>
+  <rect x="204.0" y="497" width="76.3" height="13" rx="3" fill="#D95F02"/>
+  <text x="285.3" y="507" font-family="Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" fill="#D95F02">24.80×</text>
+  <text x="502" y="507" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="8.8" fill="#475569">0.0105 vs 0.259 ms</text>
+  <text x="196" y="533" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" fill="#0F172A">sen_slope_batch (60×2000)</text>
+  <rect x="204.0" y="523" width="75.3" height="13" rx="3" fill="#2E86AB"/>
+  <text x="284.3" y="533" font-family="Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" fill="#2E86AB">24.46×</text>
+  <text x="502" y="533" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="8.8" fill="#475569">0.98 vs 23.87 ms</text>
+  <text x="196" y="559" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" fill="#0F172A">bilinear_regrid_nd (12×360×181)</text>
+  <rect x="204.0" y="549" width="45.0" height="13" rx="3" fill="#2E86AB"/>
+  <text x="254.0" y="559" font-family="Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" fill="#2E86AB">14.61×</text>
+  <text x="502" y="559" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="8.8" fill="#475569">0.09 vs 1.29 ms</text>
+  <text x="196" y="585" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" fill="#0F172A">dbaroc_growth_rate (17×600)</text>
+  <rect x="204.0" y="575" width="34.1" height="13" rx="3" fill="#2E86AB"/>
+  <text x="243.1" y="585" font-family="Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" fill="#2E86AB">11.08×</text>
+  <text x="502" y="585" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="8.8" fill="#475569">228.7 vs 2534 ms</text>
+  <text x="196" y="611" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" fill="#0F172A">isentropic (90×60×180)</text>
+  <rect x="204.0" y="601" width="31.9" height="13" rx="3" fill="#2E86AB"/>
+  <text x="240.9" y="611" font-family="Arial, Helvetica, sans-serif" font-size="9.5" font-weight="700" fill="#2E86AB">10.37×</text>
+  <text x="502" y="611" text-anchor="end" font-family="Arial, Helvetica, sans-serif" font-size="8.8" fill="#475569">4.29 vs 44.49 ms</text>
   <rect x="528" y="324" width="336" height="314" rx="10" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
   <text x="542" y="346" font-family="Arial, Helvetica, sans-serif" font-size="14.5" font-weight="700" fill="#000000">c</text>
   <text x="562" y="346" font-family="Arial, Helvetica, sans-serif" font-size="12.5" font-weight="700" fill="#0F172A">Live S2N Spharm &amp; Pure-Rust Throughput</text>
@@ -119,9 +120,9 @@
   <rect x="540" y="486" width="312" height="82" rx="7" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="0.9"/>
   <rect x="540" y="486" width="4" height="82" rx="2" fill="#2E86AB"/>
   <text x="552" y="503" font-family="Arial, Helvetica, sans-serif" font-size="10.4" font-weight="700" fill="#2E86AB">skyborn-backend New Capabilities</text>
-  <text x="552" y="520" font-family="Arial, Helvetica, sans-serif" font-size="9.4" fill="#0F172A">GPI (8×73×144): 19.69 ms (533,941 profiles/s)</text>
+  <text x="552" y="520" font-family="Arial, Helvetica, sans-serif" font-size="9.4" fill="#0F172A">GPI (8×73×144): 6.70 ms (1,570,127 profiles/s)</text>
   <text x="552" y="536" font-family="Arial, Helvetica, sans-serif" font-size="9.4" fill="#0F172A">SphericalPlan.fill (12×73×144): 3.73 ms</text>
-  <text x="552" y="552" font-family="Arial, Helvetica, sans-serif" font-size="9.4" fill="#0F172A">interp_hybrid_to_pressure_nd (26×73×144→17): 2.46 ms</text>
+  <text x="552" y="552" font-family="Arial, Helvetica, sans-serif" font-size="9.4" fill="#0F172A">interp_hybrid_to_pressure_nd (26×73×144→17): 0.37 ms</text>
   <rect x="540" y="578" width="312" height="66" rx="7" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="0.9"/>
   <rect x="540" y="578" width="4" height="66" rx="2" fill="#D95F02"/>
   <text x="552" y="595" font-family="Arial, Helvetica, sans-serif" font-size="10.4" font-weight="700" fill="#D95F02">skyborn-plot E2E &amp; Key Scaling</text>

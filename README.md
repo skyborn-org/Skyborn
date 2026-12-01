@@ -127,8 +127,8 @@ ax.set_global()
   <img src="assets/skyborn_benchmarks.svg" alt="Skyborn Pure-Rust Ecosystem Performance Benchmarks" width="880"/>
 </p>
 
-- **Climate Trend & Causality (`skyborn-backend`)**: Up to **633.3×** faster Mann–Kendall Hamed–Rao and **566.9×** faster Original MK than `pymannkendall` with exact `tau`/`z` parity (`0.0` diff), plus **19.73×** faster Sen's slope batches and **9.77×** faster Poisson `gridfill` than legacy Cython.
-- **Tropical Cyclone Intensity & Thermo (`skyborn-backend`)**: **11.22×** faster gridded GPI than `tcpyPI` (`2.33 ms` vs `26.18 ms` on `2,048` profiles) with Emanuel `JMIN` numerical parity (`1.57e-4 m/s` max `vmax` diff), sustaining **533,941 profiles/s** on global `2.5°` grids.
+- **Climate Trend & Causality (`skyborn-backend`)**: Up to **633.3×** faster Mann–Kendall Hamed–Rao and **566.9×** faster Original MK than `pymannkendall` with exact `tau`/`z` parity (`0.0` diff), plus **28.98×** faster Hamed–Rao batches, **25.46×** faster conservative regridding, **10.37×** faster isentropic & **9.26×** faster hybrid-pressure interpolation, and **3.40×** faster Poisson `gridfill` than legacy Cython/Fortran.
+- **Tropical Cyclone Intensity & Thermo (`skyborn-backend`)**: **49.39×** faster `CAPE`, **41.66×** faster `DCAPE`, and **28.80×** faster gridded GPI than `tcpyPI` (`1.30 ms` vs `37.44 ms` on `2,048` profiles, `5.5e−4 m/s` max `vmax` diff), sustaining **1,570,127 profiles/s** on global `2.5°` grids.
 - **Spherical Harmonics & Plotting (`skyborn-spharm` / `skyborn-plot`)**: Sub-millisecond to few-millisecond `S2N` C-order transforms supporting `F480` (`960×1920`) and `O80`–`O1280` reduced Gaussian grids, paired with up to **24.80×** faster contour/curly-vector geometry kernels.
 
 ## Citation
