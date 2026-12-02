@@ -27,7 +27,7 @@
 | **[`skyborn-cdo`](https://github.com/skyborn-org/Skyborn-cdo)** *(optional `[cdo]`)* | [![PyPI](https://img.shields.io/pypi/v/skyborn-cdo)](https://pypi.org/project/skyborn-cdo/) | Bundled CDO CLI wrapper | Pre-compiled Climate Data Operators (`cdo`) binary &amp; shared libraries |
 
 <p align="center">
-  <img src="assets/skyborn_architecture.svg" alt="Skyborn Pure-Python and Pure-Rust Ecosystem Architecture" width="880"/>
+  <img src="https://raw.githubusercontent.com/skyborn-org/Skyborn/main/assets/skyborn_architecture.svg" alt="Skyborn Pure-Python and Pure-Rust Ecosystem Architecture" width="880"/>
 </p>
 
 - **Cross-Platform First-Class Support**: Linux (`manylinux2014` `x86_64`), macOS (`arm64` / `x86_64`), and Windows (`win_amd64`), across **Python 3.9+**.
@@ -124,7 +124,7 @@ ax.set_global()
 *Measured on Apple M5 (`arm64`, 10 CPU, 32 GB RAM) comparing Pure-Rust releases against legacy Fortran/C/Cython and external Python libraries (`pymannkendall`, `tcpyPI`):*
 
 <p align="center">
-  <img src="assets/skyborn_benchmarks.svg" alt="Skyborn Pure-Rust Ecosystem Performance Benchmarks" width="880"/>
+  <img src="https://raw.githubusercontent.com/skyborn-org/Skyborn/main/assets/skyborn_benchmarks.svg" alt="Skyborn Pure-Rust Ecosystem Performance Benchmarks" width="880"/>
 </p>
 
 - **Climate Trend & Causality (`skyborn-backend`)**: Up to **633.3×** faster Mann–Kendall Hamed–Rao and **566.9×** faster Original MK than `pymannkendall` with exact `tau`/`z` parity (`0.0` diff), plus **28.98×** faster Hamed–Rao batches, **25.46×** faster conservative regridding, **10.37×** faster isentropic & **9.26×** faster hybrid-pressure interpolation, and **3.40×** faster Poisson `gridfill` than legacy Cython/Fortran.
