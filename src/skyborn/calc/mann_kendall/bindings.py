@@ -42,12 +42,20 @@ _partial_stats_sen_kernel = _kernel_handles["_partial_stats_sen_kernel"]
 _mk_partial_batch_v2_kernel = _kernel_handles["_mk_partial_batch_v2_kernel"]
 
 
+def _as_f64_2d(data_2d: np.ndarray) -> np.ndarray:
+    """Return a 2D float64 view without copying C- or F-contiguous inputs."""
+    array = np.asarray(data_2d, dtype=np.float64)
+    if array.ndim != 2:
+        raise ValueError("Expected a 2D array for Mann-Kendall core kernels.")
+    return array
+
+
 def _score_variance_batch(
     data_2d: np.ndarray, modified: bool = False
 ) -> Tuple[np.ndarray, np.ndarray]:
     """Run the compiled 2D score/variance kernel."""
     kernel = _require_kernel(_score_variance_kernel, "mk_score_var_batch")
-    s_values, var_values = kernel(_as_core_input_2d(data_2d), int(modified))
+    s_values, var_values = kernel(_as_f64_2d(data_2d), int(modified))
     return np.asarray(s_values, dtype=np.float64), np.asarray(
         var_values, dtype=np.float64
     )
@@ -56,14 +64,14 @@ def _score_variance_batch(
 def _sen_slope_batch(data_2d: np.ndarray) -> np.ndarray:
     """Run the compiled 2D Theil-Sen slope kernel."""
     kernel = _require_kernel(_sen_slope_kernel, "sen_slope_batch")
-    slopes = kernel(_as_core_input_2d(data_2d))
+    slopes = kernel(_as_f64_2d(data_2d))
     return np.asarray(slopes, dtype=np.float64)
 
 
 def _grouped_sen_slope_batch(data_2d: np.ndarray, period: int) -> np.ndarray:
     """Run the compiled grouped 2D Theil-Sen slope kernel."""
     kernel = _require_kernel(_grouped_sen_slope_kernel, "grouped_sen_slope_batch")
-    slopes = kernel(_as_core_input_2d(data_2d), int(period))
+    slopes = kernel(_as_f64_2d(data_2d), int(period))
     return np.asarray(slopes, dtype=np.float64)
 
 
@@ -74,7 +82,7 @@ def _grouped_correlated_stats_batch(
     kernel = _require_kernel(
         _grouped_correlated_stats_kernel, "grouped_correlated_stats_batch"
     )
-    s_values, var_values, denom = kernel(_as_core_input_2d(data_2d), int(period))
+    s_values, var_values, denom = kernel(_as_f64_2d(data_2d), int(period))
     return (
         np.asarray(s_values, dtype=np.float64),
         np.asarray(var_values, dtype=np.float64),
@@ -88,8 +96,8 @@ def _partial_stats_batch(
     """Run the compiled partial-MK statistics kernel."""
     kernel = _require_kernel(_partial_stats_kernel, "partial_stats_batch")
     s_values, var_values, tau_values = kernel(
-        _as_core_input_2d(response_2d),
-        _as_core_input_2d(covariate_2d),
+        _as_f64_2d(response_2d),
+        _as_f64_2d(covariate_2d),
     )
     return (
         np.asarray(s_values, dtype=np.float64),
@@ -104,8 +112,8 @@ def _partial_stats_sen_batch(
     """Run the compiled partial-MK statistics + Sen-slope kernel."""
     kernel = _require_kernel(_partial_stats_sen_kernel, "partial_stats_sen_batch")
     s_values, var_values, tau_values, slopes = kernel(
-        _as_core_input_2d(response_2d),
-        _as_core_input_2d(covariate_2d),
+        _as_f64_2d(response_2d),
+        _as_f64_2d(covariate_2d),
     )
     return (
         np.asarray(s_values, dtype=np.float64),
@@ -120,7 +128,7 @@ def _score_variance_slope_batch(
 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Run the compiled 2D combined score/variance/slope kernel."""
     kernel = _require_kernel(_score_variance_slope_kernel, "mk_score_var_sen_batch")
-    s_values, var_values, slopes = kernel(_as_core_input_2d(data_2d), int(modified))
+    s_values, var_values, slopes = kernel(_as_f64_2d(data_2d), int(modified))
     return (
         np.asarray(s_values, dtype=np.float64),
         np.asarray(var_values, dtype=np.float64),

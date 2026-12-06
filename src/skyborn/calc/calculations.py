@@ -45,6 +45,47 @@ __all__ = [
 ]
 
 
+def _ols_1d_batch(y_2d: np.ndarray, x_1d: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    """Compute vectorized closed-form OLS slopes and two-sided t-test p-values."""
+    n_samples, n_pts = y_2d.shape
+    if n_pts == 0:
+        return np.empty(0, dtype=np.float64), np.empty(0, dtype=np.float64)
+
+    if n_samples <= 2:
+        if n_samples == 2:
+            dx = x_1d - np.mean(x_1d)
+            ss_x = float(np.dot(dx, dx))
+            if ss_x > 0.0:
+                dy = y_2d - np.mean(y_2d, axis=0)
+                slopes = (dx @ dy) / ss_x
+            else:
+                slopes = np.zeros(n_pts, dtype=np.float64)
+        else:
+            slopes = np.zeros(n_pts, dtype=np.float64)
+        return slopes, np.full(n_pts, np.nan, dtype=np.float64)
+
+    dx = x_1d - np.mean(x_1d)
+    ss_x = float(np.dot(dx, dx))
+    if ss_x == 0.0:
+        return np.zeros(n_pts, dtype=np.float64), np.ones(n_pts, dtype=np.float64)
+
+    dy = y_2d - np.mean(y_2d, axis=0)
+    cov_xy = dx @ dy
+    slopes = cov_xy / ss_x
+    ss_y = np.einsum("ij,ij->j", dy, dy)
+
+    r2 = np.zeros(n_pts, dtype=np.float64)
+    nonzero_y = ss_y > 0.0
+    r2[nonzero_y] = np.clip(
+        (cov_xy[nonzero_y] ** 2) / (ss_x * ss_y[nonzero_y]), 0.0, 1.0
+    )
+
+    from scipy.special import betainc
+
+    p_values = betainc(0.5 * (n_samples - 2), 0.5, 1.0 - r2)
+    return slopes, p_values
+
+
 def linear_regression(
     data: Union[np.ndarray, xr.DataArray], predictor: Union[np.ndarray, xr.DataArray]
 ) -> Tuple[np.ndarray, np.ndarray]:
@@ -73,75 +114,47 @@ def linear_regression(
     ValueError
         If the number of samples in data doesn't match the length of the predictor.
     """
-    # Extract numpy arrays regardless of input type
-    data = getattr(data, "values", data)
-    predictor = getattr(predictor, "values", predictor)
+    # Extract numpy arrays regardless of input type without mutating caller buffers
+    data_arr = np.asarray(getattr(data, "values", data), dtype=np.float64)
+    predictor_arr = np.asarray(
+        getattr(predictor, "values", predictor), dtype=np.float64
+    )
 
-    if len(data) != len(predictor):
+    if data_arr.ndim != 3:
+        raise ValueError(f"data must be 3D, got {data_arr.ndim}D")
+    if predictor_arr.ndim != 1:
+        raise ValueError(f"predictor must be 1D, got {predictor_arr.ndim}D")
+    if data_arr.shape[0] != predictor_arr.shape[0]:
         raise ValueError(
-            f"Number of samples in data ({data.shape[0]}) must match "
-            f"length of predictor ({len(predictor)})"
+            f"Number of samples in data ({data_arr.shape[0]}) must match "
+            f"length of predictor ({len(predictor_arr)})"
         )
 
-    # Check for NaN values in both data and predictor
-    has_nan = np.any(np.isnan(data)) or np.any(np.isnan(predictor))
-    # Calculate p-values using lazy import
-    f_regression = _get_f_regression()
-    if has_nan:
-        # Optimize np.nan access - 33% faster than repeated np.nan lookups
-        undef = np.nan
-        # Handle NaN case: record locations and replace with 0 in-place
-        nan_mask_data = np.isnan(data)
-        nan_mask_predictor = np.isnan(predictor)
-        data[nan_mask_data] = 0  # Replace NaN with 0 in original array
-        predictor_work = predictor.copy()
-        # Replace NaN with 0 in predictor
-        predictor_work[nan_mask_predictor] = 0
+    n_samples, dim1, dim2 = data_arr.shape
+    nan_mask_predictor = np.isnan(predictor_arr)
+    pred_work = (
+        np.where(nan_mask_predictor, 0.0, predictor_arr)
+        if np.any(nan_mask_predictor)
+        else predictor_arr
+    )
 
-        # Create design matrix with predictor and intercept
-        design_matrix = np.column_stack(
-            (predictor_work, np.ones(predictor_work.shape[0]))
-        )
+    nan_mask_data = np.isnan(data_arr)
+    if np.any(nan_mask_data):
+        valid_gridpoints = ~np.any(nan_mask_data, axis=0)
+        regression_coef = np.full((dim1, dim2), np.nan, dtype=np.float64)
+        p_values = np.full((dim1, dim2), np.nan, dtype=np.float64)
+        if np.any(valid_gridpoints):
+            data_valid = data_arr.reshape((n_samples, dim1 * dim2))[
+                :, valid_gridpoints.ravel()
+            ]
+            slopes_valid, p_valid = _ols_1d_batch(data_valid, pred_work)
+            regression_coef[valid_gridpoints] = slopes_valid
+            p_values[valid_gridpoints] = p_valid
+        return regression_coef, p_values
 
-        # Get original dimensions and reshape for regression
-        n_samples, dim1, dim2 = data.shape
-        data_flat = data.reshape((n_samples, dim1 * dim2))
-
-        # Perform linear regression
-        regression_coef, intercept = np.linalg.lstsq(
-            design_matrix, data_flat, rcond=None
-        )[0]
-        regression_coef, intercept = regression_coef.reshape(
-            (dim1, dim2)
-        ), intercept.reshape((dim1, dim2))
-
-        p_values = f_regression(data_flat, predictor_work)[1].reshape(dim1, dim2)
-
-        # Restore original NaN values in data array
-        data[nan_mask_data] = undef
-
-        # Set results back to NaN where original data had too many NaN
-        # Only consider data NaN, not predictor NaN (predictor NaN affects all gridpoints equally)
-        nan_mask_gridpoint = np.any(nan_mask_data, axis=0)
-        regression_coef = np.where(nan_mask_gridpoint, undef, regression_coef)
-        p_values = np.where(nan_mask_gridpoint, undef, p_values)
-
-    else:
-        # No NaN case: use original efficient algorithm
-        # Create design matrix with predictor and intercept
-        design_matrix = np.column_stack((predictor, np.ones(predictor.shape[0])))
-
-        # Get original dimensions and reshape for regression
-        n_samples, dim1, dim2 = data.shape
-        data_flat = data.reshape((n_samples, dim1 * dim2))
-
-        # Perform linear regression
-        regression_coef, _ = np.linalg.lstsq(design_matrix, data_flat, rcond=None)[0]
-        regression_coef = regression_coef.reshape((dim1, dim2))
-
-        p_values = f_regression(data_flat, predictor)[1].reshape(dim1, dim2)
-
-    return regression_coef, p_values
+    data_flat = data_arr.reshape((n_samples, dim1 * dim2))
+    slopes_flat, p_flat = _ols_1d_batch(data_flat, pred_work)
+    return slopes_flat.reshape((dim1, dim2)), p_flat.reshape((dim1, dim2))
 
 
 def spatial_correlation(

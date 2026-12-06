@@ -42,9 +42,19 @@ def _load_geostrophic_backend() -> ModuleType:
 
 
 _geostrophic_module = _load_geostrophic_backend()
+_DEFAULT_PREP_DATA = _windspharm_tools.prep_data
+_DEFAULT_RECOVER_DATA = _windspharm_tools.recover_data
 
 z2geouv = _geostrophic_module.z2geouv
 z2geouv_3d = _geostrophic_module.z2geouv_3d
+
+
+def _as_backend_float_array(z: np.ndarray) -> np.ndarray:
+    """Return float64/float32 array for the compiled Rust backend without f32 downcasting."""
+    arr = np.asarray(z)
+    if arr.dtype not in (np.float64, np.float32):
+        arr = np.asarray(arr, dtype=np.float64)
+    return arr
 
 
 def _active_geostrophic_function(name: str):
@@ -221,6 +231,57 @@ def _geostrophic_wind_multidim(
     Internal function for multi-dimensional geostrophic wind calculation.
     Uses windspharm prep_data/recover_data for dimension handling.
     """
+    z2geouv_3d_func = _active_geostrophic_function("z2geouv_3d")
+    using_real_backend = (
+        z2geouv_3d_func is _geostrophic_module.z2geouv_3d
+        and _windspharm_tools.prep_data is _DEFAULT_PREP_DATA
+        and _windspharm_tools.recover_data is _DEFAULT_RECOVER_DATA
+    )
+
+    if using_real_backend:
+        dim_lower = dim_order.lower()
+        if z.ndim == 3 and dim_lower == "yxt":
+            if len(glat) != z.shape[0]:
+                raise ValueError(
+                    f"Latitude array length ({len(glat)}) doesn't match data ({z.shape[0]})"
+                )
+            if len(glon) != z.shape[1]:
+                raise ValueError(
+                    f"Longitude array length ({len(glon)}) doesn't match data ({z.shape[1]})"
+                )
+            return z2geouv_3d_func(
+                z=_as_backend_float_array(z),
+                zmsg=missing_value,
+                glon=glon,
+                glat=glat,
+                iopt=iopt,
+            )
+
+        if z.ndim == 4 and dim_lower in ("yxzt", "yxtz"):
+            nlat, nlon, d2, d3 = z.shape
+            if len(glat) != nlat:
+                raise ValueError(
+                    f"Latitude array length ({len(glat)}) doesn't match data ({nlat})"
+                )
+            if len(glon) != nlon:
+                raise ValueError(
+                    f"Longitude array length ({len(glon)}) doesn't match data ({nlon})"
+                )
+            z_in = _as_backend_float_array(z)
+            # Use z2geouv_3d on a flattened (nlat, nlon, d2*d3) view rather than
+            # z2geouv_4d, whose C-order branch in 0.2.2 transposes the trailing two axes.
+            if z_in.flags.c_contiguous:
+                ug3, vg3 = z2geouv_3d_func(
+                    z=z_in.reshape(nlat, nlon, d2 * d3),
+                    zmsg=missing_value,
+                    glon=glon,
+                    glat=glat,
+                    iopt=iopt,
+                )
+                return ug3.reshape((nlat, nlon, d2, d3)), vg3.reshape(
+                    (nlat, nlon, d2, d3)
+                )
+
     # Step 1: Prepare data (reshape to (nlat, nlon, combined_other_dims))
     prepared_z, recovery_info = _windspharm_tools.prep_data(z, dim_order)
     nlat, nlon, n_combined = prepared_z.shape
@@ -236,8 +297,11 @@ def _geostrophic_wind_multidim(
         )
 
     # Step 2: Use 3D function for all cases (handles any n_combined size)
-    prepared_z = np.asarray(prepared_z, dtype=np.float32)
-    z2geouv_3d_func = _active_geostrophic_function("z2geouv_3d")
+    prepared_z = (
+        _as_backend_float_array(prepared_z)
+        if using_real_backend
+        else np.asarray(prepared_z, dtype=np.float32)
+    )
     ug_prepared, vg_prepared = z2geouv_3d_func(
         z=prepared_z, zmsg=missing_value, glon=glon, glat=glat, iopt=iopt
     )
@@ -252,8 +316,13 @@ def _geostrophic_wind_multidim(
 def _calc_geostrophic_2d(z, glon, glat, missing_value, iopt):
     """Calculate 2D geostrophic wind components using Fortran backend."""
     z2geouv_func = _active_geostrophic_function("z2geouv")
+    z_in = (
+        _as_backend_float_array(z)
+        if z2geouv_func is _geostrophic_module.z2geouv
+        else np.asarray(z, dtype=np.float32)
+    )
     return z2geouv_func(
-        np.asarray(z, dtype=np.float32),
+        z_in,
         zmsg=missing_value,
         glon=glon,
         glat=glat,

@@ -20,6 +20,38 @@ def _as_numpy(values):
     return getattr(values, "values", values)
 
 
+def _as_grid_float_array(values, *, allow_f32_broadcast: bool = False) -> np.ndarray:
+    """Convert input to float64, preserving float32 1D-broadcast views for Rust."""
+    arr = np.asarray(_as_numpy(values))
+    if (
+        allow_f32_broadcast
+        and arr.dtype == np.float32
+        and arr.ndim == 3
+        and arr.strides[1] == 0
+        and arr.strides[2] == 0
+    ):
+        return arr
+    if arr.dtype != np.float64:
+        arr = np.asarray(arr, dtype=np.float64)
+    return arr
+
+
+def _pack_if_noncontiguous(
+    arr: np.ndarray, *, allow_broadcast_1d: bool = False
+) -> np.ndarray:
+    """Keep C/F-contiguous and Broadcast1D views zero-copy; pack strided views."""
+    if arr.flags.c_contiguous or arr.flags.f_contiguous:
+        return arr
+    if (
+        allow_broadcast_1d
+        and arr.ndim == 3
+        and arr.strides[1] == 0
+        and arr.strides[2] == 0
+    ):
+        return arr
+    return np.ascontiguousarray(arr, dtype=np.float64)
+
+
 def dcape_profile(
     pressure: Union[np.ndarray, xr.DataArray],
     temperature: Union[np.ndarray, xr.DataArray],
@@ -36,9 +68,9 @@ def dcape_profile(
 
     return float(
         _BACKEND.dcape_profile(
-            np.asfortranarray(p),
-            np.asfortranarray(t),
-            np.asfortranarray(td),
+            np.ascontiguousarray(p),
+            np.ascontiguousarray(t),
+            np.ascontiguousarray(td),
         )
     )
 
@@ -50,9 +82,9 @@ def dcape_grid(
 ) -> np.ndarray:
     """Compute DCAPE for a 3D grid of vertical profiles."""
 
-    p = np.asarray(_as_numpy(pressure), dtype=np.float64)
-    t = np.asarray(_as_numpy(temperature), dtype=np.float64)
-    td = np.asarray(_as_numpy(dewpoint), dtype=np.float64)
+    p = _as_grid_float_array(pressure, allow_f32_broadcast=True)
+    t = _as_grid_float_array(temperature)
+    td = _as_grid_float_array(dewpoint)
 
     if p.ndim != 3:
         raise ValueError(f"pressure must be 3D, got shape {p.shape}")
@@ -61,9 +93,9 @@ def dcape_grid(
 
     return np.asarray(
         _BACKEND.dcape_grid(
-            np.asfortranarray(p),
-            np.asfortranarray(t),
-            np.asfortranarray(td),
+            _pack_if_noncontiguous(p, allow_broadcast_1d=True),
+            _pack_if_noncontiguous(t),
+            _pack_if_noncontiguous(td),
         ),
         dtype=np.float64,
     )

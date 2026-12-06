@@ -109,14 +109,22 @@ def _liang_single_backend(
     )
 
 
+def _as_contiguous_2d_f64(values) -> np.ndarray:
+    """Return a float64 view without copying when already C- or F-contiguous."""
+    arr = np.asarray(values, dtype=np.float64)
+    if arr.flags.c_contiguous or arr.flags.f_contiguous:
+        return arr
+    return np.ascontiguousarray(arr, dtype=np.float64)
+
+
 def _liang_batch_backend(
     y1: np.ndarray, y2: np.ndarray, npt: int
 ) -> Tuple[np.ndarray, np.ndarray]:
     """Run the compiled Liang kernel over surrogate columns."""
     backend = _require_liang_backend()
     t21, tau21 = backend.liang_batch(
-        np.asfortranarray(y1, dtype=np.float64),
-        np.asfortranarray(y2, dtype=np.float64),
+        _as_contiguous_2d_f64(y1),
+        _as_contiguous_2d_f64(y2),
         int(npt),
     )
     return np.asarray(t21, dtype=np.float64), np.asarray(tau21, dtype=np.float64)
@@ -164,7 +172,7 @@ def _ar1_filter_backend(innovations: np.ndarray, g: float, nout: int) -> np.ndar
         raise ImportError("The compiled AR(1) filtering backend is unavailable")
     return np.asarray(
         backend.ar1_filter_batch(
-            np.asfortranarray(innovations, dtype=np.float64),
+            _as_contiguous_2d_f64(innovations),
             float(g),
             int(nout),
         ),
@@ -244,9 +252,7 @@ def sm_ar1_sim(
         # Draw innovations in the same row-major order as the historical
         # per-column statsmodels loop, then let Fortran perform burn-in and
         # recurrence in parallel across surrogate columns.
-        innovations = np.asfortranarray(
-            np.random.normal(scale=sig_n, size=(p, n + burnin)).T
-        )
+        innovations = np.random.normal(scale=sig_n, size=(p, n + burnin)).T
         return _ar1_filter_backend(innovations, g, n)
 
     # The Python path remains the exact compatibility implementation.

@@ -55,6 +55,38 @@ def _as_numpy(values):
     return getattr(values, "values", values)
 
 
+def _as_grid_float_array(values, *, allow_f32_broadcast: bool = False) -> np.ndarray:
+    """Convert input to float64, preserving float32 1D-broadcast views for Rust."""
+    arr = np.asarray(_as_numpy(values))
+    if (
+        allow_f32_broadcast
+        and arr.dtype == np.float32
+        and arr.ndim == 3
+        and arr.strides[1] == 0
+        and arr.strides[2] == 0
+    ):
+        return arr
+    if arr.dtype != np.float64:
+        arr = np.asarray(arr, dtype=np.float64)
+    return arr
+
+
+def _pack_if_noncontiguous(
+    arr: np.ndarray, *, allow_broadcast_1d: bool = False
+) -> np.ndarray:
+    """Keep C/F-contiguous and Broadcast1D views zero-copy; pack strided views."""
+    if arr.flags.c_contiguous or arr.flags.f_contiguous:
+        return arr
+    if (
+        allow_broadcast_1d
+        and arr.ndim == 3
+        and arr.strides[1] == 0
+        and arr.strides[2] == 0
+    ):
+        return arr
+    return np.ascontiguousarray(arr, dtype=np.float64)
+
+
 def _wrap_xarray_result(pressure: xr.DataArray, values: np.ndarray) -> xr.DataArray:
     """Preserve xarray metadata for a 2D CAPE result field."""
     dims = list(pressure.dims[-2:])
@@ -121,9 +153,9 @@ def cape_grid(
 
     Expects (level, lat, lon) layout; returns four 2D (lat, lon) arrays.
     """
-    p = np.asarray(_as_numpy(pressure), dtype=np.float64)
-    t = np.asarray(_as_numpy(temperature), dtype=np.float64)
-    td = np.asarray(_as_numpy(dewpoint), dtype=np.float64)
+    p = _as_grid_float_array(pressure, allow_f32_broadcast=True)
+    t = _as_grid_float_array(temperature)
+    td = _as_grid_float_array(dewpoint)
     if p.ndim != 3:
         raise ValueError(f"pressure must be 3D, got shape {p.shape}")
     if t.shape != p.shape or td.shape != p.shape:
@@ -131,9 +163,9 @@ def cape_grid(
     return tuple(
         np.asarray(arr, dtype=np.float64)
         for arr in _BACKEND.cape_grid(
-            np.asfortranarray(p),
-            np.asfortranarray(t),
-            np.asfortranarray(td),
+            _pack_if_noncontiguous(p, allow_broadcast_1d=True),
+            _pack_if_noncontiguous(t),
+            _pack_if_noncontiguous(td),
         )
     )
 
@@ -167,18 +199,18 @@ def parcel_profile_grid(
     dewpoint: Union[np.ndarray, xr.DataArray],
 ) -> np.ndarray:
     """Compute parcel temperature profiles for a 3D grid (level, lat, lon)."""
-    p = np.asarray(_as_numpy(pressure), dtype=np.float64)
-    t = np.asarray(_as_numpy(temperature), dtype=np.float64)
-    td = np.asarray(_as_numpy(dewpoint), dtype=np.float64)
+    p = _as_grid_float_array(pressure, allow_f32_broadcast=True)
+    t = _as_grid_float_array(temperature)
+    td = _as_grid_float_array(dewpoint)
     if p.ndim != 3:
         raise ValueError(f"pressure must be 3D, got shape {p.shape}")
     if t.shape != p.shape or td.shape != p.shape:
         raise ValueError("pressure, temperature, and dewpoint must share a shape")
     return np.asarray(
         _BACKEND.parcel_profile_grid(
-            np.asfortranarray(p),
-            np.asfortranarray(t),
-            np.asfortranarray(td),
+            _pack_if_noncontiguous(p, allow_broadcast_1d=True),
+            _pack_if_noncontiguous(t),
+            _pack_if_noncontiguous(td),
         ),
         dtype=np.float64,
     )
@@ -299,9 +331,9 @@ def most_unstable_parcel_grid(
     and level index (NaN / -1 where no unstable level exists). Only the
     level selected for each column is populated; other levels are NaN.
     """
-    p = np.asarray(_as_numpy(pressure), dtype=np.float64)
-    t = np.asarray(_as_numpy(temperature), dtype=np.float64)
-    td = np.asarray(_as_numpy(dewpoint), dtype=np.float64)
+    p = _as_grid_float_array(pressure, allow_f32_broadcast=True)
+    t = _as_grid_float_array(temperature)
+    td = _as_grid_float_array(dewpoint)
     if p.ndim != 3:
         raise ValueError(f"pressure must be 3D, got shape {p.shape}")
     if t.shape != p.shape or td.shape != p.shape:
@@ -309,9 +341,9 @@ def most_unstable_parcel_grid(
     return tuple(
         np.asarray(arr)
         for arr in _BACKEND.most_unstable_parcel_grid(
-            np.asfortranarray(p),
-            np.asfortranarray(t),
-            np.asfortranarray(td),
+            _pack_if_noncontiguous(p, allow_broadcast_1d=True),
+            _pack_if_noncontiguous(t),
+            _pack_if_noncontiguous(td),
             float(depth),
         )
     )
@@ -349,9 +381,9 @@ def most_unstable_cape_cin_grid(
     depth: float = 300.0,
 ):
     """Most unstable CAPE/CIN for a 3D grid; returns four 2D (lat, lon) arrays."""
-    p = np.asarray(_as_numpy(pressure), dtype=np.float64)
-    t = np.asarray(_as_numpy(temperature), dtype=np.float64)
-    td = np.asarray(_as_numpy(dewpoint), dtype=np.float64)
+    p = _as_grid_float_array(pressure, allow_f32_broadcast=True)
+    t = _as_grid_float_array(temperature)
+    td = _as_grid_float_array(dewpoint)
     if p.ndim != 3:
         raise ValueError(f"pressure must be 3D, got shape {p.shape}")
     if t.shape != p.shape or td.shape != p.shape:
@@ -359,9 +391,9 @@ def most_unstable_cape_cin_grid(
     return tuple(
         np.asarray(arr, dtype=np.float64)
         for arr in _BACKEND.mucape_grid(
-            np.asfortranarray(p),
-            np.asfortranarray(t),
-            np.asfortranarray(td),
+            _pack_if_noncontiguous(p, allow_broadcast_1d=True),
+            _pack_if_noncontiguous(t),
+            _pack_if_noncontiguous(td),
             float(depth),
         )
     )

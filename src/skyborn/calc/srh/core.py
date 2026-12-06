@@ -39,6 +39,38 @@ def _as_numpy(values):
     return getattr(values, "values", values)
 
 
+def _as_grid_float_array(values, *, allow_f32_broadcast: bool = False) -> np.ndarray:
+    """Convert input to float64, preserving float32 1D-broadcast views for Rust."""
+    arr = np.asarray(_as_numpy(values))
+    if (
+        allow_f32_broadcast
+        and arr.dtype == np.float32
+        and arr.ndim == 3
+        and arr.strides[1] == 0
+        and arr.strides[2] == 0
+    ):
+        return arr
+    if arr.dtype != np.float64:
+        arr = np.asarray(arr, dtype=np.float64)
+    return arr
+
+
+def _pack_if_noncontiguous(
+    arr: np.ndarray, *, allow_broadcast_1d: bool = False
+) -> np.ndarray:
+    """Keep C/F-contiguous and Broadcast1D views zero-copy; pack strided views."""
+    if arr.flags.c_contiguous or arr.flags.f_contiguous:
+        return arr
+    if (
+        allow_broadcast_1d
+        and arr.ndim == 3
+        and arr.strides[1] == 0
+        and arr.strides[2] == 0
+    ):
+        return arr
+    return np.ascontiguousarray(arr, dtype=np.float64)
+
+
 def _wrap_xarray_result(height: xr.DataArray, values: np.ndarray) -> xr.DataArray:
     dims = list(height.dims[-2:])
     coords = {}
@@ -94,9 +126,9 @@ def srh_grid(
     storm_v: float = 0.0,
 ):
     """Compute (positive, negative, total) SRH for a 3D grid of profiles."""
-    h = np.asarray(_as_numpy(height), dtype=np.float64)
-    ua = np.asarray(_as_numpy(u), dtype=np.float64)
-    va = np.asarray(_as_numpy(v), dtype=np.float64)
+    h = _as_grid_float_array(height, allow_f32_broadcast=True)
+    ua = _as_grid_float_array(u)
+    va = _as_grid_float_array(v)
     if h.ndim != 3:
         raise ValueError(f"height must be 3D, got shape {h.shape}")
     if ua.shape != h.shape or va.shape != h.shape:
@@ -104,9 +136,9 @@ def srh_grid(
     return tuple(
         np.asarray(arr, dtype=np.float64)
         for arr in _BACKEND.srh_grid(
-            np.asfortranarray(h),
-            np.asfortranarray(ua),
-            np.asfortranarray(va),
+            _pack_if_noncontiguous(h, allow_broadcast_1d=True),
+            _pack_if_noncontiguous(ua),
+            _pack_if_noncontiguous(va),
             float(depth),
             float(bottom),
             float(storm_u),

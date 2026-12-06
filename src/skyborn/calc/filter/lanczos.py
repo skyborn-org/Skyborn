@@ -133,41 +133,35 @@ def _apply_1d_filter(
         raise NotImplementedError(
             "constant boundary mode not yet implemented in Fortran backend"
         )
-
-    # Move axis to last position
-    data = np.moveaxis(data, axis, -1)
-    original_shape = data.shape
-
-    # Flatten all dimensions except the last one
-    data_2d = data.reshape(-1, data.shape[-1])
-    n_series = data_2d.shape[0]
-    n_points = data_2d.shape[1]
-
-    # Prepare output
-    filtered_2d = np.empty_like(data_2d)
-
-    # Ensure data is Fortran-contiguous and float64
-    weights = np.asfortranarray(weights, dtype=np.float64)
-
-    # Apply filter to each series
-    if boundary == "reflect":
-        for i in range(n_series):
-            data_series = np.asfortranarray(data_2d[i, :], dtype=np.float64)
-            filtered_2d[i, :] = _lanczos_core.apply_filter_1d(data_series, weights)
-    elif boundary == "periodic":
-        for i in range(n_series):
-            data_series = np.asfortranarray(data_2d[i, :], dtype=np.float64)
-            filtered_2d[i, :] = _lanczos_core.apply_filter_1d_periodic(
-                data_series, weights
-            )
-    else:
+    if boundary not in ("reflect", "periodic"):
         raise ValueError(f"Unknown boundary mode: {boundary}")
 
-    # Reshape back to original shape
-    filtered = filtered_2d.reshape(original_shape)
+    data_arr = np.asarray(data, dtype=np.float64)
+    weights_arr = np.ascontiguousarray(weights, dtype=np.float64)
 
-    # Move axis back to original position
-    filtered = np.moveaxis(filtered, -1, axis)
+    if data_arr.ndim == 1:
+        data_1d = np.ascontiguousarray(data_arr, dtype=np.float64)
+        if boundary == "reflect":
+            return _lanczos_core.apply_filter_1d(data_1d, weights_arr)
+        return _lanczos_core.apply_filter_1d_periodic(data_1d, weights_arr)
+
+    norm_axis = axis if axis >= 0 else data_arr.ndim + axis
+    moved = (
+        data_arr
+        if norm_axis == data_arr.ndim - 1
+        else np.moveaxis(data_arr, norm_axis, -1)
+    )
+    original_shape = moved.shape
+    data_2d = np.ascontiguousarray(
+        moved.reshape(-1, original_shape[-1]), dtype=np.float64
+    )
+
+    filtered_2d = _lanczos_core.apply_filter_1d_batch(
+        data_2d, weights_arr, boundary == "periodic"
+    )
+    filtered = filtered_2d.reshape(original_shape)
+    if norm_axis != data_arr.ndim - 1:
+        filtered = np.moveaxis(filtered, -1, norm_axis)
 
     return filtered
 
@@ -205,6 +199,17 @@ def _apply_2d_filter(
     filtered : ndarray
         Filtered data
     """
+    if boundary == "reflect":
+        data_arr = np.asarray(data, dtype=np.float64)
+        if data_arr.ndim == 2:
+            norm_axes = tuple(ax if ax >= 0 else 2 + ax for ax in axes)
+            wx = np.ascontiguousarray(weights_x, dtype=np.float64)
+            wy = np.ascontiguousarray(weights_y, dtype=np.float64)
+            if norm_axes == (0, 1):
+                return _lanczos_core.apply_filter_2d(data_arr, wx, wy)
+            if norm_axes == (1, 0):
+                return _lanczos_core.apply_filter_2d(data_arr, wy, wx)
+
     # Apply filter along first axis
     filtered = _apply_1d_filter(
         data, weights_x, axis=axes[0], boundary=boundary, fill_value=fill_value
@@ -363,8 +368,19 @@ def _lanczos_filter_numpy(
     # Compute weights
     weights = lanczos_weights(cutoff_freq, window, pass_type)
 
+    if len(dim) == 0:
+        return data.copy()
+
+    if boundary == "reflect":
+        if ndim == 2 and len(dim) == 2 and set(dim) == {0, 1}:
+            w = np.ascontiguousarray(weights, dtype=np.float64)
+            return _lanczos_core.apply_filter_2d(data, w, w)
+        if ndim == 3 and len(dim) == 3 and set(dim) == {0, 1, 2}:
+            w = np.ascontiguousarray(weights, dtype=np.float64)
+            return _lanczos_core.apply_filter_3d(data, w, w, w)
+
     # Apply filter along each dimension
-    filtered = data.copy()
+    filtered = data
     for axis in dim:
         filtered = _apply_1d_filter(filtered, weights, axis, boundary, fill_value)
 
@@ -399,22 +415,45 @@ def _lanczos_filter_xarray(
     elif not isinstance(window, dict):
         window = {d: window for d in dim}
 
-    # Apply filter along each dimension
-    filtered = data.copy()
+    # Validate dimensions and compute weights once
+    weights_by_dim = {}
     for d in dim:
         if d not in cutoff_freq:
             raise ValueError(f"Dimension '{d}' not found in cutoff_freq")
-
-        # Get axis index
-        axis = data.dims.index(d)
-
-        # Compute weights for this dimension
-        weights = lanczos_weights(cutoff_freq[d], window[d], pass_type)
-
-        # Apply filter
-        filtered.values = _apply_1d_filter(
-            filtered.values, weights, axis, boundary, fill_value
+        weights_by_dim[d] = np.ascontiguousarray(
+            lanczos_weights(cutoff_freq[d], window[d], pass_type), dtype=np.float64
         )
+
+    # Apply filter along each dimension without eagerly deep-copying data.values
+    filtered = data.copy(deep=False)
+    if boundary == "reflect" and len(dim) == data.ndim and len(set(dim)) == data.ndim:
+        axis_weights = [None] * data.ndim
+        for d in dim:
+            axis_weights[data.dims.index(d)] = weights_by_dim[d]
+        values_f64 = np.asarray(data.values, dtype=np.float64)
+        if data.ndim == 2:
+            filtered = filtered.copy(
+                data=_lanczos_core.apply_filter_2d(
+                    values_f64, axis_weights[0], axis_weights[1]
+                )
+            )
+            dim = ()
+        elif data.ndim == 3:
+            filtered = filtered.copy(
+                data=_lanczos_core.apply_filter_3d(
+                    values_f64, axis_weights[0], axis_weights[1], axis_weights[2]
+                )
+            )
+            dim = ()
+
+    if dim:
+        values = data.values
+        for d in dim:
+            axis = data.dims.index(d)
+            values = _apply_1d_filter(
+                values, weights_by_dim[d], axis, boundary, fill_value
+            )
+        filtered = filtered.copy(data=values)
 
     # Preserve attributes
     filtered.attrs = data.attrs.copy()
