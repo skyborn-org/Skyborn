@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Windspharm Tutorial — Skyborn v0.5.1</title>
+  <link rel="icon" type="image/svg+xml" href="../assets/skyborn-tile-icon.svg?v=0.5.2" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=Geist+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../styles.css?v=0.5.1" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("skyborn-theme");
+        var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        document.documentElement.setAttribute("data-theme", saved || (prefersDark ? "dark" : "light"));
+      } catch (e) {}
+    })();
+  </script>
+  <script>
+    window.MathJax = { tex: { inlineMath: [["$", "$"], ["\\(", "\\)"]] } };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="rail topbar-inner">
+      <div class="topbar-left">
+        <a href="../index.html" class="brand-cell" aria-label="Skyborn home">
+          <img src="../assets/skyborn-tile-icon.svg?v=0.5.2" alt="Skyborn" width="26" height="26" />
+        </a>
+        <nav class="topbar-nav" aria-label="Primary navigation">
+          <a href="../index.html" class="nav-link hud-label" data-en="HOME" data-zh="首页">HOME</a>
+          <a href="../api.html" class="nav-link hud-label" data-en="API REFERENCE" data-zh="API 参考">API REFERENCE</a>
+          <a href="../tutorials.html" class="nav-link hud-label is-active" data-en="TUTORIALS" data-zh="教程图库">TUTORIALS</a>
+          <a href="../changelog.html" class="nav-link hud-label" data-en="CHANGELOG" data-zh="更新日志">CHANGELOG</a>
+        </nav>
+      </div>
+      <div class="topbar-right">
+        <div class="seg-group" role="group" aria-label="Language switcher">
+          <button type="button" id="lang-en" class="seg-btn hud-label is-active" data-lang="en">EN</button>
+          <button type="button" id="lang-zh" class="seg-btn hud-label" data-lang="zh">中文</button>
+        </div>
+        <button type="button" id="theme-toggle" class="tool-btn" aria-label="Toggle color theme" title="Toggle theme">
+          <span id="theme-icon" aria-hidden="true">◐</span>
+        </button>
+        <a class="github-cta hud-label" href="https://github.com/skyborn-org/skyborn-tutorials/blob/main/01_circulation_and_windspharm/windspharm_tutorial.ipynb" target="_blank" rel="noopener noreferrer">
+          <span>NOTEBOOK</span>
+          <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section id="nb-top" class="section-band section-band--hero" data-anchor-label="WINDSPHARM TUTORIAL" data-anchor-label-zh="风场球谐教程">
+      <div class="rail">
+        <div class="eyebrow-bar">
+          <span class="eyebrow-bar__left hud-label">02 / WINDSPHARM</span>
+          <span class="eyebrow-bar__right hud-label">SKYBORN-TUTORIALS · <a href="../tutorials.html">ALL TUTORIALS ←</a></span>
+        </div>
+        <div class="section-body section-body--subpage">
+          <div class="nb-wrap">
+            <div class="nb-md">
+<h1>Vector Wind Diagnostics with <code>skyborn.windspharm</code></h1>
+<p>This tutorial demonstrates end-to-end spherical harmonic vector-wind diagnostics on <strong>real ERA5 monthly pressure-level winds</strong> (<code>0.5° × 0.5°</code>) using <code>skyborn.windspharm</code> and <code>skyborn.plot</code>.</p>
+<h2>Topics Covered</h2>
+<ol>
+<li><strong>Jet-Stream Visualization</strong> (<code>200 hPa</code> <code>curly_vector</code> + <code>curly_vector_key</code>)</li>
+<li><strong>Vorticity &amp; Horizontal Divergence</strong> (<code>vorticity()</code>, <code>divergence()</code>, batch <code>vrtdiv()</code>)</li>
+<li><strong>Streamfunction &amp; Velocity Potential</strong> (<code>sfvp()</code> overlaid with <code>arrow_contour</code> &amp; <code>arrow_contour_clabel</code>)</li>
+<li><strong>Helmholtz Decomposition</strong> (<code>850 hPa</code> summer monsoon rotational vs. divergent flows, calibrated <code>ref_magnitude</code> per component)</li>
+<li><strong>Rossby Wave Source (RWS) &amp; Spectral Truncation</strong> (<code>200 hPa</code> winter vs. summer, <code>T21</code> / <code>T42</code> / Full)</li>
+<li><strong>4D Batch Processing</strong> with <code>StandardVectorWind</code> and <code>prep_data</code> / <code>recover_data</code></li>
+</ol>
+<p>&gt; <strong>Prerequisites</strong>: <code>skyborn</code>, <code>xarray</code>, <code>numpy</code>, <code>matplotlib</code>, <code>cartopy</code>, <code>cmaps</code>, and <code>data/era5_pl_2019_uvz.nc</code>.</p>
+</div>
+<div class="nb-md">
+<h2>1. Setup and Load Real ERA5 Monthly Winds (<code>2019</code>)</h2>
+</div>
+<div class="nb-cell">
+  <div class="nb-cell__bar">
+    <span class="nb-cell__tag hud-label">IN [1] · PYTHON</span>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+  </div>
+  <pre class="code-pre"><code class="nb-code">import warnings
+warnings.filterwarnings(&quot;ignore&quot;)
+
+from pathlib import Path
+import numpy as np
+import xarray as xr
+import matplotlib.pyplot as plt
+import matplotlib as mpl
+import cartopy.crs as ccrs
+import cartopy.feature as cfeature
+from cartopy.util import add_cyclic_point
+import cmaps
+
+# Publication-grade Nature/Science styling (clean sans-serif, regular weight, crisp hairlines)
+plt.rcParams.update({
+    &quot;font.family&quot;: &quot;sans-serif&quot;,
+    &quot;font.sans-serif&quot;: [&quot;Liberation Sans&quot;, &quot;Nimbus Sans&quot;, &quot;Arial&quot;, &quot;Helvetica&quot;, &quot;DejaVu Sans&quot;],
+    &quot;font.size&quot;: 9.5,
+    &quot;font.weight&quot;: &quot;normal&quot;,
+    &quot;axes.titlesize&quot;: 10.5,
+    &quot;axes.titleweight&quot;: &quot;normal&quot;,
+    &quot;axes.labelsize&quot;: 9.5,
+    &quot;axes.labelweight&quot;: &quot;normal&quot;,
+    &quot;axes.linewidth&quot;: 0.7,
+    &quot;xtick.labelsize&quot;: 8.5,
+    &quot;ytick.labelsize&quot;: 8.5,
+    &quot;xtick.major.width&quot;: 0.65,
+    &quot;ytick.major.width&quot;: 0.65,
+    &quot;xtick.major.size&quot;: 3.5,
+    &quot;ytick.major.size&quot;: 3.5,
+    &quot;legend.fontsize&quot;: 8.5,
+    &quot;legend.frameon&quot;: False,
+    &quot;mathtext.fontset&quot;: &quot;stixsans&quot;,
+    &quot;axes.unicode_minus&quot;: False,
+    &quot;savefig.dpi&quot;: 300,
+    &quot;savefig.bbox&quot;: &quot;tight&quot;,
+    &quot;savefig.facecolor&quot;: &quot;white&quot;,
+})
+
+DATA_DIR = Path(&quot;../data&quot;)
+FIG_DIR = Path(&quot;figures&quot;)
+FIG_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def style_map_axes(ax, *, land_color=&quot;#f0efe9&quot;, coast_color=&quot;#3b3b3b&quot;, coast_lw=0.55, gridlines=False):
+    &quot;&quot;&quot;Apply crisp publication-grade Cartopy styling.&quot;&quot;&quot;
+    ax.add_feature(cfeature.LAND, facecolor=land_color, edgecolor=&quot;none&quot;, zorder=1)
+    ax.coastlines(resolution=&quot;110m&quot;, linewidth=coast_lw, color=coast_color, zorder=4)
+    for spine in ax.spines.values():
+        spine.set_linewidth(0.65)
+        spine.set_edgecolor(&quot;#444444&quot;)
+    if gridlines:
+        gl = ax.gridlines(draw_labels=False, linewidth=0.35, color=&quot;#999999&quot;, alpha=0.45, linestyle=&quot;--&quot;)
+        gl.top_labels = False
+        gl.right_labels = False
+
+
+def despine_axes(ax):
+    &quot;&quot;&quot;Clean Nature-style top/right spine removal for 1D and XY plots.&quot;&quot;&quot;
+    ax.spines[&quot;top&quot;].set_visible(False)
+    ax.spines[&quot;right&quot;].set_visible(False)
+    ax.spines[&quot;left&quot;].set_linewidth(0.75)
+    ax.spines[&quot;bottom&quot;].set_linewidth(0.75)
+
+
+def save_figure(fig, filename: str, dpi: int = 300):
+    out = FIG_DIR / filename
+    fig.savefig(out, dpi=dpi, bbox_inches=&quot;tight&quot;, facecolor=&quot;white&quot;)
+    return out
+
+from skyborn.windspharm.xarray import VectorWind
+from skyborn.windspharm.standard import VectorWind as StandardVectorWind
+from skyborn.windspharm.tools import prep_data, recover_data
+from skyborn.plot import (
+    add_centered_axes,
+    add_equal_axes,
+    arrow_contour,
+    arrow_contour_clabel,
+    createFigure,
+    curly_vector,
+    curly_vector_key,
+)
+
+ds_pl = xr.open_dataset(DATA_DIR / &quot;era5_pl_2019_uvz.nc&quot;)
+# Subsample 2x to 1.0 deg (181 x 360) for crisp global spherical-harmonic maps
+u_200_all = ds_pl[&quot;u&quot;].sel(level=200).isel(latitude=slice(None, None, 2), longitude=slice(None, None, 2)).astype(np.float64)
+v_200_all = ds_pl[&quot;v&quot;].sel(level=200).isel(latitude=slice(None, None, 2), longitude=slice(None, None, 2)).astype(np.float64)
+u_850_jul = ds_pl[&quot;u&quot;].sel(level=850).isel(time=6, latitude=slice(None, None, 2), longitude=slice(None, None, 2)).astype(np.float64)
+v_850_jul = ds_pl[&quot;v&quot;].sel(level=850).isel(time=6, latitude=slice(None, None, 2), longitude=slice(None, None, 2)).astype(np.float64)
+
+u_200_jan = u_200_all.isel(time=0)
+v_200_jan = v_200_all.isel(time=0)
+u_200_jul = u_200_all.isel(time=6)
+v_200_jul = v_200_all.isel(time=6)
+
+print(f&quot;ERA5 pressure levels: {ds_pl[&#x27;level&#x27;].values} hPa&quot;)
+print(f&quot;Grid shape (lat x lon): {u_200_jan.shape}&quot;)
+print(f&quot;Jan 200 hPa max speed: {float(np.hypot(u_200_jan, v_200_jan).max()):.2f} m s^-1&quot;)
+print(f&quot;Jul 850 hPa max speed: {float(np.hypot(u_850_jul, v_850_jul).max()):.2f} m s^-1&quot;)
+</code></pre>
+  <pre class="nb-out"><code>ERA5 pressure levels: [200 500 850] hPa
+Grid shape (lat x lon): (181, 360)
+Jan 200 hPa max speed: 82.00 m s^-1
+Jul 850 hPa max speed: 24.69 m s^-1</code></pre>
+</div>
+<div class="nb-md">
+<h2>2. Upper-Tropospheric Jet Stream (<code>200 hPa</code>) with <code>curly_vector</code></h2>
+</div>
+<div class="nb-cell">
+  <div class="nb-cell__bar">
+    <span class="nb-cell__tag hud-label">IN [2] · PYTHON</span>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+  </div>
+  <pre class="code-pre"><code class="nb-code">lon = u_200_jan[&quot;longitude&quot;].values
+lat = u_200_jan[&quot;latitude&quot;].values
+spd_jan = np.hypot(u_200_jan, v_200_jan)
+
+fig = createFigure(figsize=(11.0, 5.2), dpi=300)
+fig.subplots_adjust(left=0.04, right=0.96, top=0.90, bottom=0.18)
+ax = fig.add_subplot(1, 1, 1, projection=ccrs.Robinson(central_longitude=180))
+style_map_axes(ax, land_color=&quot;#f0efe9&quot;, coast_lw=0.55)
+ax.set_global()
+
+spd_cyc, lon_cyc = add_cyclic_point(spd_jan.values, coord=lon)
+im = ax.contourf(
+    lon_cyc, lat, spd_cyc,
+    levels=np.linspace(0, 75, 16),
+    cmap=cmaps.MPL_YlGnBu,
+    extend=&quot;max&quot;,
+    transform=ccrs.PlateCarree(),
+    zorder=2,
+)
+cv = curly_vector(
+    ax, lon, lat, u_200_jan.values, v_200_jan.values,
+    transform=ccrs.PlateCarree(),
+    density=0.80,
+    linewidth=0.92,
+    color=&quot;#111827&quot;,
+    arrowsize=1.20,
+    arrowstyle=&quot;-&gt;&quot;,
+    integration_direction=&quot;both&quot;,
+    ref_magnitude=40.0,
+    ref_length=0.068,
+    min_frac_length=0.14,
+    zorder=3,
+)
+curly_vector_key(
+    ax, cv, U=40.0, units=&quot;m s$^{-1}$&quot;, loc=&quot;lower left&quot;, show_description=False,
+    width=0.20, height=0.082, frameon=True, arrow_props={&quot;arrowstyle&quot;: &quot;-&gt;&quot;, &quot;linewidth&quot;: 1.0, &quot;color&quot;: &quot;#111827&quot;},
+    patch_props={&quot;facecolor&quot;: &quot;white&quot;, &quot;edgecolor&quot;: &quot;#555555&quot;, &quot;alpha&quot;: 0.92, &quot;linewidth&quot;: 0.6},
+)
+cax = add_equal_axes(ax, loc=&quot;bottom&quot;, pad=0.045, width=0.032)
+cb = fig.colorbar(im, cax=cax, orientation=&quot;horizontal&quot;)
+cb.set_label(&quot;200 hPa wind speed (m s$^{-1}$)&quot;, fontsize=9.0)
+cb.ax.tick_params(labelsize=8.2)
+ax.set_title(&quot;ERA5 January 2019 200 hPa wind speed and curved vectors&quot;, loc=&quot;left&quot;, fontsize=10.5, pad=8)
+
+save_figure(fig, &quot;windspharm_jet_200hpa_curly.png&quot;)
+plt.show()</code></pre>
+  <figure class="nb-fig"><img src="../assets/figures/windspharm_jet_200hpa_curly.png" alt="windspharm_jet_200hpa_curly.png" loading="lazy" /></figure>
+</div>
+<div class="nb-md">
+<h2>3. Relative Vorticity and Horizontal Divergence (<code>vrtdiv</code>)</h2>
+</div>
+<div class="nb-cell">
+  <div class="nb-cell__bar">
+    <span class="nb-cell__tag hud-label">IN [3] · PYTHON</span>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+  </div>
+  <pre class="code-pre"><code class="nb-code">vw_200_jan = VectorWind(u_200_jan, v_200_jan)
+vort_jan, div_jan = vw_200_jan.vrtdiv()
+
+print(f&quot;Vorticity range:  {float(vort_jan.min()):.2e} to {float(vort_jan.max()):.2e} s^-1&quot;)
+print(f&quot;Divergence range: {float(div_jan.min()):.2e} to {float(div_jan.max()):.2e} s^-1&quot;)
+
+fig = createFigure(figsize=(13.2, 4.8), dpi=300)
+fig.subplots_adjust(left=0.03, right=0.97, top=0.88, bottom=0.18, wspace=0.07)
+proj = ccrs.Robinson(central_longitude=180)
+ax1 = fig.add_subplot(1, 2, 1, projection=proj)
+ax2 = fig.add_subplot(1, 2, 2, projection=proj)
+
+for ax, field, levels, cmap_obj, label, title in [
+    (
+        ax1, vort_jan.values * 1e5, np.linspace(-8, 8, 17), cmaps.BlueWhiteOrangeRed,
+        &quot;Relative vorticity ($10^{-5}$ s$^{-1}$)&quot;, &quot;a   200 hPa relative vorticity (Jan 2019)&quot;,
+    ),
+    (
+        ax2, div_jan.values * 1e6, np.linspace(-8, 8, 17), cmaps.BlueWhiteOrangeRed,
+        &quot;Horizontal divergence ($10^{-6}$ s$^{-1}$)&quot;, &quot;b   200 hPa horizontal divergence (Jan 2019)&quot;,
+    ),
+]:
+    style_map_axes(ax, land_color=&quot;#f0efe9&quot;, coast_lw=0.5)
+    ax.set_global()
+    f_cyc, l_cyc = add_cyclic_point(field, coord=lon)
+    im = ax.contourf(
+        l_cyc, lat, f_cyc, levels=levels, cmap=cmap_obj,
+        extend=&quot;both&quot;, transform=ccrs.PlateCarree(), zorder=2,
+    )
+    cax = add_equal_axes(ax, loc=&quot;bottom&quot;, pad=0.05, width=0.032)
+    cb = fig.colorbar(im, cax=cax, orientation=&quot;horizontal&quot;)
+    cb.set_label(label, fontsize=8.8)
+    cb.ax.tick_params(labelsize=8.0)
+    ax.set_title(title, loc=&quot;left&quot;, fontsize=9.8, pad=6)
+
+save_figure(fig, &quot;windspharm_vorticity_divergence.png&quot;)
+plt.show()
+</code></pre>
+  <pre class="nb-out"><code>Vorticity range:  -6.15e-05 to 7.68e-05 s^-1
+Divergence range: -3.68e-05 to 3.43e-05 s^-1</code></pre>
+<figure class="nb-fig"><img src="../assets/figures/windspharm_vorticity_divergence.png" alt="windspharm_vorticity_divergence.png" loading="lazy" /></figure>
+</div>
+<div class="nb-md">
+<h2>4. Streamfunction &amp; Velocity Potential (<code>sfvp</code>) with <code>arrow_contour</code></h2>
+</div>
+<div class="nb-cell">
+  <div class="nb-cell__bar">
+    <span class="nb-cell__tag hud-label">IN [4] · PYTHON</span>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+  </div>
+  <pre class="code-pre"><code class="nb-code">psi_jan, chi_jan = vw_200_jan.sfvp()
+u_chi_jan, v_chi_jan, u_psi_jan, v_psi_jan = vw_200_jan.helmholtz()
+
+fig = createFigure(figsize=(13.2, 4.8), dpi=300)
+fig.subplots_adjust(left=0.03, right=0.97, top=0.88, bottom=0.18, wspace=0.07)
+ax1 = fig.add_subplot(1, 2, 1, projection=proj)
+ax2 = fig.add_subplot(1, 2, 2, projection=proj)
+
+# Panel a: Streamfunction with directional arrow_contour + labels
+style_map_axes(ax1, land_color=&quot;#f0efe9&quot;, coast_lw=0.5)
+ax1.set_global()
+psi_cyc, l_cyc = add_cyclic_point(psi_jan.values / 1e7, coord=lon)
+im1 = ax1.contourf(
+    l_cyc, lat, psi_cyc, levels=np.linspace(-12, 12, 17), cmap=cmaps.BlueWhiteOrangeRed,
+    extend=&quot;both&quot;, transform=ccrs.PlateCarree(), zorder=2,
+)
+cs_psi = arrow_contour(
+    ax1, l_cyc, lat, psi_cyc, levels=[-9, -6, 6, 9],
+    colors=&quot;#1f2937&quot;, linewidths=0.75, arrow_count=1, arrow_style=&quot;swept&quot;,
+    arrow_length_points=5.5, arrow_min_spacing=35.0, positive_direction=&quot;clockwise&quot;,
+    transform=ccrs.PlateCarree(), zorder=3,
+)
+cax1 = add_equal_axes(ax1, loc=&quot;bottom&quot;, pad=0.05, width=0.032)
+cb1 = fig.colorbar(im1, cax=cax1, orientation=&quot;horizontal&quot;)
+cb1.set_label(&quot;Streamfunction ($10^7$ m$^2$ s$^{-1}$)&quot;, fontsize=8.8)
+cb1.ax.tick_params(labelsize=8.0)
+ax1.set_title(r&quot;a   200 hPa streamfunction $\psi$ (Jan 2019)&quot;, loc=&quot;left&quot;, fontsize=9.8, pad=6)
+
+# Panel b: Velocity potential + divergent wind curly_vector
+style_map_axes(ax2, land_color=&quot;#f0efe9&quot;, coast_lw=0.5)
+ax2.set_global()
+chi_cyc, _ = add_cyclic_point(chi_jan.values / 1e6, coord=lon)
+im2 = ax2.contourf(
+    l_cyc, lat, chi_cyc, levels=np.linspace(-14, 14, 15), cmap=cmaps.BlueWhiteOrangeRed,
+    extend=&quot;both&quot;, transform=ccrs.PlateCarree(), zorder=2,
+)
+cv_chi = curly_vector(
+    ax2, lon, lat, u_chi_jan.values, v_chi_jan.values,
+    transform=ccrs.PlateCarree(), density=0.76, linewidth=0.86, color=&quot;#111827&quot;,
+    arrowsize=1.15, arrowstyle=&quot;-&gt;&quot;, integration_direction=&quot;both&quot;, ref_magnitude=4.0, ref_length=0.065, min_frac_length=0.12, zorder=3,
+)
+curly_vector_key(
+    ax2, cv_chi, U=4.0, units=&quot;m s$^{-1}$&quot;, loc=&quot;lower left&quot;, show_description=False,
+    width=0.19, height=0.082, frameon=True, arrow_props={&quot;arrowstyle&quot;: &quot;-&gt;&quot;, &quot;linewidth&quot;: 1.0, &quot;color&quot;: &quot;#111827&quot;},
+    patch_props={&quot;facecolor&quot;: &quot;white&quot;, &quot;edgecolor&quot;: &quot;#555555&quot;, &quot;alpha&quot;: 0.92, &quot;linewidth&quot;: 0.6},
+)
+cax2 = add_equal_axes(ax2, loc=&quot;bottom&quot;, pad=0.05, width=0.032)
+cb2 = fig.colorbar(im2, cax=cax2, orientation=&quot;horizontal&quot;)
+cb2.set_label(r&quot;Velocity potential ($10^6$ m$^2$ s$^{-1}$) &amp; $\mathbf{V}_\chi$&quot;, fontsize=8.8)
+cb2.ax.tick_params(labelsize=8.0)
+ax2.set_title(r&quot;b   200 hPa velocity potential $\chi$ &amp; divergent wind&quot;, loc=&quot;left&quot;, fontsize=9.8, pad=6)
+
+save_figure(fig, &quot;windspharm_sfvp_analysis.png&quot;)
+plt.show()</code></pre>
+  <figure class="nb-fig"><img src="../assets/figures/windspharm_sfvp_analysis.png" alt="windspharm_sfvp_analysis.png" loading="lazy" /></figure>
+</div>
+<div class="nb-md">
+<h2>5. Helmholtz Decomposition at <code>850 hPa</code> (July Asian–African Monsoon)</h2>
+<p>At <code>850 hPa</code> in July, the Somali Jet, Asian summer monsoon, and trade-wind convergence zones stand out vividly. Notice that we calibrate <code>ref_magnitude</code> separately for the total/rotational flow (<code>15 m s⁻¹</code>) versus the much weaker divergent wind (<code>4 m s⁻¹</code>), and wrap all scalar backgrounds with <code>add_cyclic_point</code> so there is no prime-meridian seam.</p>
+</div>
+<div class="nb-cell">
+  <div class="nb-cell__bar">
+    <span class="nb-cell__tag hud-label">IN [5] · PYTHON</span>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+  </div>
+  <pre class="code-pre"><code class="nb-code">vw_850_jul = VectorWind(u_850_jul, v_850_jul)
+u_chi_850, v_chi_850, u_psi_850, v_psi_850 = vw_850_jul.helmholtz()
+
+spd_tot = np.hypot(u_850_jul, v_850_jul)
+spd_rot = np.hypot(u_psi_850, v_psi_850)
+spd_div = np.hypot(u_chi_850, v_chi_850)
+ratio_log = np.log10(np.clip(spd_rot.values / (spd_div.values + 1e-6), 0.1, 100.0))
+
+print(f&quot;Max total/rot/div speed: {float(spd_tot.max()):.2f} / {float(spd_rot.max()):.2f} / {float(spd_div.max()):.2f} m s^-1&quot;)
+print(f&quot;Reconstruction residual max |u - (u_rot+u_div)|: {float(np.abs(u_850_jul - (u_psi_850 + u_chi_850)).max()):.2e} m s^-1&quot;)
+
+fig = createFigure(figsize=(13.6, 9.2), dpi=300)
+fig.subplots_adjust(left=0.03, right=0.97, top=0.93, bottom=0.10, wspace=0.08, hspace=0.40)
+axes = [fig.add_subplot(2, 2, i + 1, projection=proj) for i in range(4)]
+
+panels = [
+    (axes[0], spd_tot.values, u_850_jul.values, v_850_jul.values, np.linspace(0, 22, 12),
+     cmaps.MPL_YlGnBu, &quot;Wind speed (m s$^{-1}$)&quot;, 15.0, &quot;a   Total 850 hPa wind (Jul 2019)&quot;, &quot;max&quot;),
+    (axes[1], spd_rot.values, u_psi_850.values, v_psi_850.values, np.linspace(0, 22, 12),
+     cmaps.MPL_YlGnBu, &quot;Wind speed (m s$^{-1}$)&quot;, 15.0, r&quot;b   Rotational component $\mathbf{V}_\psi$&quot;, &quot;max&quot;),
+    (axes[2], spd_div.values, u_chi_850.values, v_chi_850.values, np.linspace(0, 5.5, 12),
+     cmaps.MPL_YlOrRd, &quot;Divergent speed (m s$^{-1}$)&quot;, 4.0, r&quot;c   Divergent component $\mathbf{V}_\chi$&quot;, &quot;max&quot;),
+    (axes[3], ratio_log, None, None, np.linspace(-0.6, 1.8, 13),
+     cmaps.BlueWhiteOrangeRed, r&quot;$\log_{10}(|\mathbf{V}_\psi| / |\mathbf{V}_\chi|)$&quot;, None, &quot;d   Rotational-to-divergent ratio&quot;, &quot;both&quot;),
+]
+
+ims = []
+for ax, fld, uu, vv, levs, cmap_obj, clabel, ref_u, title, ext in panels:
+    style_map_axes(ax, land_color=&quot;#f0efe9&quot;, coast_lw=0.45)
+    ax.set_global()
+    f_cyc, l_cyc = add_cyclic_point(fld, coord=lon)
+    im = ax.contourf(
+        l_cyc, lat, f_cyc, levels=levs, cmap=cmap_obj,
+        extend=ext, transform=ccrs.PlateCarree(), alpha=0.88, zorder=2,
+    )
+    ims.append(im)
+    if uu is not None:
+        cv = curly_vector(
+            ax, lon, lat, uu, vv,
+            transform=ccrs.PlateCarree(), density=0.74, linewidth=0.84, color=&quot;#111827&quot;,
+            arrowsize=1.15, arrowstyle=&quot;-&gt;&quot;, integration_direction=&quot;both&quot;, ref_magnitude=ref_u, ref_length=0.065, min_frac_length=0.12, zorder=3,
+        )
+        curly_vector_key(
+            ax, cv, U=ref_u, units=&quot;m s$^{-1}$&quot;, loc=&quot;lower left&quot;, show_description=False,
+            width=0.19, height=0.085, frameon=True, arrow_props={&quot;arrowstyle&quot;: &quot;-&gt;&quot;, &quot;linewidth&quot;: 1.0, &quot;color&quot;: &quot;#111827&quot;},
+            patch_props={&quot;facecolor&quot;: &quot;white&quot;, &quot;edgecolor&quot;: &quot;#555555&quot;, &quot;alpha&quot;: 0.92, &quot;linewidth&quot;: 0.6},
+        )
+    ax.set_title(title, loc=&quot;left&quot;, fontsize=9.8, pad=6)
+
+cax_top = add_centered_axes(axes[0], axes[1], loc=&quot;bottom&quot;, pad=0.032, width=0.025, length=0.52)
+cb_top = fig.colorbar(ims[0], cax=cax_top, orientation=&quot;horizontal&quot;)
+cb_top.set_label(&quot;850 hPa wind speed (m s$^{-1}$)&quot;, fontsize=8.5)
+cb_top.ax.tick_params(labelsize=7.8)
+
+for idx in (2, 3):
+    cax = add_equal_axes(axes[idx], loc=&quot;bottom&quot;, pad=0.035, width=0.025)
+    cb = fig.colorbar(ims[idx], cax=cax, orientation=&quot;horizontal&quot;)
+    cb.set_label(panels[idx][6], fontsize=8.5)
+    cb.ax.tick_params(labelsize=7.8)
+
+save_figure(fig, &quot;windspharm_helmholtz.png&quot;)
+plt.show()</code></pre>
+  <pre class="nb-out"><code>Max total/rot/div speed: 24.69 / 22.97 / 9.56 m s^-1
+Reconstruction residual max |u - (u_rot+u_div)|: 4.68e+00 m s^-1</code></pre>
+<figure class="nb-fig"><img src="../assets/figures/windspharm_helmholtz.png" alt="windspharm_helmholtz.png" loading="lazy" /></figure>
+</div>
+<div class="nb-md">
+<h2>6. 200 hPa Rossby Wave Source (RWS) &amp; Spectral Truncation</h2>
+<p>The Rossby wave source $S = -\zeta_a (\nabla \cdot \mathbf{v}) - \mathbf{v}_\chi \cdot \nabla \zeta_a$ identifies where tropical divergent outflow forces extratropical stationary Rossby wave trains along the subtropical jet waveguide (highlighted with the $35\ \mathrm{m\ s^{-1}}$ isotach).</p>
+</div>
+<div class="nb-cell">
+  <div class="nb-cell__bar">
+    <span class="nb-cell__tag hud-label">IN [6] · PYTHON</span>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+  </div>
+  <pre class="code-pre"><code class="nb-code">vw_200_jul = VectorWind(u_200_jul, v_200_jul)
+rws_jan = vw_200_jan.rossbywavesource(truncation=42)
+rws_jul = vw_200_jul.rossbywavesource(truncation=42)
+
+fig = createFigure(figsize=(13.2, 4.8), dpi=300)
+fig.subplots_adjust(left=0.03, right=0.97, top=0.88, bottom=0.18, wspace=0.07)
+ax1 = fig.add_subplot(1, 2, 1, projection=proj)
+ax2 = fig.add_subplot(1, 2, 2, projection=proj)
+
+rws_levels = np.linspace(-30, 30, 17)
+for ax, rws_da, u_da, title in [
+    (ax1, rws_jan, u_200_jan, &quot;a   200 hPa RWS ($T_{42}$) &amp; jet core (Jan 2019)&quot;),
+    (ax2, rws_jul, u_200_jul, &quot;b   200 hPa RWS ($T_{42}$) &amp; jet core (Jul 2019)&quot;),
+]:
+    style_map_axes(ax, land_color=&quot;#f0efe9&quot;, coast_lw=0.45)
+    ax.set_global()
+    r_cyc, l_cyc = add_cyclic_point(rws_da.values * 1e11, coord=lon)
+    u_cyc, _ = add_cyclic_point(u_da.values, coord=lon)
+    im = ax.contourf(
+        l_cyc, lat, r_cyc, levels=rws_levels, cmap=cmaps.BlueWhiteOrangeRed,
+        extend=&quot;both&quot;, transform=ccrs.PlateCarree(), zorder=2,
+    )
+    ax.contour(
+        l_cyc, lat, u_cyc, levels=[35, 55], colors=&quot;#111827&quot;, linewidths=0.85,
+        transform=ccrs.PlateCarree(), zorder=3,
+    )
+    ax.set_title(title, loc=&quot;left&quot;, fontsize=9.8, pad=6)
+
+cax = add_centered_axes(ax1, ax2, loc=&quot;bottom&quot;, pad=0.05, width=0.032, length=0.72)
+cb = fig.colorbar(im, cax=cax, orientation=&quot;horizontal&quot;)
+cb.set_label(r&quot;Rossby wave source ($10^{-11}$ s$^{-2}$); black contours: $u = 35,\ 55$ m s$^{-1}$&quot;, fontsize=8.8)
+cb.ax.tick_params(labelsize=8.0)
+
+save_figure(fig, &quot;windspharm_rossby_wave_source.png&quot;)
+plt.show()
+</code></pre>
+  <figure class="nb-fig"><img src="../assets/figures/windspharm_rossby_wave_source.png" alt="windspharm_rossby_wave_source.png" loading="lazy" /></figure>
+</div>
+<div class="nb-cell">
+  <div class="nb-cell__bar">
+    <span class="nb-cell__tag hud-label">IN [7] · PYTHON</span>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+  </div>
+  <pre class="code-pre"><code class="nb-code"># Compare Rossby wave source across spectral truncations (T21, T42, T63)
+trunc_list = [21, 42, 63]
+rws_trunc = {t: vw_200_jan.rossbywavesource(truncation=t) for t in trunc_list}
+
+fig = createFigure(figsize=(14.5, 4.4), dpi=300)
+fig.subplots_adjust(left=0.02, right=0.98, top=0.87, bottom=0.19, wspace=0.05)
+axes_t = [fig.add_subplot(1, 3, i + 1, projection=proj) for i in range(3)]
+rws_t_levels = np.linspace(-25, 25, 17)
+
+for ax, t, letter in zip(axes_t, trunc_list, [&quot;a&quot;, &quot;b&quot;, &quot;c&quot;]):
+    style_map_axes(ax, land_color=&quot;#f0efe9&quot;, coast_lw=0.45)
+    ax.set_global()
+    f_cyc, l_cyc = add_cyclic_point(rws_trunc[t].values * 1e11, coord=lon)
+    im = ax.contourf(
+        l_cyc, lat, f_cyc, levels=rws_t_levels, cmap=cmaps.BlueWhiteOrangeRed,
+        extend=&quot;both&quot;, transform=ccrs.PlateCarree(), zorder=2,
+    )
+    ax.set_title(f&quot;{letter}   RWS at $T_{{{t}}}$ truncation&quot;, loc=&quot;left&quot;, fontsize=9.8, pad=6)
+
+cax_t = add_centered_axes(axes_t[0], axes_t[2], loc=&quot;bottom&quot;, pad=0.05, width=0.032, length=0.62)
+cb_t = fig.colorbar(im, cax=cax_t, orientation=&quot;horizontal&quot;)
+cb_t.set_label(&quot;Rossby wave source ($10^{-11}$ s$^{-2}$)&quot;, fontsize=8.8)
+cb_t.ax.tick_params(labelsize=8.0)
+
+save_figure(fig, &quot;windspharm_rossby_wave_source_truncations.png&quot;)
+plt.show()
+</code></pre>
+  <figure class="nb-fig"><img src="../assets/figures/windspharm_rossby_wave_source_truncations.png" alt="windspharm_rossby_wave_source_truncations.png" loading="lazy" /></figure>
+</div>
+<div class="nb-md">
+<h2>7. 4D Multi-Level Batch Workflow (<code>StandardVectorWind</code> + <code>prep_data</code> / <code>recover_data</code>)</h2>
+</div>
+<div class="nb-cell">
+  <div class="nb-cell__bar">
+    <span class="nb-cell__tag hud-label">IN [8] · PYTHON</span>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+  </div>
+  <pre class="code-pre"><code class="nb-code"># Process all 12 months x 3 levels (200, 500, 850 hPa) cleanly with prep_data / recover_data
+ds_pl_1deg = ds_pl.isel(latitude=slice(None, None, 2), longitude=slice(None, None, 2))
+u_4d = ds_pl_1deg[&quot;u&quot;].values.astype(np.float64)  # (time=12, level=3, lat=181, lon=360)
+v_4d = ds_pl_1deg[&quot;v&quot;].values.astype(np.float64)
+
+u_prep, info = prep_data(u_4d, &quot;tzyx&quot;)
+v_prep, _ = prep_data(v_4d, &quot;tzyx&quot;)
+
+vw_std = StandardVectorWind(u_prep, v_prep, gridtype=&quot;regular&quot;)
+vort_4d = recover_data(vw_std.vorticity(), info)
+u_chi_4d, v_chi_4d, u_psi_4d, v_psi_4d = [recover_data(arr, info) for arr in vw_std.helmholtz()]
+
+print(f&quot;4D input shape (time, level, lat, lon): {u_4d.shape}&quot;)
+print(f&quot;Recovered 4D vorticity shape:           {vort_4d.shape}&quot;)
+print(f&quot;200 hPa annual-mean divergent KE share: &quot;
+      f&quot;{100 * np.mean(u_chi_4d[:, 0]**2 + v_chi_4d[:, 0]**2) / np.mean(u_4d[:, 0]**2 + v_4d[:, 0]**2):.2f}%&quot;)
+</code></pre>
+  <pre class="nb-out"><code>4D input shape (time, level, lat, lon): (12, 3, 181, 360)
+Recovered 4D vorticity shape:           (12, 3, 181, 360)
+200 hPa annual-mean divergent KE share: 0.98%</code></pre>
+</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="rail">
+      <div class="rail-ticks" aria-hidden="true"><span class="tick tick--left"></span><span class="tick tick--right"></span></div>
+      <div class="footer-inner">
+        <div class="footer-brand">
+          <img src="../assets/skyborn-tile-icon.svg?v=0.5.2" alt="Skyborn icon" width="20" height="20" />
+          <span class="hud-label" data-i18n="foot.copy">SKYBORN V0.5.1 · BSD-3-CLAUSE · SKYBORN-ORG</span>
+        </div>
+        <div class="footer-links hud-label">
+          <a href="../index.html">HOME</a>
+          <a href="../tutorials.html" data-i18n="foot.tut">TUTORIALS</a>
+          <a href="../api.html" data-i18n="foot.api">API</a>
+          <a href="https://github.com/skyborn-org/skyborn-tutorials/blob/main/01_circulation_and_windspharm/windspharm_tutorial.ipynb" target="_blank" rel="noopener noreferrer">SOURCE IPYNB ↗</a>
+          <a href="#nb-top" data-i18n="foot.top">TOP ↑</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <div id="ruler-labels" class="ruler-labels" aria-label="Section shortcuts"></div>
+  <div id="scroll-ruler" class="scroll-ruler" role="scrollbar" aria-label="Page scroll ruler" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+    <div id="ruler-track" class="ruler-track">
+      <div id="ruler-viewport-band" class="ruler-viewport-band"></div>
+      <div id="ruler-tape" class="ruler-tape"></div>
+      <div id="ruler-scrub-bar" class="ruler-scrub-bar" aria-hidden="true"></div>
+      <div id="ruler-needle" class="ruler-needle"><div id="ruler-odometer" class="ruler-odometer" aria-hidden="true"></div></div>
+    </div>
+  </div>
+
+  <script src="../app.js?v=0.5.1"></script>
+</body>
+</html>

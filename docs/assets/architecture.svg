@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 440" width="960" height="440" role="img" aria-label="Skyborn Pure-Python and Pure-Rust Ecosystem Architecture">
+  <title>Skyborn Ecosystem Architecture — Pure-Python + Pure-Rust Backends</title>
+  <defs>
+    <marker id="sbArrow" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#0D4F8B"/>
+    </marker>
+  </defs>
+
+  <!-- Outer architectural paper plate (Light) -->
+  <rect x="0.5" y="0.5" width="959" height="439" fill="#faf9f7" stroke="#101014" stroke-opacity="0.16" stroke-width="1"/>
+  <rect x="1" y="1" width="958" height="36" fill="#f2f1ee"/>
+  <line x1="1" y1="37" x2="959" y2="37" stroke="#101014" stroke-opacity="0.14" stroke-width="1"/>
+  <circle cx="20" cy="19" r="4" fill="#0d4f8b"/>
+  <circle cx="33" cy="19" r="3" fill="#0d9488"/>
+  <text x="48" y="23" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="600" fill="#101014">SKYBORN ECOSYSTEM ARCHITECTURE · V0.5.1</text>
+  <text x="938" y="23" text-anchor="end" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10.5" fill="#101014" fill-opacity="0.55">PY3-NONE-ANY · ZERO FORTRAN/C COMPILERS</text>
+
+  <!-- Top layer: Pure-Python Orchestration -->
+  <rect x="24" y="54" width="912" height="106" fill="#ffffff" stroke="#0d4f8b" stroke-width="1.4"/>
+  <rect x="24" y="54" width="912" height="28" fill="#0d4f8b"/>
+  <text x="38" y="72" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">SKYBORN ORCHESTRATION LAYER (HATCHLING · PYTHON 3.9+)</text>
+  <text x="922" y="72" text-anchor="end" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#bae6fd">NUMPY · XARRAY · DASK · MATPLOTLIB · CARTOPY</text>
+
+  <!-- 4 sub-cells inside top layer -->
+  <rect x="38" y="92" width="212" height="56" fill="#f2f1ee" stroke="#101014" stroke-opacity="0.14"/>
+  <text x="50" y="114" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="700" fill="#0d4f8b">skyborn.calc &amp; ROF</text>
+  <text x="50" y="133" font-family="'Inter', -apple-system, sans-serif" font-size="11" fill="#101014" fill-opacity="0.65">MK, GPI, CAPE, Eady, Causality</text>
+
+  <rect x="262" y="92" width="212" height="56" fill="#f2f1ee" stroke="#101014" stroke-opacity="0.14"/>
+  <text x="274" y="114" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="700" fill="#0d4f8b">skyborn.interp &amp; gridfill</text>
+  <text x="274" y="133" font-family="'Inter', -apple-system, sans-serif" font-size="11" fill="#101014" fill-opacity="0.65">Hybrid-to-p, Regrid, Poisson Fill</text>
+
+  <rect x="486" y="92" width="212" height="56" fill="#f2f1ee" stroke="#101014" stroke-opacity="0.14"/>
+  <text x="498" y="114" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="700" fill="#0d4f8b">skyborn.spharm / wind</text>
+  <text x="498" y="133" font-family="'Inter', -apple-system, sans-serif" font-size="11" fill="#101014" fill-opacity="0.65">S2N C-order SHT &amp; VectorWind</text>
+
+  <rect x="710" y="92" width="212" height="56" fill="#f2f1ee" stroke="#101014" stroke-opacity="0.14"/>
+  <text x="722" y="114" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="700" fill="#0d4f8b">skyborn.plot &amp; cdo</text>
+  <text x="722" y="133" font-family="'Inter', -apple-system, sans-serif" font-size="11" fill="#101014" fill-opacity="0.65">Curly Vector, Contours, CDO</text>
+
+  <!-- Vertical connectors -->
+  <line x1="170" y1="160" x2="170" y2="188" stroke="#0d4f8b" stroke-width="1.6" marker-end="url(#sbArrow)"/>
+  <line x1="480" y1="160" x2="480" y2="188" stroke="#0d4f8b" stroke-width="1.6" marker-end="url(#sbArrow)"/>
+  <line x1="790" y1="160" x2="790" y2="188" stroke="#0d4f8b" stroke-width="1.6" marker-end="url(#sbArrow)"/>
+
+  <!-- Crate 1: skyborn-backend -->
+  <rect x="24" y="192" width="292" height="164" fill="#ffffff" stroke="#0d4f8b" stroke-width="1.4"/>
+  <rect x="24" y="192" width="292" height="40" fill="#0d4f8b"/>
+  <text x="38" y="210" font-family="'Archivo', 'Inter', sans-serif" font-size="13.5" font-weight="700" fill="#ffffff">skyborn-backend</text>
+  <text x="38" y="224" font-family="'Geist Mono', ui-monospace, monospace" font-size="10" fill="#bae6fd">PURE RUST _backend_rs (PYO3 + RAYON)</text>
+  <text x="38" y="254" font-family="'Inter', sans-serif" font-size="11.5" fill="#101014">• Mann–Kendall v2 &amp; Theil–Sen batch</text>
+  <text x="38" y="274" font-family="'Inter', sans-serif" font-size="11.5" fill="#101014">• GPI / CAPE / DCAPE / SRH thermo</text>
+  <text x="38" y="294" font-family="'Inter', sans-serif" font-size="11.5" fill="#101014">• Poisson &amp; SphericalPlan gridfill</text>
+  <text x="38" y="314" font-family="'Inter', sans-serif" font-size="11.5" fill="#101014">• Hybrid-to-p, bilinear/conserv regrid</text>
+  <text x="38" y="334" font-family="'Inter', sans-serif" font-size="11.5" fill="#101014">• Eady growth rate, Lanczos, causality</text>
+
+  <!-- Crate 2: skyborn-spharm -->
+  <rect x="334" y="192" width="292" height="164" fill="#ffffff" stroke="#0d9488" stroke-width="1.4"/>
+  <rect x="334" y="192" width="292" height="40" fill="#0d9488"/>
+  <text x="348" y="210" font-family="'Archivo', 'Inter', sans-serif" font-size="13.5" font-weight="700" fill="#ffffff">skyborn-spharm</text>
+  <text x="348" y="224" font-family="'Geist Mono', ui-monospace, monospace" font-size="10" fill="#ccfbf1">PURE RUST _spharm_rs (FAER + RUSTFFT)</text>
+  <text x="348" y="254" font-family="'Inter', sans-serif" font-size="11.5" fill="#101014">• Zero-copy C-order &amp; S2N transforms</text>
+  <text x="348" y="274" font-family="'Inter', sans-serif" font-size="11.5" fill="#101014">• Native float32 &amp; float64 (f64 tables)</text>
+  <text x="348" y="294" font-family="'Inter', sans-serif" font-size="11.5" fill="#101014">• Ultra-high-res F480 (960×1920)</text>
+  <text x="348" y="314" font-family="'Inter', sans-serif" font-size="11.5" fill="#101014">• Reduced Gaussian O80–O1280 grids</text>
+  <text x="348" y="334" font-family="'Inter', sans-serif" font-size="11.5" fill="#101014">• Drop-in Spharmt &amp; VectorWind API</text>
+
+  <!-- Crate 3: skyborn-plot -->
+  <rect x="644" y="192" width="292" height="164" fill="#ffffff" stroke="#101014" stroke-opacity="0.45" stroke-width="1.4"/>
+  <rect x="644" y="192" width="292" height="40" fill="#101014"/>
+  <text x="658" y="210" font-family="'Archivo', 'Inter', sans-serif" font-size="13.5" font-weight="700" fill="#ffffff">skyborn-plot</text>
+  <text x="658" y="224" font-family="'Geist Mono', ui-monospace, monospace" font-size="10" fill="#93c5fd">PURE RUST _plot_rs (PYO3 + RAYON)</text>
+  <text x="658" y="254" font-family="'Inter', sans-serif" font-size="11.5" fill="#101014">• NCL-style curly_vector integration</text>
+  <text x="658" y="274" font-family="'Inter', sans-serif" font-size="11.5" fill="#101014">• Batched glyph tracing &amp; thinning</text>
+  <text x="658" y="294" font-family="'Inter', sans-serif" font-size="11.5" fill="#101014">• Swept &amp; open contour arrow heads</text>
+  <text x="658" y="314" font-family="'Inter', sans-serif" font-size="11.5" fill="#101014">• ref_length_px cross-panel key scale</text>
+  <text x="658" y="334" font-family="'Inter', sans-serif" font-size="11.5" fill="#101014">• Cartopy maps &amp; vertical profiles</text>
+
+  <!-- Optional extra footer strip -->
+  <rect x="24" y="372" width="912" height="46" fill="#f2f1ee" stroke="#101014" stroke-opacity="0.22" stroke-dasharray="5 4"/>
+  <rect x="36" y="384" width="144" height="22" fill="#101014"/>
+  <text x="108" y="399" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace" font-size="10" font-weight="700" fill="#f2f1ee">OPTIONAL [CDO]</text>
+  <text x="196" y="399" font-family="'Geist Mono', ui-monospace, monospace" font-size="11.5" font-weight="600" fill="#0d4f8b">pip install "skyborn[cdo]" → skyborn-cdo</text>
+  <text x="922" y="399" text-anchor="end" font-family="'Inter', sans-serif" font-size="11" fill="#101014" fill-opacity="0.62">Bundled CDO CLI binary (Linux x86_64 · macOS arm64 · Windows AMD64)</text>
+</svg>

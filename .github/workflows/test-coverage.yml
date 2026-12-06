@@ -87,19 +87,58 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install dependencies
+      - name: Verify static documentation site
         run: |
-          python -m pip install --upgrade pip hatchling
-          SKYBORN_DOCS_BUILD=1 pip install -e . --no-deps
-          pip install -r requirements/docs.txt || pip install sphinx myst-nb sphinx-copybutton furo toml
+          python -B - <<'EOF'
+          import re
+          from pathlib import Path
 
-      - name: Test documentation build
-        run: |
-          cd docs
-          SKYBORN_DOCS_BUILD=1 sphinx-build -b html source build/html --quiet
+          docs = Path("docs")
+          required = [
+              ".nojekyll",
+              "index.html",
+              "api.html",
+              "tutorials.html",
+              "changelog.html",
+              "styles.css",
+              "app.js",
+              "assets/skyborn-logo.svg",
+              "assets/skyborn-tile-icon.svg",
+              "assets/architecture.svg",
+              "assets/architecture-dark.svg",
+              "assets/benchmarks.svg",
+              "assets/benchmarks-dark.svg",
+              "tutorials/spharm_tutorial.html",
+              "tutorials/windspharm_tutorial.html",
+              "tutorials/mann_kendall_tutorial.html",
+              "tutorials/gridfill_tutorial.html",
+              "tutorials/skyborn_plot_gallery.html",
+              "tutorials/ecs_emergent_constraints.html",
+          ]
+          for rel in required:
+              assert (docs / rel).exists(), f"Missing required static docs file: {rel}"
+
+          html_files = list(sorted(docs.glob("*.html"))) + list(sorted((docs / "tutorials").glob("*.html")))
+          for page in html_files:
+              text = page.read_text(encoding="utf-8")
+              for attr in re.findall(r'(?:src|href)="([^"]+)"', text):
+                  if attr.startswith(("http://", "https://", "#")):
+                      continue
+                  clean = attr.split("#", 1)[0].split("?", 1)[0]
+                  if clean:
+                      assert (page.parent / clean).resolve().exists(), f"Broken local ref in {page}: {clean}"
+
+          forbidden = re.compile(r"invlap|inverse.?laplac|inv_lap|逆拉普拉斯", re.IGNORECASE)
+          for path in docs.rglob("*"):
+              if path.is_file() and path.suffix.lower() in {".html", ".css", ".js", ".svg", ".md", ".rst", ".txt"}:
+                  content = path.read_text(encoding="utf-8", errors="ignore")
+                  assert not forbidden.search(content), f"Forbidden inverse-Laplacian reference in {path}"
+
+          print(f"Verified {len(html_files)} static HTML pages and {len(required)} required assets cleanly.")
+          EOF
 
       - name: Upload docs artifacts
         uses: actions/upload-artifact@v7
         with:
           name: documentation
-          path: docs/build/html/
+          path: docs/

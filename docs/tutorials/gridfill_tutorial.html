@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gridfill Tutorial — Skyborn v0.5.1</title>
+  <link rel="icon" type="image/svg+xml" href="../assets/skyborn-tile-icon.svg?v=0.5.2" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=Geist+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../styles.css?v=0.5.1" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("skyborn-theme");
+        var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        document.documentElement.setAttribute("data-theme", saved || (prefersDark ? "dark" : "light"));
+      } catch (e) {}
+    })();
+  </script>
+  <script>
+    window.MathJax = { tex: { inlineMath: [["$", "$"], ["\\(", "\\)"]] } };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="rail topbar-inner">
+      <div class="topbar-left">
+        <a href="../index.html" class="brand-cell" aria-label="Skyborn home">
+          <img src="../assets/skyborn-tile-icon.svg?v=0.5.2" alt="Skyborn" width="26" height="26" />
+        </a>
+        <nav class="topbar-nav" aria-label="Primary navigation">
+          <a href="../index.html" class="nav-link hud-label" data-en="HOME" data-zh="首页">HOME</a>
+          <a href="../api.html" class="nav-link hud-label" data-en="API REFERENCE" data-zh="API 参考">API REFERENCE</a>
+          <a href="../tutorials.html" class="nav-link hud-label is-active" data-en="TUTORIALS" data-zh="教程图库">TUTORIALS</a>
+          <a href="../changelog.html" class="nav-link hud-label" data-en="CHANGELOG" data-zh="更新日志">CHANGELOG</a>
+        </nav>
+      </div>
+      <div class="topbar-right">
+        <div class="seg-group" role="group" aria-label="Language switcher">
+          <button type="button" id="lang-en" class="seg-btn hud-label is-active" data-lang="en">EN</button>
+          <button type="button" id="lang-zh" class="seg-btn hud-label" data-lang="zh">中文</button>
+        </div>
+        <button type="button" id="theme-toggle" class="tool-btn" aria-label="Toggle color theme" title="Toggle theme">
+          <span id="theme-icon" aria-hidden="true">◐</span>
+        </button>
+        <a class="github-cta hud-label" href="https://github.com/skyborn-org/skyborn-tutorials/blob/main/03_interpolation_and_gridfill/gridfill_tutorial.ipynb" target="_blank" rel="noopener noreferrer">
+          <span>NOTEBOOK</span>
+          <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section id="nb-top" class="section-band section-band--hero" data-anchor-label="GRIDFILL TUTORIAL" data-anchor-label-zh="缺测填充教程">
+      <div class="rail">
+        <div class="eyebrow-bar">
+          <span class="eyebrow-bar__left hud-label">04 / GRIDFILL</span>
+          <span class="eyebrow-bar__right hud-label">SKYBORN-TUTORIALS · <a href="../tutorials.html">ALL TUTORIALS ←</a></span>
+        </div>
+        <div class="section-body section-body--subpage">
+          <div class="nb-wrap">
+            <div class="nb-md">
+<h1>Poisson Gap-Filling (<code>skyborn.gridfill</code>) with ERA5 Winds &amp; GPCP</h1>
+<p>This tutorial demonstrates iterative Poisson-equation missing-data reconstruction via <code>skyborn.gridfill</code> on <strong>real ERA5 <code>850 hPa</code> winds</strong> and <strong>GPCP precipitation</strong>, paired with <code>skyborn.plot.curly_vector</code> and <code>add_centered_axes</code>.</p>
+<h2>What You Will Learn</h2>
+<ol>
+<li>Validate horizontal grid coverage and create realistic orbital-swath missing masks</li>
+<li>Reconstruct missing <code>u</code> and <code>v</code> wind components simultaneously with <code>skyborn.gridfill.xarray.fill_multiple</code></li>
+<li>Evaluate reconstruction fidelity (<code>RMSE</code>, <code>MAE</code>, correlation) and visualize vector flow recovery with <code>curly_vector</code> + <code>curly_vector_key</code></li>
+<li>Compare <code>initzonal=True</code> vs. <code>initzonal=False</code> on real GPCP precipitation gaps</li>
+</ol>
+</div>
+<div class="nb-cell">
+  <div class="nb-cell__bar">
+    <span class="nb-cell__tag hud-label">IN [1] · PYTHON</span>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+  </div>
+  <pre class="code-pre"><code class="nb-code">import warnings
+warnings.filterwarnings(&quot;ignore&quot;)
+
+from pathlib import Path
+import numpy as np
+import xarray as xr
+import matplotlib.pyplot as plt
+import matplotlib as mpl
+import cartopy.crs as ccrs
+import cartopy.feature as cfeature
+from cartopy.util import add_cyclic_point
+import cmaps
+
+# Publication-grade Nature/Science styling (clean sans-serif, regular weight, crisp hairlines)
+plt.rcParams.update({
+    &quot;font.family&quot;: &quot;sans-serif&quot;,
+    &quot;font.sans-serif&quot;: [&quot;Liberation Sans&quot;, &quot;Nimbus Sans&quot;, &quot;Arial&quot;, &quot;Helvetica&quot;, &quot;DejaVu Sans&quot;],
+    &quot;font.size&quot;: 9.5,
+    &quot;font.weight&quot;: &quot;normal&quot;,
+    &quot;axes.titlesize&quot;: 10.5,
+    &quot;axes.titleweight&quot;: &quot;normal&quot;,
+    &quot;axes.labelsize&quot;: 9.5,
+    &quot;axes.labelweight&quot;: &quot;normal&quot;,
+    &quot;axes.linewidth&quot;: 0.7,
+    &quot;xtick.labelsize&quot;: 8.5,
+    &quot;ytick.labelsize&quot;: 8.5,
+    &quot;xtick.major.width&quot;: 0.65,
+    &quot;ytick.major.width&quot;: 0.65,
+    &quot;xtick.major.size&quot;: 3.5,
+    &quot;ytick.major.size&quot;: 3.5,
+    &quot;legend.fontsize&quot;: 8.5,
+    &quot;legend.frameon&quot;: False,
+    &quot;mathtext.fontset&quot;: &quot;stixsans&quot;,
+    &quot;axes.unicode_minus&quot;: False,
+    &quot;savefig.dpi&quot;: 300,
+    &quot;savefig.bbox&quot;: &quot;tight&quot;,
+    &quot;savefig.facecolor&quot;: &quot;white&quot;,
+})
+
+DATA_DIR = Path(&quot;../data&quot;)
+FIG_DIR = Path(&quot;figures&quot;)
+FIG_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def style_map_axes(ax, *, land_color=&quot;#f0efe9&quot;, coast_color=&quot;#3b3b3b&quot;, coast_lw=0.55, gridlines=False):
+    &quot;&quot;&quot;Apply crisp publication-grade Cartopy styling.&quot;&quot;&quot;
+    ax.add_feature(cfeature.LAND, facecolor=land_color, edgecolor=&quot;none&quot;, zorder=1)
+    ax.coastlines(resolution=&quot;110m&quot;, linewidth=coast_lw, color=coast_color, zorder=4)
+    for spine in ax.spines.values():
+        spine.set_linewidth(0.65)
+        spine.set_edgecolor(&quot;#444444&quot;)
+    if gridlines:
+        gl = ax.gridlines(draw_labels=False, linewidth=0.35, color=&quot;#999999&quot;, alpha=0.45, linestyle=&quot;--&quot;)
+        gl.top_labels = False
+        gl.right_labels = False
+
+
+def despine_axes(ax):
+    &quot;&quot;&quot;Clean Nature-style top/right spine removal for 1D and XY plots.&quot;&quot;&quot;
+    ax.spines[&quot;top&quot;].set_visible(False)
+    ax.spines[&quot;right&quot;].set_visible(False)
+    ax.spines[&quot;left&quot;].set_linewidth(0.75)
+    ax.spines[&quot;bottom&quot;].set_linewidth(0.75)
+
+
+def save_figure(fig, filename: str, dpi: int = 300):
+    out = FIG_DIR / filename
+    fig.savefig(out, dpi=dpi, bbox_inches=&quot;tight&quot;, facecolor=&quot;white&quot;)
+    return out
+
+from skyborn.gridfill.xarray import fill, fill_multiple, validate_grid_coverage
+from skyborn.plot import add_centered_axes, add_equal_axes, createFigure, curly_vector, curly_vector_key
+
+ds_pl = xr.open_dataset(DATA_DIR / &quot;era5_pl_2019_uvz.nc&quot;)
+u850 = ds_pl[&quot;u&quot;].sel(level=850).isel(time=6, latitude=slice(None, None, 2), longitude=slice(None, None, 2)).astype(np.float64)  # Jul 2019 850 hPa (1.0 deg)
+v850 = ds_pl[&quot;v&quot;].sel(level=850).isel(time=6, latitude=slice(None, None, 2), longitude=slice(None, None, 2)).astype(np.float64)
+
+lon = u850[&quot;longitude&quot;].values
+lat = u850[&quot;latitude&quot;].values
+LON, LAT = np.meshgrid(lon, lat)
+
+# Create realistic diagonal satellite-swath + regional radar dropout masks
+swath1 = np.abs((LAT - 18.0) - 0.25 * ((LON - 150.0 + 180.0) % 360.0 - 180.0)) &lt; 7.0
+swath2 = (LAT &gt; -35.0) &amp; (LAT &lt; -10.0) &amp; (LON &gt; 210.0) &amp; (LON &lt; 255.0)
+swath3 = (LAT &gt; 10.0) &amp; (LAT &lt; 32.0) &amp; (LON &gt; 55.0) &amp; (LON &lt; 90.0)
+gap_mask = xr.DataArray(swath1 | swath2 | swath3, dims=(&quot;latitude&quot;, &quot;longitude&quot;), coords=u850.coords)
+
+u_masked = u850.where(~gap_mask)
+v_masked = v850.where(~gap_mask)
+
+print(f&quot;Grid shape: {u850.shape}&quot;)
+print(f&quot;Masked fraction: {100 * float(gap_mask.mean()):.1f}% ({int(gap_mask.sum())} grid cells)&quot;)
+validate_grid_coverage(u_masked, x_dim=&quot;longitude&quot;, y_dim=&quot;latitude&quot;)
+</code></pre>
+  <pre class="nb-out"><code>Grid shape: (181, 360)
+Masked fraction: 10.3% (6720 grid cells)</code></pre>
+</div>
+<div class="nb-cell">
+  <div class="nb-cell__bar">
+    <span class="nb-cell__tag hud-label">IN [2] · PYTHON</span>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+  </div>
+  <pre class="code-pre"><code class="nb-code"># Reconstruct U and V wind fields via Poisson relaxation (fill_multiple)
+filled_list = fill_multiple(
+    [u_masked, v_masked],
+    eps=1e-4,
+    x_dim=&quot;longitude&quot;,
+    y_dim=&quot;latitude&quot;,
+    relax=0.6,
+    itermax=500,
+    initzonal=True,
+)
+u_filled, v_filled = filled_list[0], filled_list[1]
+
+# Quantify error strictly inside the masked gap regions
+spd_orig = np.hypot(u850, v850)
+spd_fill = np.hypot(u_filled, v_filled)
+err_u = (u_filled - u850).values[gap_mask.values]
+err_v = (v_filled - v850).values[gap_mask.values]
+err_spd = (spd_fill - spd_orig).values[gap_mask.values]
+
+print(f&quot;Gap-only RMSE (U, V, Speed): {np.sqrt(np.mean(err_u**2)):.2f}, {np.sqrt(np.mean(err_v**2)):.2f}, {np.sqrt(np.mean(err_spd**2)):.2f} m s^-1&quot;)
+print(f&quot;Gap-only R (U, V):           {np.corrcoef(u850.values[gap_mask.values], u_filled.values[gap_mask.values])[0,1]:.3f}, &quot;
+      f&quot;{np.corrcoef(v850.values[gap_mask.values], v_filled.values[gap_mask.values])[0,1]:.3f}&quot;)
+</code></pre>
+  <pre class="nb-out"><code>Gap-only RMSE (U, V, Speed): 2.18, 1.21, 2.16 m s^-1
+Gap-only R (U, V):           0.944, 0.876</code></pre>
+</div>
+<div class="nb-cell">
+  <div class="nb-cell__bar">
+    <span class="nb-cell__tag hud-label">IN [3] · PYTHON</span>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+  </div>
+  <pre class="code-pre"><code class="nb-code">fig = createFigure(figsize=(13.8, 8.0), dpi=300)
+fig.subplots_adjust(left=0.09, right=0.97, top=0.92, bottom=0.11, wspace=0.08, hspace=0.26)
+proj = ccrs.Robinson(central_longitude=180)
+axes = [fig.add_subplot(2, 2, i + 1, projection=proj) for i in range(4)]
+
+spd_levels = np.linspace(0, 22, 12)
+err_levels = np.linspace(-6, 6, 13)
+
+# Panel a: Original
+style_map_axes(axes[0], land_color=&quot;#f0efe9&quot;, coast_lw=0.45)
+axes[0].set_global()
+s_cyc, l_cyc = add_cyclic_point(spd_orig.values, coord=lon)
+im_a = axes[0].contourf(l_cyc, lat, s_cyc, levels=spd_levels, cmap=cmaps.MPL_YlGnBu, extend=&quot;max&quot;, transform=ccrs.PlateCarree(), zorder=2)
+cv_a = curly_vector(axes[0], lon, lat, u850.values, v850.values, transform=ccrs.PlateCarree(),
+                    density=0.74, linewidth=0.84, color=&quot;#111827&quot;, arrowstyle=&quot;-&gt;&quot;, arrowsize=1.15, integration_direction=&quot;both&quot;, ref_magnitude=15.0, ref_length=0.064, min_frac_length=0.12, zorder=3)
+curly_vector_key(axes[0], cv_a, U=15.0, units=&quot;m s$^{-1}$&quot;, loc=&quot;lower left&quot;, show_description=False, width=0.19, height=0.085, frameon=True, arrow_props={&quot;arrowstyle&quot;: &quot;-&gt;&quot;, &quot;linewidth&quot;: 1.0, &quot;color&quot;: &quot;#111827&quot;},
+                 patch_props={&quot;facecolor&quot;: &quot;white&quot;, &quot;edgecolor&quot;: &quot;#555555&quot;, &quot;alpha&quot;: 0.92, &quot;linewidth&quot;: 0.6})
+axes[0].set_title(&quot;a   Original ERA5 850 hPa wind (Jul 2019)&quot;, loc=&quot;left&quot;, fontsize=9.8, pad=6)
+
+# Panel b: Masked
+style_map_axes(axes[1], land_color=&quot;#f0efe9&quot;, coast_lw=0.45)
+axes[1].set_global()
+spd_m = np.hypot(u_masked, v_masked)
+sm_cyc, _ = add_cyclic_point(spd_m.values, coord=lon)
+axes[1].contourf(l_cyc, lat, sm_cyc, levels=spd_levels, cmap=cmaps.MPL_YlGnBu, extend=&quot;max&quot;, transform=ccrs.PlateCarree(), zorder=2)
+gm_cyc, _ = add_cyclic_point(gap_mask.values.astype(float), coord=lon)
+axes[1].contourf(l_cyc, lat, gm_cyc, levels=[0.5, 1.5], colors=[&quot;#d1d5db&quot;], hatches=[&quot;///&quot;], transform=ccrs.PlateCarree(), zorder=3)
+axes[1].set_title(f&quot;b   Simulated satellite-swath gaps ({100 * float(gap_mask.mean()):.1f}%)&quot;, loc=&quot;left&quot;, fontsize=9.8, pad=6)
+
+# Panel c: Reconstructed
+style_map_axes(axes[2], land_color=&quot;#f0efe9&quot;, coast_lw=0.45)
+axes[2].set_global()
+sf_cyc, _ = add_cyclic_point(spd_fill.values, coord=lon)
+im_c = axes[2].contourf(l_cyc, lat, sf_cyc, levels=spd_levels, cmap=cmaps.MPL_YlGnBu, extend=&quot;max&quot;, transform=ccrs.PlateCarree(), zorder=2)
+cv_c = curly_vector(axes[2], lon, lat, u_filled.values, v_filled.values, transform=ccrs.PlateCarree(),
+                    density=0.74, linewidth=0.84, color=&quot;#111827&quot;, arrowstyle=&quot;-&gt;&quot;, arrowsize=1.15, integration_direction=&quot;both&quot;, ref_magnitude=15.0, ref_length=0.064, min_frac_length=0.12, zorder=3)
+curly_vector_key(axes[2], cv_c, U=15.0, units=&quot;m s$^{-1}$&quot;, loc=&quot;lower left&quot;, show_description=False, width=0.19, height=0.085, frameon=True, arrow_props={&quot;arrowstyle&quot;: &quot;-&gt;&quot;, &quot;linewidth&quot;: 1.0, &quot;color&quot;: &quot;#111827&quot;},
+                 patch_props={&quot;facecolor&quot;: &quot;white&quot;, &quot;edgecolor&quot;: &quot;#555555&quot;, &quot;alpha&quot;: 0.92, &quot;linewidth&quot;: 0.6})
+axes[2].set_title(&quot;c   Poisson gridfill reconstruction&quot;, loc=&quot;left&quot;, fontsize=9.8, pad=6)
+
+cax_spd = add_centered_axes(axes[0], axes[2], loc=&quot;left&quot;, pad=0.04, width=0.022, length=0.72)
+cb_spd = fig.colorbar(im_c, cax=cax_spd, orientation=&quot;vertical&quot;)
+cb_spd.set_label(&quot;Wind speed (m s$^{-1}$)&quot;, fontsize=8.8)
+cb_spd.ax.tick_params(labelsize=8.0)
+
+# Panel d: Reconstruction error
+style_map_axes(axes[3], land_color=&quot;#f0efe9&quot;, coast_lw=0.45)
+axes[3].set_global()
+err_cyc, _ = add_cyclic_point((spd_fill - spd_orig).values, coord=lon)
+im_d = axes[3].contourf(l_cyc, lat, err_cyc, levels=err_levels, cmap=cmaps.BlueWhiteOrangeRed, extend=&quot;both&quot;, transform=ccrs.PlateCarree(), zorder=2)
+axes[3].set_title(&quot;d   Speed difference (Filled $-$ Original)&quot;, loc=&quot;left&quot;, fontsize=9.8, pad=6)
+cax_d = add_equal_axes(axes[3], loc=&quot;bottom&quot;, pad=0.05, width=0.032)
+cb_d = fig.colorbar(im_d, cax=cax_d, orientation=&quot;horizontal&quot;)
+cb_d.set_label(&quot;Wind speed error (m s$^{-1}$)&quot;, fontsize=8.8)
+cb_d.ax.tick_params(labelsize=8.0)
+
+save_figure(fig, &quot;gridfill_uv_reconstruction.png&quot;)
+plt.show()</code></pre>
+  <figure class="nb-fig"><img src="../assets/figures/gridfill_uv_reconstruction.png" alt="gridfill_uv_reconstruction.png" loading="lazy" /></figure>
+</div>
+<div class="nb-md">
+<h2>2. GPCP Precipitation Gap-Filling: <code>initzonal=False</code> vs. <code>initzonal=True</code></h2>
+</div>
+<div class="nb-cell">
+  <div class="nb-cell__bar">
+    <span class="nb-cell__tag hud-label">IN [4] · PYTHON</span>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+  </div>
+  <pre class="code-pre"><code class="nb-code">gpcp = xr.open_dataset(DATA_DIR / &quot;gpcp_precip_mon_mean.nc&quot;)
+pr_clim = gpcp[&quot;precip&quot;].sel(time=slice(&quot;1991-01-01&quot;, &quot;2020-12-31&quot;)).mean(&quot;time&quot;).astype(np.float64)
+LON_g, LAT_g = np.meshgrid(pr_clim[&quot;lon&quot;].values, pr_clim[&quot;lat&quot;].values)
+pr_gap = ((np.abs(LAT_g) &lt; 15) &amp; (LON_g &gt; 140) &amp; (LON_g &lt; 220)) | ((LAT_g &gt; 20) &amp; (LAT_g &lt; 45) &amp; (LON_g &gt; 290) &amp; (LON_g &lt; 340))
+pr_masked = pr_clim.where(~xr.DataArray(pr_gap, dims=(&quot;lat&quot;, &quot;lon&quot;), coords=pr_clim.coords))
+
+pr_zero = fill(pr_masked, eps=1e-4, x_dim=&quot;lon&quot;, y_dim=&quot;lat&quot;, itermax=500, initzonal=False)
+pr_zonal = fill(pr_masked, eps=1e-4, x_dim=&quot;lon&quot;, y_dim=&quot;lat&quot;, itermax=500, initzonal=True)
+
+rmse_zero = float(np.sqrt(np.mean((pr_zero.values[pr_gap] - pr_clim.values[pr_gap]) ** 2)))
+rmse_zonal = float(np.sqrt(np.mean((pr_zonal.values[pr_gap] - pr_clim.values[pr_gap]) ** 2)))
+print(f&quot;GPCP gap RMSE (initzonal=False): {rmse_zero:.3f} mm day^-1&quot;)
+print(f&quot;GPCP gap RMSE (initzonal=True):  {rmse_zonal:.3f} mm day^-1&quot;)
+
+fig = createFigure(figsize=(13.5, 4.4), dpi=300)
+fig.subplots_adjust(left=0.03, right=0.97, top=0.88, bottom=0.18, wspace=0.06)
+axes_g = [fig.add_subplot(1, 3, i + 1, projection=proj) for i in range(3)]
+lon_g = pr_clim[&quot;lon&quot;].values
+lat_g = pr_clim[&quot;lat&quot;].values
+pr_levels = np.linspace(0, 10, 11)
+
+for ax, fld, title in [
+    (axes_g[0], pr_masked.values, &quot;a   Masked GPCP climatology&quot;),
+    (axes_g[1], pr_zero.values, f&quot;b   initzonal=False (RMSE {rmse_zero:.2f})&quot;),
+    (axes_g[2], pr_zonal.values, f&quot;c   initzonal=True (RMSE {rmse_zonal:.2f})&quot;),
+]:
+    style_map_axes(ax, land_color=&quot;#f0efe9&quot;, coast_lw=0.45)
+    ax.set_global()
+    fc, lc = add_cyclic_point(fld, coord=lon_g)
+    im = ax.contourf(lc, lat_g, fc, levels=pr_levels, cmap=cmaps.MPL_YlGnBu, extend=&quot;max&quot;, transform=ccrs.PlateCarree(), zorder=2)
+    ax.set_title(title, loc=&quot;left&quot;, fontsize=9.5, pad=6)
+
+cax_g = add_centered_axes(axes_g[0], axes_g[2], loc=&quot;bottom&quot;, pad=0.05, width=0.032, length=0.62)
+cb_g = fig.colorbar(im, cax=cax_g, orientation=&quot;horizontal&quot;)
+cb_g.set_label(&quot;Climatological precipitation (mm day$^{-1}$)&quot;, fontsize=8.8)
+cb_g.ax.tick_params(labelsize=8.0)
+
+save_figure(fig, &quot;gridfill_gpcp_comparison.png&quot;)
+plt.show()
+</code></pre>
+  <pre class="nb-out"><code>GPCP gap RMSE (initzonal=False): 2.218 mm day^-1
+GPCP gap RMSE (initzonal=True):  2.214 mm day^-1</code></pre>
+<figure class="nb-fig"><img src="../assets/figures/gridfill_gpcp_comparison.png" alt="gridfill_gpcp_comparison.png" loading="lazy" /></figure>
+</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="rail">
+      <div class="rail-ticks" aria-hidden="true"><span class="tick tick--left"></span><span class="tick tick--right"></span></div>
+      <div class="footer-inner">
+        <div class="footer-brand">
+          <img src="../assets/skyborn-tile-icon.svg?v=0.5.2" alt="Skyborn icon" width="20" height="20" />
+          <span class="hud-label" data-i18n="foot.copy">SKYBORN V0.5.1 · BSD-3-CLAUSE · SKYBORN-ORG</span>
+        </div>
+        <div class="footer-links hud-label">
+          <a href="../index.html">HOME</a>
+          <a href="../tutorials.html" data-i18n="foot.tut">TUTORIALS</a>
+          <a href="../api.html" data-i18n="foot.api">API</a>
+          <a href="https://github.com/skyborn-org/skyborn-tutorials/blob/main/03_interpolation_and_gridfill/gridfill_tutorial.ipynb" target="_blank" rel="noopener noreferrer">SOURCE IPYNB ↗</a>
+          <a href="#nb-top" data-i18n="foot.top">TOP ↑</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <div id="ruler-labels" class="ruler-labels" aria-label="Section shortcuts"></div>
+  <div id="scroll-ruler" class="scroll-ruler" role="scrollbar" aria-label="Page scroll ruler" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+    <div id="ruler-track" class="ruler-track">
+      <div id="ruler-viewport-band" class="ruler-viewport-band"></div>
+      <div id="ruler-tape" class="ruler-tape"></div>
+      <div id="ruler-scrub-bar" class="ruler-scrub-bar" aria-hidden="true"></div>
+      <div id="ruler-needle" class="ruler-needle"><div id="ruler-odometer" class="ruler-odometer" aria-hidden="true"></div></div>
+    </div>
+  </div>
+
+  <script src="../app.js?v=0.5.1"></script>
+</body>
+</html>

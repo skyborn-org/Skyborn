@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mann–Kendall Tutorial — Skyborn v0.5.1</title>
+  <link rel="icon" type="image/svg+xml" href="../assets/skyborn-tile-icon.svg?v=0.5.2" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=Geist+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../styles.css?v=0.5.1" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("skyborn-theme");
+        var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        document.documentElement.setAttribute("data-theme", saved || (prefersDark ? "dark" : "light"));
+      } catch (e) {}
+    })();
+  </script>
+  <script>
+    window.MathJax = { tex: { inlineMath: [["$", "$"], ["\\(", "\\)"]] } };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="rail topbar-inner">
+      <div class="topbar-left">
+        <a href="../index.html" class="brand-cell" aria-label="Skyborn home">
+          <img src="../assets/skyborn-tile-icon.svg?v=0.5.2" alt="Skyborn" width="26" height="26" />
+        </a>
+        <nav class="topbar-nav" aria-label="Primary navigation">
+          <a href="../index.html" class="nav-link hud-label" data-en="HOME" data-zh="首页">HOME</a>
+          <a href="../api.html" class="nav-link hud-label" data-en="API REFERENCE" data-zh="API 参考">API REFERENCE</a>
+          <a href="../tutorials.html" class="nav-link hud-label is-active" data-en="TUTORIALS" data-zh="教程图库">TUTORIALS</a>
+          <a href="../changelog.html" class="nav-link hud-label" data-en="CHANGELOG" data-zh="更新日志">CHANGELOG</a>
+        </nav>
+      </div>
+      <div class="topbar-right">
+        <div class="seg-group" role="group" aria-label="Language switcher">
+          <button type="button" id="lang-en" class="seg-btn hud-label is-active" data-lang="en">EN</button>
+          <button type="button" id="lang-zh" class="seg-btn hud-label" data-lang="zh">中文</button>
+        </div>
+        <button type="button" id="theme-toggle" class="tool-btn" aria-label="Toggle color theme" title="Toggle theme">
+          <span id="theme-icon" aria-hidden="true">◐</span>
+        </button>
+        <a class="github-cta hud-label" href="https://github.com/skyborn-org/skyborn-tutorials/blob/main/02_trends_and_attribution/mann_kendall_tutorial.ipynb" target="_blank" rel="noopener noreferrer">
+          <span>NOTEBOOK</span>
+          <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section id="nb-top" class="section-band section-band--hero" data-anchor-label="MANN–KENDALL TUTORIAL" data-anchor-label-zh="趋势检验教程">
+      <div class="rail">
+        <div class="eyebrow-bar">
+          <span class="eyebrow-bar__left hud-label">03 / MANN–KENDALL</span>
+          <span class="eyebrow-bar__right hud-label">SKYBORN-TUTORIALS · <a href="../tutorials.html">ALL TUTORIALS ←</a></span>
+        </div>
+        <div class="section-body section-body--subpage">
+          <div class="nb-wrap">
+            <div class="nb-md">
+<h1>Non-Parametric Trend Analysis with <code>skyborn.calc</code> &amp; <code>skyborn.plot</code></h1>
+<p>This tutorial demonstrates end-to-end <strong>Mann–Kendall trend testing and Theil–Sen slope estimation</strong> on real <strong>GPCP v2.3 monthly precipitation (<code>1979–2023</code>)</strong>, comparing vectorized Skyborn kernels against SciPy element-wise loops and displaying significance masks with <code>skyborn.plot.scatter</code>.</p>
+<h2>Outline</h2>
+<ol>
+<li>Load GPCP monthly precipitation (<code>1979–2023</code>) and build annual means</li>
+<li>Benchmark vectorized <code>linear_regression</code> &amp; <code>mann_kendall_multidim</code> against SciPy loop baselines</li>
+<li>Plot global precipitation trends with display-space-thinned significance stippling (<code>skyborn.plot.scatter</code>) and <code>add_centered_axes</code></li>
+<li>Compare original vs. autocorrelation-corrected Mann–Kendall families (<code>yue_wang</code>, <code>hamed_rao</code>, <code>seasonal</code>)</li>
+<li>Visualize a tropical Pacific (<code>Niño-3.4</code>) regional precipitation ensemble envelope with <code>gradient_fill_between</code></li>
+</ol>
+<p>&gt; <strong>Prerequisites</strong>: <code>skyborn</code>, <code>xarray</code>, <code>scipy</code>, <code>numpy</code>, <code>matplotlib</code>, <code>cartopy</code>, <code>cmaps</code>, and <code>data/gpcp_precip_mon_mean.nc</code>.</p>
+</div>
+<div class="nb-md">
+<h2>1. Setup and Load GPCP Monthly Precipitation (<code>1979–2023</code>)</h2>
+</div>
+<div class="nb-cell">
+  <div class="nb-cell__bar">
+    <span class="nb-cell__tag hud-label">IN [1] · PYTHON</span>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+  </div>
+  <pre class="code-pre"><code class="nb-code">import warnings
+warnings.filterwarnings(&quot;ignore&quot;)
+
+from pathlib import Path
+import numpy as np
+import xarray as xr
+import matplotlib.pyplot as plt
+import matplotlib as mpl
+import cartopy.crs as ccrs
+import cartopy.feature as cfeature
+from cartopy.util import add_cyclic_point
+import cmaps
+
+# Publication-grade Nature/Science styling (clean sans-serif, regular weight, crisp hairlines)
+plt.rcParams.update({
+    &quot;font.family&quot;: &quot;sans-serif&quot;,
+    &quot;font.sans-serif&quot;: [&quot;Liberation Sans&quot;, &quot;Nimbus Sans&quot;, &quot;Arial&quot;, &quot;Helvetica&quot;, &quot;DejaVu Sans&quot;],
+    &quot;font.size&quot;: 9.5,
+    &quot;font.weight&quot;: &quot;normal&quot;,
+    &quot;axes.titlesize&quot;: 10.5,
+    &quot;axes.titleweight&quot;: &quot;normal&quot;,
+    &quot;axes.labelsize&quot;: 9.5,
+    &quot;axes.labelweight&quot;: &quot;normal&quot;,
+    &quot;axes.linewidth&quot;: 0.7,
+    &quot;xtick.labelsize&quot;: 8.5,
+    &quot;ytick.labelsize&quot;: 8.5,
+    &quot;xtick.major.width&quot;: 0.65,
+    &quot;ytick.major.width&quot;: 0.65,
+    &quot;xtick.major.size&quot;: 3.5,
+    &quot;ytick.major.size&quot;: 3.5,
+    &quot;legend.fontsize&quot;: 8.5,
+    &quot;legend.frameon&quot;: False,
+    &quot;mathtext.fontset&quot;: &quot;stixsans&quot;,
+    &quot;axes.unicode_minus&quot;: False,
+    &quot;savefig.dpi&quot;: 300,
+    &quot;savefig.bbox&quot;: &quot;tight&quot;,
+    &quot;savefig.facecolor&quot;: &quot;white&quot;,
+})
+
+DATA_DIR = Path(&quot;../data&quot;)
+FIG_DIR = Path(&quot;figures&quot;)
+FIG_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def style_map_axes(ax, *, land_color=&quot;#f0efe9&quot;, coast_color=&quot;#3b3b3b&quot;, coast_lw=0.55, gridlines=False):
+    &quot;&quot;&quot;Apply crisp publication-grade Cartopy styling.&quot;&quot;&quot;
+    ax.add_feature(cfeature.LAND, facecolor=land_color, edgecolor=&quot;none&quot;, zorder=1)
+    ax.coastlines(resolution=&quot;110m&quot;, linewidth=coast_lw, color=coast_color, zorder=4)
+    for spine in ax.spines.values():
+        spine.set_linewidth(0.65)
+        spine.set_edgecolor(&quot;#444444&quot;)
+    if gridlines:
+        gl = ax.gridlines(draw_labels=False, linewidth=0.35, color=&quot;#999999&quot;, alpha=0.45, linestyle=&quot;--&quot;)
+        gl.top_labels = False
+        gl.right_labels = False
+
+
+def despine_axes(ax):
+    &quot;&quot;&quot;Clean Nature-style top/right spine removal for 1D and XY plots.&quot;&quot;&quot;
+    ax.spines[&quot;top&quot;].set_visible(False)
+    ax.spines[&quot;right&quot;].set_visible(False)
+    ax.spines[&quot;left&quot;].set_linewidth(0.75)
+    ax.spines[&quot;bottom&quot;].set_linewidth(0.75)
+
+
+def save_figure(fig, filename: str, dpi: int = 300):
+    out = FIG_DIR / filename
+    fig.savefig(out, dpi=dpi, bbox_inches=&quot;tight&quot;, facecolor=&quot;white&quot;)
+    return out
+
+import time
+from scipy import stats
+from skyborn.calc import linear_regression, mann_kendall_multidim, mann_kendall_xarray
+from skyborn.plot import add_centered_axes, add_equal_axes, createFigure, gradient_fill_between, scatter
+
+gpcp = xr.open_dataset(DATA_DIR / &quot;gpcp_precip_mon_mean.nc&quot;)
+pr_monthly = gpcp[&quot;precip&quot;].sel(time=slice(&quot;1979-01-01&quot;, &quot;2023-12-31&quot;)).load()
+pr_annual = pr_monthly.groupby(&quot;time.year&quot;).mean(&quot;time&quot;)
+
+print(f&quot;Monthly shape: {pr_monthly.shape} {pr_monthly.dims}&quot;)
+print(f&quot;Annual shape:  {pr_annual.shape} {pr_annual.dims}&quot;)
+print(f&quot;Year span:     {int(pr_annual[&#x27;year&#x27;].min())} - {int(pr_annual[&#x27;year&#x27;].max())}&quot;)
+print(f&quot;Units:         {pr_monthly.attrs.get(&#x27;units&#x27;, &#x27;mm/day&#x27;)}&quot;)
+</code></pre>
+  <pre class="nb-out"><code>Monthly shape: (540, 72, 144) (&#x27;time&#x27;, &#x27;lat&#x27;, &#x27;lon&#x27;)
+Annual shape:  (45, 72, 144) (&#x27;year&#x27;, &#x27;lat&#x27;, &#x27;lon&#x27;)
+Year span:     1979 - 2023
+Units:         mm/day</code></pre>
+</div>
+<div class="nb-md">
+<h2>2. Vectorized Speed Benchmark: Skyborn vs. SciPy Grid-Point Loops</h2>
+</div>
+<div class="nb-cell">
+  <div class="nb-cell__bar">
+    <span class="nb-cell__tag hud-label">IN [2] · PYTHON</span>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+  </div>
+  <pre class="code-pre"><code class="nb-code">pr = pr_annual.values.astype(np.float64)
+years = pr_annual[&quot;year&quot;].values.astype(np.float64)
+lat = pr_annual[&quot;lat&quot;].values
+lon = pr_annual[&quot;lon&quot;].values
+
+# 1. Skyborn vectorized OLS linear regression (mm day^-1 yr^-1 -&gt; mm day^-1 decade^-1)
+t0 = time.perf_counter()
+ols_sky, p_ols_sky = linear_regression(pr, years)
+t_ols_sky = time.perf_counter() - t0
+
+# 2. SciPy stats.linregress loop
+ols_scipy = np.full((len(lat), len(lon)), np.nan)
+p_ols_scipy = np.full((len(lat), len(lon)), np.nan)
+t0 = time.perf_counter()
+for i in range(len(lat)):
+    for j in range(len(lon)):
+        res = stats.linregress(years, pr[:, i, j])
+        ols_scipy[i, j] = res.slope
+        p_ols_scipy[i, j] = res.pvalue
+t_ols_scipy = time.perf_counter() - t0
+
+# 3. Skyborn vectorized Mann-Kendall + Theil-Sen slope
+t0 = time.perf_counter()
+mk_sky = mann_kendall_multidim(pr, axis=0, alpha=0.05, method=&quot;theilslopes&quot;, test=&quot;original&quot;)
+t_mk_sky = time.perf_counter() - t0
+
+# 4. SciPy kendalltau + theilslopes loop
+mk_scipy_trend = np.full((len(lat), len(lon)), np.nan)
+mk_scipy_p = np.full((len(lat), len(lon)), np.nan)
+t0 = time.perf_counter()
+for i in range(len(lat)):
+    for j in range(len(lon)):
+        s = pr[:, i, j]
+        tau_res = stats.kendalltau(years, s)
+        slope_res = stats.theilslopes(s, years)
+        mk_scipy_trend[i, j] = slope_res.slope
+        mk_scipy_p[i, j] = tau_res.pvalue
+t_mk_scipy = time.perf_counter() - t0
+
+print(f&quot;OLS parity max |diff|:       {np.nanmax(np.abs(ols_sky - ols_scipy)):.2e}&quot;)
+print(f&quot;MK/Sen parity max |diff|:    {np.nanmax(np.abs(mk_sky[&#x27;trend&#x27;] - mk_scipy_trend)):.2e}&quot;)
+print(f&quot;Wall time OLS (Skyborn vs SciPy): {t_ols_sky:.4f}s vs {t_ols_scipy:.4f}s ({t_ols_scipy/t_ols_sky:.1f}x)&quot;)
+print(f&quot;Wall time MK  (Skyborn vs SciPy): {t_mk_sky:.4f}s vs {t_mk_scipy:.4f}s ({t_mk_scipy/t_mk_sky:.1f}x)&quot;)
+</code></pre>
+  <pre class="nb-out"><code>OLS parity max |diff|:       1.78e-15
+MK/Sen parity max |diff|:    1.39e-17
+Wall time OLS (Skyborn vs SciPy): 0.6559s vs 6.2628s (9.5x)
+Wall time MK  (Skyborn vs SciPy): 0.0133s vs 9.7330s (733.2x)</code></pre>
+</div>
+<div class="nb-cell">
+  <div class="nb-cell__bar">
+    <span class="nb-cell__tag hud-label">IN [3] · PYTHON</span>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+  </div>
+  <pre class="code-pre"><code class="nb-code">labels = [
+    &quot;Skyborn linear_regression&quot;,
+    &quot;SciPy linregress loop&quot;,
+    &quot;Skyborn mann_kendall_multidim&quot;,
+    &quot;SciPy kendalltau + theilslopes&quot;,
+]
+times = np.array([t_ols_sky, t_ols_scipy, t_mk_sky, t_mk_scipy])
+colors = [&quot;#0d4f8b&quot;, &quot;#9ca3af&quot;, &quot;#0d9488&quot;, &quot;#6b7280&quot;]
+
+fig = createFigure(figsize=(8.4, 3.6), dpi=300)
+ax = fig.add_subplot(1, 1, 1)
+despine_axes(ax)
+bars = ax.barh(labels, times, color=colors, height=0.56)
+ax.set_xscale(&quot;log&quot;)
+ax.set_xlim(right=times.max() * 4.5)
+ax.set_xlabel(&quot;Wall-clock time (s, log scale)&quot;)
+ax.invert_yaxis()
+ax.grid(axis=&quot;x&quot;, linestyle=&quot;:&quot;, linewidth=0.45, color=&quot;#cccccc&quot;)
+for bar, val in zip(bars, times):
+    ax.text(val * 1.12, bar.get_y() + bar.get_height() / 2, f&quot;{val:.4f} s&quot;, va=&quot;center&quot;, fontsize=8.5)
+ax.set_title(&quot;GPCP annual precipitation trend benchmark (72 × 144 grid, 45 years)&quot;, loc=&quot;left&quot;, fontsize=10.2, pad=8)
+
+save_figure(fig, &quot;mk_four_method_benchmark.png&quot;)
+plt.show()
+</code></pre>
+  <figure class="nb-fig"><img src="../assets/figures/mk_four_method_benchmark.png" alt="mk_four_method_benchmark.png" loading="lazy" /></figure>
+</div>
+<div class="nb-md">
+<h2>3. Global Precipitation Trends with <code>skyborn.plot.scatter</code> Stippling</h2>
+</div>
+<div class="nb-cell">
+  <div class="nb-cell__bar">
+    <span class="nb-cell__tag hud-label">IN [4] · PYTHON</span>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+  </div>
+  <pre class="code-pre"><code class="nb-code"># Compare OLS, Original MK, Yue-Wang prewhitened MK, and Seasonal MK (1979-2023)
+mk_yw = mann_kendall_multidim(pr, axis=0, alpha=0.05, method=&quot;theilslopes&quot;, test=&quot;yue_wang&quot;)
+mk_hr = mann_kendall_multidim(pr, axis=0, alpha=0.05, method=&quot;theilslopes&quot;, test=&quot;hamed_rao&quot;)
+mk_seas = mann_kendall_xarray(pr_monthly, dim=&quot;time&quot;, alpha=0.05, method=&quot;theilslopes&quot;, test=&quot;seasonal&quot;, period=12)
+
+fig = createFigure(figsize=(13.4, 7.6), dpi=300)
+fig.subplots_adjust(left=0.03, right=0.97, top=0.92, bottom=0.10, wspace=0.06, hspace=0.16)
+proj = ccrs.Robinson(central_longitude=180)
+axes = [fig.add_subplot(2, 2, i + 1, projection=proj) for i in range(4)]
+
+panels = [
+    (axes[0], ols_sky * 10.0, p_ols_sky, &quot;a   OLS linear regression (1979–2023)&quot;),
+    (axes[1], mk_sky[&quot;trend&quot;] * 10.0, mk_sky[&quot;p&quot;], &quot;b   Original Mann–Kendall &amp; Sen&#x27;s slope&quot;),
+    (axes[2], mk_yw[&quot;trend&quot;] * 10.0, mk_yw[&quot;p&quot;], &quot;c   Yue–Wang prewhitened Mann–Kendall&quot;),
+    (axes[3], mk_hr[&quot;trend&quot;] * 10.0, mk_hr[&quot;p&quot;], &quot;d   Hamed–Rao variance-corrected MK&quot;),
+]
+levels = np.linspace(-0.4, 0.4, 17)
+
+for ax, trend_dec, pvals, title in panels:
+    style_map_axes(ax, land_color=&quot;#f2f1eb&quot;, coast_lw=0.5)
+    ax.set_global()
+    tr_cyc, lon_cyc = add_cyclic_point(trend_dec, coord=lon)
+    im = ax.contourf(
+        lon_cyc, lat, tr_cyc, levels=levels, cmap=cmaps.MPL_BrBG,
+        extend=&quot;both&quot;, transform=ccrs.PlateCarree(), zorder=2,
+    )
+    # Display-space-thinned stippling for p &lt; 0.05
+    scatter(
+        ax, lon, lat, where=pvals &lt; 0.05, density=1.15, s=4.5,
+        c=&quot;#111827&quot;, alpha=0.72, transform=ccrs.PlateCarree(), zorder=4,
+    )
+    ax.set_title(title, loc=&quot;left&quot;, fontsize=9.8, pad=6)
+
+cax = add_centered_axes(axes[2], axes[3], loc=&quot;bottom&quot;, pad=0.045, width=0.028, length=0.72)
+cb = fig.colorbar(im, cax=cax, orientation=&quot;horizontal&quot;)
+cb.set_label(&quot;Precipitation trend (mm day$^{-1}$ decade$^{-1}$); stippling indicates $p &lt; 0.05$&quot;, fontsize=9.0)
+cb.ax.tick_params(labelsize=8.2)
+
+save_figure(fig, &quot;mk_precipitation_trends_comparison.png&quot;)
+plt.show()
+</code></pre>
+  <figure class="nb-fig"><img src="../assets/figures/mk_precipitation_trends_comparison.png" alt="mk_precipitation_trends_comparison.png" loading="lazy" /></figure>
+</div>
+<div class="nb-md">
+<h2>4. Regional Trend Envelope with <code>gradient_fill_between</code></h2>
+</div>
+<div class="nb-cell">
+  <div class="nb-cell__bar">
+    <span class="nb-cell__tag hud-label">IN [5] · PYTHON</span>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+  </div>
+  <pre class="code-pre"><code class="nb-code"># Maritime Continent (10S-10N, 95E-150E) annual precipitation anomaly &amp; multi-percentile envelope
+mc = pr_monthly.sel(lat=slice(-10, 10), lon=slice(95, 150))
+mc_ann_mean = mc.groupby(&quot;time.year&quot;).mean(&quot;time&quot;).mean(dim=(&quot;lat&quot;, &quot;lon&quot;))
+mc_ann_p25 = mc.groupby(&quot;time.year&quot;).mean(&quot;time&quot;).quantile(0.25, dim=(&quot;lat&quot;, &quot;lon&quot;))
+mc_ann_p75 = mc.groupby(&quot;time.year&quot;).mean(&quot;time&quot;).quantile(0.75, dim=(&quot;lat&quot;, &quot;lon&quot;))
+
+yrs = mc_ann_mean[&quot;year&quot;].values
+res_mc = mann_kendall_multidim(mc_ann_mean.values, axis=0, test=&quot;hamed_rao&quot;, method=&quot;theilslopes&quot;)
+t_idx = np.arange(len(yrs), dtype=float)
+sen_line = float(np.median(mc_ann_mean.values)) + float(res_mc[&quot;trend&quot;]) * (t_idx - np.median(t_idx))
+
+fig = createFigure(figsize=(9.5, 4.0), dpi=300)
+ax = fig.add_subplot(1, 1, 1)
+despine_axes(ax)
+gradient_fill_between(
+    ax, yrs, mc_ann_p25.values, mc_ann_p75.values,
+    cmap=&quot;GnBu&quot;, alpha=0.55, edge_mode=&quot;y1&quot;,
+)
+ax.plot(yrs, mc_ann_mean.values, color=&quot;#0d4f8b&quot;, lw=1.6, label=&quot;Regional mean (10°S–10°N, 95°–150°E)&quot;)
+ax.plot(
+    yrs, sen_line, &quot;--&quot;, color=&quot;#b91c1c&quot;, lw=1.35,
+    label=f&quot;Sen&#x27;s slope = {float(res_mc[&#x27;trend&#x27;])*10:+.3f} mm day$^{{-1}}$ decade$^{{-1}}$ ($p = {float(res_mc[&#x27;p&#x27;]):.3f}$)&quot;,
+)
+ax.set_xlim(yrs[0], yrs[-1])
+ax.set_xlabel(&quot;Year&quot;)
+ax.set_ylabel(&quot;Precipitation (mm day$^{-1}$)&quot;)
+ax.grid(True, linestyle=&quot;:&quot;, linewidth=0.45, color=&quot;#cccccc&quot;)
+ax.legend(loc=&quot;upper left&quot;, fontsize=8.5)
+ax.set_title(&quot;Maritime Continent annual precipitation spread (IQR envelope) and Hamed–Rao MK trend&quot;, loc=&quot;left&quot;, fontsize=10.2, pad=8)
+
+save_figure(fig, &quot;mk_regional_gradient_trend.png&quot;)
+plt.show()
+</code></pre>
+  <figure class="nb-fig"><img src="../assets/figures/mk_regional_gradient_trend.png" alt="mk_regional_gradient_trend.png" loading="lazy" /></figure>
+</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="rail">
+      <div class="rail-ticks" aria-hidden="true"><span class="tick tick--left"></span><span class="tick tick--right"></span></div>
+      <div class="footer-inner">
+        <div class="footer-brand">
+          <img src="../assets/skyborn-tile-icon.svg?v=0.5.2" alt="Skyborn icon" width="20" height="20" />
+          <span class="hud-label" data-i18n="foot.copy">SKYBORN V0.5.1 · BSD-3-CLAUSE · SKYBORN-ORG</span>
+        </div>
+        <div class="footer-links hud-label">
+          <a href="../index.html">HOME</a>
+          <a href="../tutorials.html" data-i18n="foot.tut">TUTORIALS</a>
+          <a href="../api.html" data-i18n="foot.api">API</a>
+          <a href="https://github.com/skyborn-org/skyborn-tutorials/blob/main/02_trends_and_attribution/mann_kendall_tutorial.ipynb" target="_blank" rel="noopener noreferrer">SOURCE IPYNB ↗</a>
+          <a href="#nb-top" data-i18n="foot.top">TOP ↑</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <div id="ruler-labels" class="ruler-labels" aria-label="Section shortcuts"></div>
+  <div id="scroll-ruler" class="scroll-ruler" role="scrollbar" aria-label="Page scroll ruler" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+    <div id="ruler-track" class="ruler-track">
+      <div id="ruler-viewport-band" class="ruler-viewport-band"></div>
+      <div id="ruler-tape" class="ruler-tape"></div>
+      <div id="ruler-scrub-bar" class="ruler-scrub-bar" aria-hidden="true"></div>
+      <div id="ruler-needle" class="ruler-needle"><div id="ruler-odometer" class="ruler-odometer" aria-hidden="true"></div></div>
+    </div>
+  </div>
+
+  <script src="../app.js?v=0.5.1"></script>
+</body>
+</html>

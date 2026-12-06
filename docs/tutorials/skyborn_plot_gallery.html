@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Plot Gallery — Skyborn v0.5.1</title>
+  <link rel="icon" type="image/svg+xml" href="../assets/skyborn-tile-icon.svg?v=0.5.2" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=Geist+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../styles.css?v=0.5.1" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("skyborn-theme");
+        var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        document.documentElement.setAttribute("data-theme", saved || (prefersDark ? "dark" : "light"));
+      } catch (e) {}
+    })();
+  </script>
+  <script>
+    window.MathJax = { tex: { inlineMath: [["$", "$"], ["\\(", "\\)"]] } };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="rail topbar-inner">
+      <div class="topbar-left">
+        <a href="../index.html" class="brand-cell" aria-label="Skyborn home">
+          <img src="../assets/skyborn-tile-icon.svg?v=0.5.2" alt="Skyborn" width="26" height="26" />
+        </a>
+        <nav class="topbar-nav" aria-label="Primary navigation">
+          <a href="../index.html" class="nav-link hud-label" data-en="HOME" data-zh="首页">HOME</a>
+          <a href="../api.html" class="nav-link hud-label" data-en="API REFERENCE" data-zh="API 参考">API REFERENCE</a>
+          <a href="../tutorials.html" class="nav-link hud-label is-active" data-en="TUTORIALS" data-zh="教程图库">TUTORIALS</a>
+          <a href="../changelog.html" class="nav-link hud-label" data-en="CHANGELOG" data-zh="更新日志">CHANGELOG</a>
+        </nav>
+      </div>
+      <div class="topbar-right">
+        <div class="seg-group" role="group" aria-label="Language switcher">
+          <button type="button" id="lang-en" class="seg-btn hud-label is-active" data-lang="en">EN</button>
+          <button type="button" id="lang-zh" class="seg-btn hud-label" data-lang="zh">中文</button>
+        </div>
+        <button type="button" id="theme-toggle" class="tool-btn" aria-label="Toggle color theme" title="Toggle theme">
+          <span id="theme-icon" aria-hidden="true">◐</span>
+        </button>
+        <a class="github-cta hud-label" href="https://github.com/skyborn-org/skyborn-tutorials/blob/main/04_visualization_and_skyborn_plot/skyborn_plot_gallery.ipynb" target="_blank" rel="noopener noreferrer">
+          <span>NOTEBOOK</span>
+          <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section id="nb-top" class="section-band section-band--hero" data-anchor-label="PLOT GALLERY" data-anchor-label-zh="绘图图库">
+      <div class="rail">
+        <div class="eyebrow-bar">
+          <span class="eyebrow-bar__left hud-label">05 / SKYBORN.PLOT</span>
+          <span class="eyebrow-bar__right hud-label">SKYBORN-TUTORIALS · <a href="../tutorials.html">ALL TUTORIALS ←</a></span>
+        </div>
+        <div class="section-body section-body--subpage">
+          <div class="nb-wrap">
+            <div class="nb-md">
+<h1>Publication-Grade Climate Visualization with <code>skyborn.plot</code></h1>
+<p>This gallery showcases <strong>every core visualization primitive in <code>skyborn.plot</code></strong> (<code>skyborn-plot</code>) on real <strong>ERA5</strong> and <strong>GPCP</strong> datasets with <em>Nature</em>-grade typography and Cartopy styling:</p>
+<ol>
+<li><strong><code>curly_vector</code> + <code>curly_vector_key</code> with <code>ref_length_px</code></strong>: Cross-subplot pixel-calibrated curved vectors across mismatched aspect ratios (<code>East Asian Winter Monsoon</code> vs. <code>North Atlantic Storm Track</code>)</li>
+<li><strong><code>arrow_contour</code> + <code>arrow_contour_clabel</code></strong>: Directional streamlines on both <code>200 hPa</code> global streamfunction and <code>(lat, pressure)</code> meridional mass overturning circulation (<code>1000–50 hPa</code>)</li>
+<li><strong><code>shadow_contourf</code> + <code>scatter</code></strong>: Drop-shadow-enhanced trend contours paired with display-space-thinned significance stippling ($p &lt; 0.05$)</li>
+<li><strong><code>gradient_fill_between</code> + <code>add_centered_axes</code></strong>: Smooth clipped gradient uncertainty envelopes alongside dual-panel F480 seasonal moisture transport (<code>Jan</code> vs. <code>Jul</code>) sharing a centered colorbar</li>
+</ol>
+<p>&gt; <strong>Prerequisites</strong>: <code>skyborn</code>, <code>skyborn.plot</code>, <code>xarray</code>, <code>numpy</code>, <code>matplotlib</code>, <code>cartopy</code>, <code>cmaps</code>, and <code>data/</code>.</p>
+</div>
+<div class="nb-cell">
+  <div class="nb-cell__bar">
+    <span class="nb-cell__tag hud-label">IN [1] · PYTHON</span>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+  </div>
+  <pre class="code-pre"><code class="nb-code">import warnings
+warnings.filterwarnings(&quot;ignore&quot;)
+
+from pathlib import Path
+import numpy as np
+import xarray as xr
+import matplotlib.pyplot as plt
+import matplotlib as mpl
+import cartopy.crs as ccrs
+import cartopy.feature as cfeature
+from cartopy.util import add_cyclic_point
+import cmaps
+
+# Publication-grade Nature/Science styling (clean sans-serif, regular weight, crisp hairlines)
+plt.rcParams.update({
+    &quot;font.family&quot;: &quot;sans-serif&quot;,
+    &quot;font.sans-serif&quot;: [&quot;Liberation Sans&quot;, &quot;Nimbus Sans&quot;, &quot;Arial&quot;, &quot;Helvetica&quot;, &quot;DejaVu Sans&quot;],
+    &quot;font.size&quot;: 9.5,
+    &quot;font.weight&quot;: &quot;normal&quot;,
+    &quot;axes.titlesize&quot;: 10.5,
+    &quot;axes.titleweight&quot;: &quot;normal&quot;,
+    &quot;axes.labelsize&quot;: 9.5,
+    &quot;axes.labelweight&quot;: &quot;normal&quot;,
+    &quot;axes.linewidth&quot;: 0.7,
+    &quot;xtick.labelsize&quot;: 8.5,
+    &quot;ytick.labelsize&quot;: 8.5,
+    &quot;xtick.major.width&quot;: 0.65,
+    &quot;ytick.major.width&quot;: 0.65,
+    &quot;xtick.major.size&quot;: 3.5,
+    &quot;ytick.major.size&quot;: 3.5,
+    &quot;legend.fontsize&quot;: 8.5,
+    &quot;legend.frameon&quot;: False,
+    &quot;mathtext.fontset&quot;: &quot;stixsans&quot;,
+    &quot;axes.unicode_minus&quot;: False,
+    &quot;savefig.dpi&quot;: 300,
+    &quot;savefig.bbox&quot;: &quot;tight&quot;,
+    &quot;savefig.facecolor&quot;: &quot;white&quot;,
+})
+
+DATA_DIR = Path(&quot;../data&quot;)
+FIG_DIR = Path(&quot;figures&quot;)
+FIG_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def style_map_axes(ax, *, land_color=&quot;#f0efe9&quot;, coast_color=&quot;#3b3b3b&quot;, coast_lw=0.55, gridlines=False):
+    &quot;&quot;&quot;Apply crisp publication-grade Cartopy styling.&quot;&quot;&quot;
+    ax.add_feature(cfeature.LAND, facecolor=land_color, edgecolor=&quot;none&quot;, zorder=1)
+    ax.coastlines(resolution=&quot;110m&quot;, linewidth=coast_lw, color=coast_color, zorder=4)
+    for spine in ax.spines.values():
+        spine.set_linewidth(0.65)
+        spine.set_edgecolor(&quot;#444444&quot;)
+    if gridlines:
+        gl = ax.gridlines(draw_labels=False, linewidth=0.35, color=&quot;#999999&quot;, alpha=0.45, linestyle=&quot;--&quot;)
+        gl.top_labels = False
+        gl.right_labels = False
+
+
+def despine_axes(ax):
+    &quot;&quot;&quot;Clean Nature-style top/right spine removal for 1D and XY plots.&quot;&quot;&quot;
+    ax.spines[&quot;top&quot;].set_visible(False)
+    ax.spines[&quot;right&quot;].set_visible(False)
+    ax.spines[&quot;left&quot;].set_linewidth(0.75)
+    ax.spines[&quot;bottom&quot;].set_linewidth(0.75)
+
+
+def save_figure(fig, filename: str, dpi: int = 300):
+    out = FIG_DIR / filename
+    fig.savefig(out, dpi=dpi, bbox_inches=&quot;tight&quot;, facecolor=&quot;white&quot;)
+    return out
+
+from skyborn.calc import mann_kendall_multidim
+from skyborn.windspharm.xarray import VectorWind
+from skyborn.plot import (
+    add_centered_axes,
+    add_equal_axes,
+    arrow_contour,
+    arrow_contour_clabel,
+    createFigure,
+    curly_vector,
+    curly_vector_key,
+    gradient_fill_between,
+    scatter,
+    shadow_contourf,
+)
+
+ds_pl = xr.open_dataset(DATA_DIR / &quot;era5_pl_2019_uvz.nc&quot;)
+ds_zm = xr.open_dataset(DATA_DIR / &quot;era5_pl_2019_zonal_mean.nc&quot;)
+ds_f480_jan = xr.open_dataset(DATA_DIR / &quot;era5_f480_moisture_flux_202001.nc&quot;)
+ds_f480_jul = xr.open_dataset(DATA_DIR / &quot;era5_f480_moisture_flux_202007.nc&quot;)
+ds_gpcp = xr.open_dataset(DATA_DIR / &quot;gpcp_precip_mon_mean.nc&quot;)
+
+print(&quot;All datasets loaded for skyborn.plot gallery.&quot;)
+</code></pre>
+  <pre class="nb-out"><code>All datasets loaded for skyborn.plot gallery.</code></pre>
+</div>
+<div class="nb-md">
+<h2>1. Cross-Subplot <code>ref_length_px</code> Calibration (<code>curly_vector</code> &amp; <code>curly_vector_key</code>)</h2>
+<p>When comparing two regional domains with different subplot widths (<code>[1.6, 1.0]</code>), setting <code>ref_magnitude=15.0</code> and <code>ref_length_px=20.0</code> guarantees that a <code>15 m s⁻¹</code> arrow renders with the <strong>exact same pixel length</strong> in both panels.</p>
+</div>
+<div class="nb-cell">
+  <div class="nb-cell__bar">
+    <span class="nb-cell__tag hud-label">IN [2] · PYTHON</span>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+  </div>
+  <pre class="code-pre"><code class="nb-code">u850_jan = ds_pl[&quot;u&quot;].sel(level=850).isel(time=0).astype(np.float64)
+v850_jan = ds_pl[&quot;v&quot;].sel(level=850).isel(time=0).astype(np.float64)
+spd850_jan = np.hypot(u850_jan, v850_jan)
+
+ds_vec = xr.Dataset({&quot;u&quot;: u850_jan, &quot;v&quot;: v850_jan, &quot;speed&quot;: spd850_jan})
+
+fig = createFigure(figsize=(13.2, 4.8), dpi=300)
+gs = fig.add_gridspec(1, 2, width_ratios=[1.55, 1.0], wspace=0.14, left=0.04, right=0.96, top=0.88, bottom=0.18)
+
+ax_ea = fig.add_subplot(gs[0, 0], projection=ccrs.PlateCarree())
+ax_na = fig.add_subplot(gs[0, 1], projection=ccrs.PlateCarree())
+
+domains = [
+    (ax_ea, [90, 175, 0, 55], &quot;a   East Asian winter monsoon (850 hPa, Jan 2019)&quot;, 0.22),
+    (ax_na, [285, 355, 25, 65], &quot;b   North Atlantic storm track (850 hPa, Jan 2019)&quot;, 0.30),
+]
+levels = np.linspace(0, 22, 12)
+
+for ax, extent, title, key_width in domains:
+    style_map_axes(ax, land_color=&quot;#f0efe9&quot;, coast_lw=0.6, gridlines=True)
+    ax.set_extent(extent, crs=ccrs.PlateCarree())
+    sub = ds_vec.sel(
+        longitude=slice(extent[0] - 2, extent[1] + 2),
+        latitude=slice(extent[3] + 2, extent[2] - 2),
+    )
+    im = ax.contourf(
+        sub[&quot;longitude&quot;], sub[&quot;latitude&quot;], sub[&quot;speed&quot;],
+        levels=levels, cmap=cmaps.MPL_YlGnBu, extend=&quot;max&quot;,
+        transform=ccrs.PlateCarree(), alpha=0.82, zorder=2,
+    )
+    cv = curly_vector(
+        sub, x=&quot;longitude&quot;, y=&quot;latitude&quot;, u=&quot;u&quot;, v=&quot;v&quot;, ax=ax,
+        transform=ccrs.PlateCarree(),
+        density=0.76, linewidth=0.90, color=&quot;#111827&quot;,
+        arrowstyle=&quot;-&gt;&quot;, arrowsize=1.18, integration_direction=&quot;both&quot;,
+        ref_magnitude=15.0, ref_length_px=135.0, min_frac_length=0.14, zorder=3,
+    )
+    curly_vector_key(
+        ax, cv, U=15.0, units=&quot;m s$^{-1}$&quot;, loc=&quot;lower right&quot;, show_description=False,
+        width=key_width, height=0.09, frameon=True,
+        arrow_props={&quot;arrowstyle&quot;: &quot;-&gt;&quot;, &quot;linewidth&quot;: 1.0, &quot;color&quot;: &quot;#111827&quot;},
+        patch_props={&quot;facecolor&quot;: &quot;white&quot;, &quot;edgecolor&quot;: &quot;#444444&quot;, &quot;alpha&quot;: 0.93, &quot;linewidth&quot;: 0.6},
+    )
+    ax.set_title(title, loc=&quot;left&quot;, fontsize=9.8, pad=6)
+
+cax = add_centered_axes(ax_ea, ax_na, loc=&quot;bottom&quot;, pad=0.065, width=0.032, length=0.65)
+cb = fig.colorbar(im, cax=cax, orientation=&quot;horizontal&quot;)
+cb.set_label(&quot;850 hPa wind speed (m s$^{-1}$), calibrated 135 px reference key across unequal panels&quot;, fontsize=8.8)
+cb.ax.tick_params(labelsize=8.0)
+
+save_figure(fig, &quot;plot_gallery_curly_vector_calibrated.png&quot;)
+plt.show()</code></pre>
+  <figure class="nb-fig"><img src="../assets/figures/plot_gallery_curly_vector_calibrated.png" alt="plot_gallery_curly_vector_calibrated.png" loading="lazy" /></figure>
+</div>
+<div class="nb-md">
+<h2>2. Directional <code>arrow_contour</code> &amp; <code>arrow_contour_clabel</code> on Horizontal &amp; Vertical Circulations</h2>
+<p><code>arrow_contour</code> evaluates closed-contour orientation in display coordinates—so we fix <code>ax.set_global()</code> or <code>ax.set_ylim(1000, 50)</code> <strong>before</strong> calling <code>arrow_contour</code>, then place labels away from arrowheads with <code>arrow_contour_clabel</code>.</p>
+</div>
+<div class="nb-cell">
+  <div class="nb-cell__bar">
+    <span class="nb-cell__tag hud-label">IN [3] · PYTHON</span>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+  </div>
+  <pre class="code-pre"><code class="nb-code"># Panel a: 200 hPa streamfunction; Panel b: DJF Meridional Mass Streamfunction (MSF)
+u200 = ds_pl[&quot;u&quot;].sel(level=200).isel(time=0, latitude=slice(None, None, 2), longitude=slice(None, None, 2)).astype(np.float64)
+v200 = ds_pl[&quot;v&quot;].sel(level=200).isel(time=0, latitude=slice(None, None, 2), longitude=slice(None, None, 2)).astype(np.float64)
+psi200, _ = VectorWind(u200, v200).sfvp()
+
+# Compute DJF zonal-mean Meridional Mass Streamfunction: MSF = (2*pi*a*cos(lat)/g) * int_0^p [v] dp&#x27;
+v_djf = ds_zm[&quot;v&quot;].isel(time=[0, 1, 11]).mean(&quot;time&quot;)  # (level=37, lat=181)
+p_pa = v_djf[&quot;level&quot;].values.astype(np.float64) * 100.0
+lat_zm = v_djf[&quot;latitude&quot;].values.astype(np.float64)
+a_earth, g_const = 6.3712e6, 9.80665
+
+# Cumulative trapezoidal integration from top of atmosphere (1 hPa) downward
+msf = np.zeros_like(v_djf.values, dtype=np.float64)
+for k in range(1, len(p_pa)):
+    dp = p_pa[k] - p_pa[k - 1]
+    msf[k, :] = msf[k - 1, :] + 0.5 * (v_djf.values[k, :] + v_djf.values[k - 1, :]) * dp
+msf *= (2.0 * np.pi * a_earth * np.cos(np.deg2rad(lat_zm))[None, :]) / g_const
+msf_10e10 = msf / 1e10  # 10^10 kg s^-1
+
+fig = createFigure(figsize=(13.8, 4.8), dpi=300)
+gs = fig.add_gridspec(1, 2, width_ratios=[1.25, 1.0], wspace=0.20, left=0.03, right=0.91, top=0.88, bottom=0.18)
+
+# Panel a: 200 hPa streamfunction
+ax1 = fig.add_subplot(gs[0, 0], projection=ccrs.Robinson(central_longitude=180))
+style_map_axes(ax1, land_color=&quot;#f0efe9&quot;, coast_lw=0.5)
+ax1.set_global()
+psi_cyc, l_cyc = add_cyclic_point(psi200.values / 1e7, coord=u200[&quot;longitude&quot;].values)
+im1 = ax1.contourf(
+    l_cyc, u200[&quot;latitude&quot;].values, psi_cyc, levels=np.linspace(-12, 12, 17),
+    cmap=cmaps.BlueWhiteOrangeRed, extend=&quot;both&quot;, transform=ccrs.PlateCarree(), alpha=0.85, zorder=2,
+)
+cs1 = arrow_contour(
+    ax1, l_cyc, u200[&quot;latitude&quot;].values, psi_cyc,
+    levels=[-9, -6, 6, 9], colors=&quot;#111827&quot;, linewidths=0.75,
+    arrow_count=1, arrow_style=&quot;swept&quot;, arrow_length_points=5.5,
+    arrow_min_spacing=35.0,
+    positive_direction=&quot;clockwise&quot;, transform=ccrs.PlateCarree(), zorder=3,
+)
+cax1 = add_equal_axes(ax1, loc=&quot;bottom&quot;, pad=0.05, width=0.032)
+cb1 = fig.colorbar(im1, cax=cax1, orientation=&quot;horizontal&quot;)
+cb1.set_label(&quot;200 hPa streamfunction ($10^7$ m$^2$ s$^{-1}$)&quot;, fontsize=8.8)
+cb1.ax.tick_params(labelsize=8.0)
+ax1.set_title(&quot;a   200 hPa streamfunction arrow_contour (Jan 2019)&quot;, loc=&quot;left&quot;, fontsize=9.8, pad=6)
+
+# Panel b: (lat, p) Hadley/Ferrel cell MSF
+ax2 = fig.add_subplot(gs[0, 1])
+despine_axes(ax2)
+ax2.set_xlim(-60, 60)
+ax2.set_ylim(1000, 50)  # Fix inverted pressure axis BEFORE arrow_contour!
+lev_hpa = v_djf[&quot;level&quot;].values.astype(np.float64)
+mask_p = lev_hpa &gt;= 50
+im2 = ax2.contourf(
+    lat_zm, lev_hpa[mask_p], msf_10e10[mask_p, :],
+    levels=np.linspace(-20, 20, 17), cmap=cmaps.BlueWhiteOrangeRed, extend=&quot;both&quot;, zorder=1,
+)
+cs2 = arrow_contour(
+    ax2, lat_zm, lev_hpa[mask_p], msf_10e10[mask_p, :],
+    levels=[-16, -12, -8, -4, 4, 8, 12, 16],
+    colors=&quot;#1f2937&quot;, linewidths=0.8,
+    arrow_count=1, arrow_style=&quot;swept&quot;, arrow_length_points=6.0,
+    positive_direction=&quot;clockwise&quot;, zorder=2,
+)
+arrow_contour_clabel(cs2, fmt=&quot;%d&quot;, fontsize=7.0, inline=True)
+ax2.set_xlabel(&quot;Latitude (°)&quot;)
+ax2.set_ylabel(&quot;Pressure (hPa)&quot;)
+cax2 = add_equal_axes(ax2, loc=&quot;right&quot;, pad=0.03, width=0.025)
+cb2 = fig.colorbar(im2, cax=cax2, orientation=&quot;vertical&quot;)
+cb2.set_label(&quot;Mass streamfunction ($10^{10}$ kg s$^{-1}$)&quot;, fontsize=8.8)
+cb2.ax.tick_params(labelsize=8.0)
+ax2.set_title(&quot;b   DJF Hadley &amp; Ferrel overturning (arrow_contour)&quot;, loc=&quot;left&quot;, fontsize=9.8, pad=6)
+
+save_figure(fig, &quot;plot_gallery_arrow_contour_circulation.png&quot;)
+plt.show()
+</code></pre>
+  <figure class="nb-fig"><img src="../assets/figures/plot_gallery_arrow_contour_circulation.png" alt="plot_gallery_arrow_contour_circulation.png" loading="lazy" /></figure>
+</div>
+<div class="nb-md">
+<h2>3. <code>shadow_contourf</code> + Display-Space-Thinned <code>scatter</code> Stippling</h2>
+<p><code>shadow_contourf</code> adds subtle perceptual depth to key anomaly contours, while <code>skyborn.plot.scatter</code> automatically adjusts stipple spacing in <strong>display coordinates</strong> across different projections without manual <code>[::step]</code> subsampling.</p>
+</div>
+<div class="nb-cell">
+  <div class="nb-cell__bar">
+    <span class="nb-cell__tag hud-label">IN [4] · PYTHON</span>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+  </div>
+  <pre class="code-pre"><code class="nb-code">pr_ann = ds_gpcp[&quot;precip&quot;].sel(time=slice(&quot;1979-01-01&quot;, &quot;2023-12-31&quot;)).groupby(&quot;time.year&quot;).mean(&quot;time&quot;)
+mk_res = mann_kendall_multidim(pr_ann.values.astype(np.float64), axis=0, test=&quot;original&quot;, method=&quot;theilslopes&quot;)
+trend_dec = mk_res[&quot;trend&quot;] * 10.0
+pvals = mk_res[&quot;p&quot;]
+lon_g = pr_ann[&quot;lon&quot;].values
+lat_g = pr_ann[&quot;lat&quot;].values
+
+fig = createFigure(figsize=(13.2, 4.7), dpi=300)
+gs = fig.add_gridspec(1, 2, width_ratios=[1.35, 1.0], wspace=0.10, left=0.03, right=0.97, top=0.88, bottom=0.18)
+
+# Global Robinson vs Regional Tropical Pacific PlateCarree
+ax1 = fig.add_subplot(gs[0, 0], projection=ccrs.Robinson(central_longitude=180))
+style_map_axes(ax1, land_color=&quot;#f3f2ec&quot;, coast_lw=0.5)
+ax1.set_global()
+tr_cyc, lon_g_cyc = add_cyclic_point(trend_dec, coord=lon_g)
+levels_tr = np.linspace(-0.4, 0.4, 17)
+im1 = shadow_contourf(
+    ax1, lon_g_cyc, lat_g, tr_cyc, levels=levels_tr, cmap=cmaps.MPL_BrBG,
+    extend=&quot;both&quot;, shadow=True, shadow_offset=(1.8, -1.8), shadow_alpha=0.25,
+    shadow_blur=1.0, transform=ccrs.PlateCarree(), zorder=2,
+)
+scatter(
+    ax1, lon_g, lat_g, where=pvals &lt; 0.05, density=1.15, s=4.5,
+    c=&quot;#111827&quot;, alpha=0.75, transform=ccrs.PlateCarree(), zorder=4,
+)
+ax1.set_title(&quot;a   Global GPCP trend (shadow_contourf + scatter)&quot;, loc=&quot;left&quot;, fontsize=9.8, pad=6)
+
+ax2 = fig.add_subplot(gs[0, 1], projection=ccrs.PlateCarree(central_longitude=180))
+style_map_axes(ax2, land_color=&quot;#f3f2ec&quot;, coast_lw=0.55)
+ax2.set_extent([100, 260, -30, 35], crs=ccrs.PlateCarree())
+im2 = shadow_contourf(
+    ax2, lon_g_cyc, lat_g, tr_cyc, levels=levels_tr, cmap=cmaps.MPL_BrBG,
+    extend=&quot;both&quot;, shadow=True, shadow_offset=(2.0, -2.0), shadow_alpha=0.25,
+    shadow_blur=1.0, transform=ccrs.PlateCarree(), zorder=2,
+)
+scatter(
+    ax2, lon_g, lat_g, where=pvals &lt; 0.05, density=1.15, s=6.5,
+    c=&quot;#111827&quot;, alpha=0.78, transform=ccrs.PlateCarree(), zorder=4,
+)
+ax2.set_title(&quot;b   Tropical Pacific inset (identical density=1.15)&quot;, loc=&quot;left&quot;, fontsize=9.8, pad=6)
+
+cax = add_centered_axes(ax1, ax2, loc=&quot;bottom&quot;, pad=0.06, width=0.032, length=0.65)
+cb = fig.colorbar(im1, cax=cax, orientation=&quot;horizontal&quot;)
+cb.set_label(&quot;GPCP precipitation trend (mm day$^{-1}$ decade$^{-1}$); dots: $p &lt; 0.05$&quot;, fontsize=8.8)
+cb.ax.tick_params(labelsize=8.0)
+
+save_figure(fig, &quot;plot_gallery_shadow_and_scatter.png&quot;)
+plt.show()
+</code></pre>
+  <figure class="nb-fig"><img src="../assets/figures/plot_gallery_shadow_and_scatter.png" alt="plot_gallery_shadow_and_scatter.png" loading="lazy" /></figure>
+</div>
+<div class="nb-md">
+<h2>4. <code>gradient_fill_between</code> Seasonal Envelope &amp; <code>add_centered_axes</code> F480 IVT Comparison</h2>
+</div>
+<div class="nb-cell">
+  <div class="nb-cell__bar">
+    <span class="nb-cell__tag hud-label">IN [5] · PYTHON</span>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+  </div>
+  <pre class="code-pre"><code class="nb-code"># Seasonal cycle of Asian-Pacific 200 hPa jet speed (20N-45N, 110E-180E) across 2019 months
+jet_box = np.hypot(ds_pl[&quot;u&quot;].sel(level=200), ds_pl[&quot;v&quot;].sel(level=200)).sel(
+    latitude=slice(45, 20), longitude=slice(110, 180)
+)
+months = np.arange(1, 13)
+jet_mean = jet_box.mean(dim=(&quot;latitude&quot;, &quot;longitude&quot;)).values
+jet_p10 = jet_box.quantile(0.10, dim=(&quot;latitude&quot;, &quot;longitude&quot;)).values
+jet_p90 = jet_box.quantile(0.90, dim=(&quot;latitude&quot;, &quot;longitude&quot;)).values
+
+# Compare Jan vs Jul 2020 F480 Integrated Vapor Transport (IVT)
+ivt_jan = np.hypot(ds_f480_jan[&quot;viwve&quot;].isel(time=0), ds_f480_jan[&quot;viwvn&quot;].isel(time=0)).values
+ivt_jul = np.hypot(ds_f480_jul[&quot;viwve&quot;].isel(time=0), ds_f480_jul[&quot;viwvn&quot;].isel(time=0)).values
+lat_f = ds_f480_jan[&quot;latitude&quot;].values
+lon_f = ds_f480_jan[&quot;longitude&quot;].values
+
+fig = createFigure(figsize=(14.0, 4.4), dpi=300)
+gs = fig.add_gridspec(1, 3, width_ratios=[1.05, 1.15, 1.15], wspace=0.14, left=0.05, right=0.97, top=0.87, bottom=0.19)
+
+# Panel a: gradient_fill_between seasonal jet envelope
+ax0 = fig.add_subplot(gs[0, 0])
+despine_axes(ax0)
+gradient_fill_between(ax0, months, jet_p10, jet_p90, cmap=&quot;YlGnBu&quot;, alpha=0.72, edge_mode=&quot;y1&quot;)
+ax0.plot(months, jet_mean, &quot;-o&quot;, color=&quot;#0d4f8b&quot;, lw=1.6, markersize=3.8, label=&quot;Regional mean&quot;)
+ax0.plot(months, jet_p90, &quot;--&quot;, color=&quot;#1e3a8a&quot;, lw=0.9, label=&quot;90th percentile&quot;)
+ax0.plot(months, jet_p10, &quot;:&quot;, color=&quot;#475569&quot;, lw=0.9, label=&quot;10th percentile&quot;)
+ax0.set_xticks(months)
+ax0.set_xticklabels([&quot;J&quot;, &quot;F&quot;, &quot;M&quot;, &quot;A&quot;, &quot;M&quot;, &quot;J&quot;, &quot;J&quot;, &quot;A&quot;, &quot;S&quot;, &quot;O&quot;, &quot;N&quot;, &quot;D&quot;])
+ax0.set_xlabel(&quot;Month (2019)&quot;)
+ax0.set_ylabel(&quot;200 hPa wind speed (m s$^{-1}$)&quot;)
+ax0.set_ylim(5, 80)
+ax0.grid(True, linestyle=&quot;:&quot;, linewidth=0.45, color=&quot;#cccccc&quot;)
+ax0.legend(loc=&quot;upper center&quot;, fontsize=7.8)
+ax0.set_title(&quot;a   East Asian jet (gradient_fill_between)&quot;, loc=&quot;left&quot;, fontsize=9.6, pad=6)
+
+# Panels b &amp; c: Jan vs Jul F480 IVT sharing one centered colorbar via add_centered_axes
+proj_rob = ccrs.Robinson(central_longitude=180)
+ax1 = fig.add_subplot(gs[0, 1], projection=proj_rob)
+ax2 = fig.add_subplot(gs[0, 2], projection=proj_rob)
+lev_ivt = np.linspace(50, 600, 12)
+
+for ax, fld, title in [
+    (ax1, ivt_jan, &quot;b   F480 IVT (Jan 2020)&quot;),
+    (ax2, ivt_jul, &quot;c   F480 IVT (Jul 2020)&quot;),
+]:
+    style_map_axes(ax, land_color=&quot;#f0efe9&quot;, coast_lw=0.45)
+    ax.set_global()
+    fc, lc = add_cyclic_point(fld[::4, ::4], coord=lon_f[::4])
+    im = ax.contourf(lc, lat_f[::4], fc, levels=lev_ivt, cmap=cmaps.MPL_YlGnBu, extend=&quot;max&quot;, transform=ccrs.PlateCarree(), zorder=2)
+    ax.set_title(title, loc=&quot;left&quot;, fontsize=9.6, pad=6)
+
+cax = add_centered_axes(ax1, ax2, loc=&quot;bottom&quot;, pad=0.055, width=0.032)
+cb = fig.colorbar(im, cax=cax, orientation=&quot;horizontal&quot;)
+cb.set_label(&quot;Integrated vapor transport (kg m$^{-1}$ s$^{-1}$)&quot;, fontsize=8.6)
+cb.ax.tick_params(labelsize=8.0)
+
+save_figure(fig, &quot;plot_gallery_gradient_fill_and_axes.png&quot;)
+plt.show()
+</code></pre>
+  <figure class="nb-fig"><img src="../assets/figures/plot_gallery_gradient_fill_and_axes.png" alt="plot_gallery_gradient_fill_and_axes.png" loading="lazy" /></figure>
+</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="rail">
+      <div class="rail-ticks" aria-hidden="true"><span class="tick tick--left"></span><span class="tick tick--right"></span></div>
+      <div class="footer-inner">
+        <div class="footer-brand">
+          <img src="../assets/skyborn-tile-icon.svg?v=0.5.2" alt="Skyborn icon" width="20" height="20" />
+          <span class="hud-label" data-i18n="foot.copy">SKYBORN V0.5.1 · BSD-3-CLAUSE · SKYBORN-ORG</span>
+        </div>
+        <div class="footer-links hud-label">
+          <a href="../index.html">HOME</a>
+          <a href="../tutorials.html" data-i18n="foot.tut">TUTORIALS</a>
+          <a href="../api.html" data-i18n="foot.api">API</a>
+          <a href="https://github.com/skyborn-org/skyborn-tutorials/blob/main/04_visualization_and_skyborn_plot/skyborn_plot_gallery.ipynb" target="_blank" rel="noopener noreferrer">SOURCE IPYNB ↗</a>
+          <a href="#nb-top" data-i18n="foot.top">TOP ↑</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <div id="ruler-labels" class="ruler-labels" aria-label="Section shortcuts"></div>
+  <div id="scroll-ruler" class="scroll-ruler" role="scrollbar" aria-label="Page scroll ruler" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+    <div id="ruler-track" class="ruler-track">
+      <div id="ruler-viewport-band" class="ruler-viewport-band"></div>
+      <div id="ruler-tape" class="ruler-tape"></div>
+      <div id="ruler-scrub-bar" class="ruler-scrub-bar" aria-hidden="true"></div>
+      <div id="ruler-needle" class="ruler-needle"><div id="ruler-odometer" class="ruler-odometer" aria-hidden="true"></div></div>
+    </div>
+  </div>
+
+  <script src="../app.js?v=0.5.1"></script>
+</body>
+</html>

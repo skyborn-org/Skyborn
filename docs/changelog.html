@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Changelog — Skyborn v0.5.1</title>
+  <meta name="description" content="Release history and architectural milestones for Skyborn." />
+  <link rel="icon" type="image/svg+xml" href="assets/skyborn-tile-icon.svg?v=0.5.2" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=Geist+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="styles.css?v=0.5.1" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('skyborn-theme');
+        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.setAttribute('data-theme', saved || (prefersDark ? 'dark' : 'light'));
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="rail topbar-inner">
+      <div class="topbar-left">
+        <a href="index.html" class="brand-cell" aria-label="Skyborn home">
+          <img src="assets/skyborn-tile-icon.svg?v=0.5.2" alt="Skyborn" width="26" height="26" />
+        </a>
+        <nav class="topbar-nav" aria-label="Primary navigation">
+          <a href="index.html" class="nav-link hud-label" data-en="HOME" data-zh="首页">HOME</a>
+          <a href="api.html" class="nav-link hud-label" data-en="API REFERENCE" data-zh="API 参考">API REFERENCE</a>
+          <a href="tutorials.html" class="nav-link hud-label" data-en="TUTORIALS" data-zh="教程图库">TUTORIALS</a>
+          <a href="changelog.html" class="nav-link hud-label is-active" data-en="CHANGELOG" data-zh="更新日志">CHANGELOG</a>
+        </nav>
+      </div>
+
+      <div class="topbar-right">
+        <div class="seg-group" role="group" aria-label="Language switcher">
+          <button type="button" id="lang-en" class="seg-btn hud-label is-active" data-lang="en">EN</button>
+          <button type="button" id="lang-zh" class="seg-btn hud-label" data-lang="zh">中文</button>
+        </div>
+        <button type="button" id="theme-toggle" class="tool-btn" aria-label="Toggle color theme" title="Toggle theme">
+          <span id="theme-icon" aria-hidden="true">◐</span>
+        </button>
+        <a class="github-cta hud-label" href="https://github.com/skyborn-org/Skyborn/releases" target="_blank" rel="noopener noreferrer">
+          <span>RELEASES</span>
+          <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section id="chg-top" class="section-band section-band--hero" data-anchor-label="CHANGELOG" data-anchor-label-zh="更新日志">
+      <div class="rail">
+        <div class="eyebrow-bar">
+          <span class="eyebrow-bar__left hud-label" data-i18n="chg.eye">RELEASE HISTORY</span>
+          <span class="eyebrow-bar__right hud-label" data-i18n="chg.eyeMeta">CHANGELOG · V0.3.6 – V0.5.1</span>
+        </div>
+
+        <div class="section-body section-body--subpage">
+          <div class="section-head">
+            <h1 class="display-title" data-i18n="chg.title">Version <span class="accent">changelog.</span></h1>
+            <p class="section-lead" data-i18n="chg.lead">Evolution from monolithic extensions to Pure-Python orchestration over three Pure-Rust crates.</p>
+          </div>
+
+          <div class="changelog-list">
+            <article class="changelog-item">
+              <div class="changelog-item__head">
+                <span class="changelog-item__ver">Version 0.5.1</span>
+                <span class="cell-badge">CURRENT · PURE-RUST ALIGNMENT</span>
+              </div>
+              <ul>
+                <li><strong>Pure-Rust Backend Dependencies &amp; Python 3.15</strong>: Aligned core dependencies with <code>skyborn-backend&gt;=0.2.1</code>, <code>skyborn-spharm&gt;=0.2.0</code>, and <code>skyborn-plot&gt;=0.2.0</code> across Linux, macOS, and Windows including Python 3.15.</li>
+                <li><strong>Hatchling Build Modernization</strong>: Migrated to universal <code>py3-none-any</code> wheel builds with <code>hatchling</code>, removed legacy C++ CDO sources, and preserved optional <code>pip install "skyborn[cdo]"</code> support.</li>
+                <li><strong>Static Documentation Redesign</strong>: Replaced legacy Sphinx/WebGL entrance boilerplate with a zero-build bilingual static site compatible with Read the Docs and GitHub Pages.</li>
+              </ul>
+            </article>
+
+            <article class="changelog-item">
+              <div class="changelog-item__head">
+                <span class="changelog-item__ver">Version 0.5.0</span>
+                <span class="cell-badge">MODULAR ARCHITECTURE</span>
+              </div>
+              <ul>
+                <li><strong>Modular Package Split under <code>skyborn-org</code></strong>: Separated compiled computational, spherical harmonic, and plotting backends into <code>skyborn-backend</code>, <code>skyborn-spharm</code>, and <code>skyborn-plot</code> while preserving 100% <code>skyborn.*</code> API compatibility.</li>
+                <li><strong>Universal Pure-Python Wheel</strong>: Eliminated local compiler requirements for end-user <code>pip install skyborn</code> workflows.</li>
+              </ul>
+            </article>
+
+            <article class="changelog-item">
+              <div class="changelog-item__head">
+                <span class="changelog-item__ver">Version 0.4.7</span>
+                <span class="cell-badge">PLOTTING GEOMETRY</span>
+              </div>
+              <ul>
+                <li><strong>Closed Open-Arrow Tips</strong>: Updated open arrowheads (<code>arrowstyle="-&gt;"</code>) in <code>skyborn.plot</code> to emit single continuous 3-vertex V-polylines with clean apex joins.</li>
+              </ul>
+            </article>
+
+            <article class="changelog-item">
+              <div class="changelog-item__head">
+                <span class="changelog-item__ver">Version 0.4.6</span>
+                <span class="cell-badge">ROF &amp; MATPLOTLIB 3.11</span>
+              </div>
+              <ul>
+                <li><strong>ROF Attribution Hardening</strong>: Symmetric eigendecomposition via <code>np.linalg.eigh</code> in <code>speco</code> and <code>Cm_estimate</code>, zero-variance shrinkage guards, and NumPy 2.x compatibility.</li>
+                <li><strong>Plotting &amp; Cartopy Fixes</strong>: Curvilinear row-wise NaN unwrapping, cross-panel <code>CurlyVectorKey</code> scaling, <code>gradient_fill_between</code> crossing-curve fixes, and Matplotlib 3.11 hatch/collection updates.</li>
+              </ul>
+            </article>
+
+            <article class="changelog-item">
+              <div class="changelog-item__head">
+                <span class="changelog-item__ver">Version 0.4.0 – 0.4.5</span>
+                <span class="cell-badge">DIAGNOSTICS EXPANSION</span>
+              </div>
+              <ul>
+                <li>Added directional <code>arrow_contour</code>, centered shared colorbar axes (<code>add_centered_axes</code>), Liang–Kleeman information flow causality with surrogate batches, CAPE/CIN, SRH, DCAPE, and Chemke-style baroclinic/barotropic growth-rate diagnostics.</li>
+              </ul>
+            </article>
+
+            <article class="changelog-item">
+              <div class="changelog-item__head">
+                <span class="changelog-item__ver">Version 0.3.6 – 0.3.22</span>
+                <span class="cell-badge">FOUNDATION</span>
+              </div>
+              <ul>
+                <li>Introduced <code>skyborn.gridfill</code> xarray interface, multidimensional Mann–Kendall test suite, Tropical Cyclone Potential Intensity (GPI), <code>skyborn.spharm</code> / <code>skyborn.windspharm</code>, and <code>curly_vector</code> plotting.</li>
+              </ul>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="rail">
+      <div class="rail-ticks" aria-hidden="true"><span class="tick tick--left"></span><span class="tick tick--right"></span></div>
+      <div class="footer-inner">
+        <div class="footer-brand">
+          <img src="assets/skyborn-tile-icon.svg?v=0.5.2" alt="Skyborn icon" width="20" height="20" />
+          <span class="hud-label" data-i18n="foot.copy">SKYBORN V0.5.1 · BSD-3-CLAUSE · SKYBORN-ORG</span>
+        </div>
+        <div class="footer-links hud-label">
+          <a href="index.html">HOME</a>
+          <a href="api.html" data-i18n="foot.api">API</a>
+          <a href="tutorials.html" data-i18n="foot.tut">TUTORIALS</a>
+          <a href="https://github.com/skyborn-org/Skyborn" target="_blank" rel="noopener noreferrer">GITHUB</a>
+          <a href="#chg-top" data-i18n="foot.top">TOP ↑</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <div id="ruler-labels" class="ruler-labels" aria-label="Section shortcuts"></div>
+  <div id="scroll-ruler" class="scroll-ruler" role="scrollbar" aria-label="Page scroll ruler" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+    <div id="ruler-track" class="ruler-track">
+      <div id="ruler-viewport-band" class="ruler-viewport-band"></div>
+      <div id="ruler-tape" class="ruler-tape"></div>
+      <div id="ruler-scrub-bar" class="ruler-scrub-bar" aria-hidden="true"></div>
+      <div id="ruler-needle" class="ruler-needle"><div id="ruler-odometer" class="ruler-odometer" aria-hidden="true"></div></div>
+    </div>
+  </div>
+
+  <script src="app.js?v=0.5.1"></script>
+</body>
+</html>

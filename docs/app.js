@@ -1,0 +1,1272 @@
+/* ==========================================================================
+   Skyborn v0.5.1 Docs — Theme Switcher, Bilingual EN/中文,
+   4-Preset Interactive Split Live Stage, Marquee, Code Explorer,
+   API Filter & Interactive Right-Hand Vertical Scroll Ruler
+   BSD-3-Clause
+   ========================================================================== */
+
+(function () {
+  'use strict';
+
+  var I18N = {
+    en: {
+      'nav.overview': 'OVERVIEW',
+      'nav.ecosystem': 'ECOSYSTEM',
+      'nav.architecture': 'ARCHITECTURE',
+      'nav.benchmarks': 'BENCHMARKS',
+      'nav.code': 'CODE',
+      'nav.tutorials': 'TUTORIALS',
+      'nav.api': 'API ↗',
+      'nav.changelog': 'CHANGELOG ↗',
+      'nav.getit': 'GET IT',
+      'eye.skyborn': '01 / SKYBORN',
+      'eye.skybornMeta': 'PURE PYTHON + PURE RUST · V0.5.1',
+      'hero.title': 'Climate science, <em class="accent">accelerated</em> in Rust.',
+      'hero.sub': 'Pure-Python orchestration toolkit (py3-none-any) powered by Pure-Rust extensions for spectral transforms, Mann–Kendall trends, atmospheric thermodynamics, regridding, and publication-grade plotting.',
+      'hero.ctaInstall': 'PIP INSTALL SKYBORN',
+      'hero.ctaApi': 'API REFERENCE →',
+      'hero.ctaTut': 'TUTORIALS →',
+      'hero.ctaGithub': 'GITHUB ↗',
+      'hero.meta': 'BSD-3-CLAUSE · PYTHON 3.9–3.15 · LINUX · MACOS · WINDOWS · ZERO FORTRAN COMPILERS',
+      'stage.p1': 'S2N Spharm',
+      'stage.p2': 'Mann–Kendall',
+      'stage.p3': 'Curly Vector',
+      'stage.p4': 'GPI & Regrid',
+      'stage.auto': 'AUTO-CYCLING · HOVER TO PAUSE',
+      'stage.paused': 'PAUSED',
+      'eye.ecosystem': '02 / ECOSYSTEM',
+      'eye.ecosystemMeta': 'MODULAR CRATES · ZERO COMPILER SETUP',
+      'eco.title': 'Six engines, <span class="accent">one import.</span>',
+      'eco.lead': 'Drop-in skyborn.* namespaces backed by self-contained Rust wheels across macOS, Linux, and Windows.',
+      'eco.c1Title': 'skyborn-backend',
+      'eco.c1Desc': 'PyO3 + Rayon kernels for multidimensional Mann–Kendall &amp; Theil–Sen, GPI/CAPE/DCAPE/SRH, Poisson &amp; <code>SphericalPlan</code> gridfill, hybrid-to-pressure, conservative regridding, Eady growth rate, Lanczos, and causality.',
+      'eco.c2Title': 'skyborn-spharm',
+      'eco.c2Desc': 'Pure-Rust <code>_spharm_rs</code> (<code>faer</code> + <code>rustfft</code>) delivering zero-copy C-order &amp; <code>S2N</code> transforms, native <code>f32</code>/<code>f64</code>, high-res <code>F480</code> (960×1920), and reduced Gaussian <code>O80</code>–<code>O1280</code> grids.',
+      'eco.c3Title': 'skyborn-plot',
+      'eco.c3Desc': 'Pure-Rust <code>_plot_rs</code> vector &amp; contour geometry engine powering NCL-style <code>curly_vector</code>, <code>curly_vector_key</code>, <code>arrow_contour</code>, <code>shadow_contourf</code>, display-thinned <code>scatter</code>, and <code>gradient_fill_between</code>.',
+      'eco.c4Title': 'Interp &amp; GridFill',
+      'eco.c4Desc': '<code>BilinearRegridder</code>, <code>ConservativeRegridder</code>, <code>NearestRegridder</code>, WRF curvilinear remapping (<code>rcm2points</code> / <code>rcm2rgrid</code>), hybrid-sigma levels, and Poisson / spectral gap filling.',
+      'eco.c5Title': 'Attribution &amp; Causality',
+      'eco.c5Desc': 'Regularized Optimal Fingerprinting (<code>skyborn.ROF</code>), emergent constraint PDFs, Granger &amp; Liang–Kleeman information flow with AR(1) / phase-randomized surrogates, and climate index regressions.',
+      'eco.c6Title': 'Optional [cdo] &amp; [grib]',
+      'eco.c6Desc': 'Install <code>pip install "skyborn[cdo]"</code> for a bundled CDO CLI binary (<code>skyborn.cdo</code>) on Linux x86_64, macOS arm64, and Windows AMD64, or <code>skyborn[grib]</code> for GRIB workflows.',
+      'eye.architecture': '03 / ARCHITECTURE',
+      'eye.architectureMeta': 'HATCHLING WHEEL · PURE-RUST CRATES',
+      'arch.title': 'Pure-Python facade, <span class="accent">Rust speed.</span>',
+      'arch.lead': 'Every skyborn.* call preserves familiar NumPy and xarray ergonomics while dispatching hot loops to compiled Rust cores.',
+      'arch.plateCap': 'FIG 01 · SKYBORN ECOSYSTEM ARCHITECTURE — PY3-NONE-ANY ORCHESTRATION OVER THREE RUST CRATES',
+      'eye.benchmarks': '04 / BENCHMARKS',
+      'eye.benchmarksMeta': 'PURE-RUST CORES · ZERO-COPY PYTHON',
+      'bench.title': 'Up to 633× faster. <span class="accent">Exact parity.</span>',
+      'bench.lead': 'Verified median wall-clock speedups comparing Skyborn Pure-Rust kernels and zero-copy Python wrappers against pymannkendall, tcpyPI, legacy Fortran/C, and prior releases.',
+      'bench.s1Label': 'MK HAMED–RAO',
+      'bench.s1Sub': '0.63 ms vs 400.96 ms (pymannkendall)',
+      'bench.s2Label': 'ROF MONTE CARLO',
+      'bench.s2Sub': '11.37 ms vs 6231.2 ms (4,000 samples)',
+      'bench.s3Label': 'ROF LEDOIT–WOLF',
+      'bench.s3Sub': '0.158 ms vs 8.20 ms (200×39 creg)',
+      'bench.s4Label': 'LANCZOS 1D & COLD PLOT',
+      'bench.s4Sub': '23.92× batch · 16.90× lazy plot import',
+      'bench.plateCap': 'FIG 02 · PURE-RUST KERNELS & ZERO-COPY PYTHON BENCHMARKS',
+      'bench.note': 'MEDIAN WALL-CLOCK SPEEDUPS VERIFIED WITH FULL NUMERICAL PARITY AGAINST REFERENCE IMPLEMENTATIONS AND PRIOR RELEASES',
+      'btab.kernel': 'Kernel / Workload',
+      'btab.skyborn': 'Skyborn Rust',
+      'btab.baseline': 'Baseline',
+      'btab.parity': 'Parity / Accuracy',
+      'btab.speedup': 'Speedup',
+      'eye.code': '05 / CODE',
+      'eye.codeMeta': 'WINDSPHARM · MK · PLOT · GRIDFILL · GPI',
+      'code.title': 'Clean Python API, <span class="accent">built for xarray.</span>',
+      'code.lead': 'Explore real workflows across spherical harmonics, trend detection, curly vectors, gap filling, and thermodynamics.',
+      'tab.spharm': 'Spharm & Wind',
+      'tab.mk': 'Mann–Kendall',
+      'tab.plot': 'Curly Vector',
+      'tab.interp': 'GridFill & Interp',
+      'tab.thermo': 'GPI & CAPE',
+      'btn.copy': 'COPY',
+      'btn.copied': 'COPIED',
+      'eye.tutorials': '06 / TUTORIALS',
+      'eye.tutorialsMeta': 'PUBLICATION FIGURES · ERA5 & GPCP',
+      'tut.title': 'Reproducible <span class="accent">notebooks.</span>',
+      'tut.lead': 'End-to-end climate diagnostics and Nature-grade Cartopy figures synced with skyborn-tutorials.',
+      'tut.viewAll': 'OPEN TUTORIAL HUB →',
+      'eye.getit': '07 / GET SKYBORN',
+      'eye.getitMeta': 'PYPI · RTD · GITHUB PAGES · ZENODO',
+      'get.title': 'Install <span class="accent">in seconds.</span>',
+      'get.lead': 'Prebuilt wheels across Python 3.9–3.15 with zero compiler dependencies.',
+      'get.pkgHead': 'PYTHON PACKAGE & EXTRAS',
+      'get.altLabel': 'OPTIONAL EXTRAS & SOURCE INSTALL',
+      'get.resHead': 'DOCUMENTATION & CITATION',
+      'get.apiBtn': 'API REFERENCE →',
+      'get.tutBtn': 'TUTORIALS →',
+      'get.chgBtn': 'CHANGELOG →',
+      'get.repoBtn': 'GITHUB REPO ↗',
+      'foot.copy': 'SKYBORN V0.5.1 · BSD-3-CLAUSE · SKYBORN-ORG',
+      'foot.api': 'API',
+      'foot.tut': 'TUTORIALS',
+      'foot.chg': 'CHANGELOG',
+      'foot.issues': 'ISSUES',
+      'foot.top': 'TOP ↑',
+      /* Subpages */
+      'api.eye': 'API REFERENCE · V0.5.1',
+      'api.eyeMeta': '9 SUBMODULES · PURE-PYTHON + RUST',
+      'api.title': 'Complete <span class="accent">API surface.</span>',
+      'api.lead': 'Authoritative reference for every public namespace in skyborn 0.5.1.',
+      'tutpage.eye': 'TUTORIALS & GALLERY',
+      'tutpage.eyeMeta': 'SKYBORN-TUTORIALS · ERA5 · GPCP',
+      'tutpage.title': 'Applied <span class="accent">climate workflows.</span>',
+      'tutpage.lead': 'Curated scientific notebooks pairing Skyborn computational cores with skyborn.plot publication figures.',
+      'chg.eye': 'RELEASE HISTORY',
+      'chg.eyeMeta': 'CHANGELOG · V0.3.6 – V0.5.1',
+      'chg.title': 'Version <span class="accent">changelog.</span>',
+      'chg.lead': 'Evolution from monolithic extensions to Pure-Python orchestration over three Pure-Rust crates.'
+    },
+    zh: {
+      'nav.overview': '概览',
+      'nav.ecosystem': '生态架构',
+      'nav.architecture': '内核流水线',
+      'nav.benchmarks': '性能基准',
+      'nav.code': '代码示例',
+      'nav.tutorials': '教程图库',
+      'nav.api': 'API 文档 ↗',
+      'nav.changelog': '更新日志 ↗',
+      'nav.getit': '快速安装',
+      'eye.skyborn': '01 / SKYBORN',
+      'eye.skybornMeta': '纯 PYTHON 编排 + 纯 RUST 内核 · V0.5.1',
+      'hero.title': '气候科学计算，<em class="accent">纯 Rust 原生加速</em>。',
+      'hero.sub': '纯 Python 通用编排层（py3-none-any），底层由三大纯 Rust 扩展引擎驱动：球谐变换、Mann–Kendall 批量检验、热带气旋热力诊断、网格插值与出版级流线绘图。',
+      'hero.ctaInstall': 'PIP INSTALL SKYBORN',
+      'hero.ctaApi': 'API 参考 →',
+      'hero.ctaTut': '应用教程 →',
+      'hero.ctaGithub': 'GITHUB 仓库 ↗',
+      'hero.meta': 'BSD-3-CLAUSE · PYTHON 3.9–3.15 · LINUX · MACOS · WINDOWS · 零 FORTRAN 编译器',
+      'stage.p1': 'S2N 球谐变换',
+      'stage.p2': 'Mann–Kendall',
+      'stage.p3': '弯曲矢量绘图',
+      'stage.p4': 'GPI 与重网格',
+      'stage.auto': '自动轮播 · 悬停暂停',
+      'stage.paused': '已暂停',
+      'eye.ecosystem': '02 / 生态架构',
+      'eye.ecosystemMeta': '三大 RUST 引擎 · 零编译环境依赖',
+      'eco.title': '六大核心引擎，<span class="accent">统一导入。</span>',
+      'eco.lead': '完全兼容 skyborn.* 命名空间，跨 macOS、Linux 与 Windows 提供自包含预编译轮子。',
+      'eco.c1Title': 'skyborn-backend',
+      'eco.c1Desc': '基于 PyO3 + Rayon 的纯 Rust 计算内核：多维 Mann–Kendall 与 Theil–Sen、GPI/CAPE/DCAPE/SRH、Poisson 与 <code>SphericalPlan</code> 缺测填充、混合坐标插值、守恒重网格、Eady 增长率、Lanczos 滤波与因果检验。',
+      'eco.c2Title': 'skyborn-spharm',
+      'eco.c2Desc': '纯 Rust <code>_spharm_rs</code>（<code>faer</code> + <code>rustfft</code>）：零拷贝 C-order 与南向北（<code>S2N</code>）球谐变换、原生 <code>f32</code>/<code>f64</code>、高分辨率 <code>F480</code>（960×1920）及约化高斯网格 <code>O80</code>–<code>O1280</code>。',
+      'eco.c3Title': 'skyborn-plot',
+      'eco.c3Desc': '纯 Rust <code>_plot_rs</code> 矢量与等值线几何引擎：支持 NCL 风格 <code>curly_vector</code>、<code>curly_vector_key</code>、箭头等值线 <code>arrow_contour</code>、阴影填充、屏幕抽稀打点及渐变填色。',
+      'eco.c4Title': '网格插值与缺测填充',
+      'eco.c4Desc': '提供双线性/守恒/最近邻重网格类、WRF 曲线网格插值（<code>rcm2points</code> / <code>rcm2rgrid</code>）、混合垂直层转换以及物理一致的 Poisson 与球谐缺测填充。',
+      'eco.c5Title': '归因分析与因果推断',
+      'eco.c5Desc': '集成最优指纹归因（<code>skyborn.ROF</code>）、涌现约束（Emergent Constraints）、Granger 与 Liang–Kleeman 信息流因果及气候指数空间回归。',
+      'eco.c6Title': '可选 [cdo] 与 [grib]',
+      'eco.c6Desc': '通过 <code>pip install "skyborn[cdo]"</code> 即可在 Linux x86_64、macOS arm64 与 Windows AMD64 上直接调用内置 CDO 命令行（<code>skyborn.cdo</code>）。',
+      'eye.architecture': '03 / 内核流水线',
+      'eye.architectureMeta': 'HATCHLING 纯 PYTHON · 纯 RUST 引擎',
+      'arch.title': 'Python 易用接口，<span class="accent">Rust 极致算力。</span>',
+      'arch.lead': '保留熟悉的 NumPy 与 xarray 科学工作流，将全部计算密集与几何追踪热路径无缝下沉至 Rust。',
+      'arch.plateCap': 'FIG 01 · SKYBORN 生态架构 — PY3-NONE-ANY 编排层与三大纯 RUST 核心包',
+      'eye.benchmarks': '04 / 性能基准',
+      'eye.benchmarksMeta': '纯 RUST 内核 · 零拷贝 PYTHON',
+      'bench.title': '最高提速 633 倍，<span class="accent">数值严格对齐。</span>',
+      'bench.lead': '中位耗时实测加速比，展示 Skyborn 纯 Rust 内核与零拷贝 Python 编排层相对 pymannkendall、tcpyPI、旧版 Fortran/C 及早期版本的性能提升。',
+      'bench.s1Label': 'MK HAMED–RAO',
+      'bench.s1Sub': '0.63 ms 对比 400.96 ms (pymannkendall)',
+      'bench.s2Label': 'ROF 蒙特卡洛',
+      'bench.s2Sub': '11.37 ms 对比 6231.2 ms (4,000 次采样)',
+      'bench.s3Label': 'ROF LEDOIT–WOLF',
+      'bench.s3Sub': '0.158 ms 对比 8.20 ms (200×39 creg)',
+      'bench.s4Label': 'LANCZOS 与 PLOT 冷启动',
+      'bench.s4Sub': '批处理 23.92× · 惰性导入 16.90×',
+      'bench.plateCap': 'FIG 02 · 纯 RUST 内核与零拷贝 PYTHON 性能基准',
+      'bench.note': '所有中位耗时加速比均在严格数值一致性校验下对比参考实现与早期版本实测',
+      'btab.kernel': '计算核 / 负载规模',
+      'btab.skyborn': 'Skyborn Rust',
+      'btab.baseline': '对比基线',
+      'btab.parity': '精度误差',
+      'btab.speedup': '加速比',
+      'eye.code': '05 / 代码示例',
+      'eye.codeMeta': '风场球谐 · 趋势检验 · 绘图 · 插值 · 热力学',
+      'code.title': '简洁直观的 <span class="accent">xarray 科学接口。</span>',
+      'code.lead': '覆盖球谐风场分解、多维趋势检验、NCL 弯曲矢量、缺测填充与热带气旋热力学诊断。',
+      'tab.spharm': '球谐与风场',
+      'tab.mk': 'Mann–Kendall',
+      'tab.plot': '弯曲矢量绘图',
+      'tab.interp': '缺测填充与插值',
+      'tab.thermo': 'GPI 与 CAPE',
+      'btn.copy': '复制',
+      'btn.copied': '已复制',
+      'eye.tutorials': '06 / 教程图库',
+      'eye.tutorialsMeta': '出版级绘图 · ERA5 与 GPCP 实测',
+      'tut.title': '可复现的 <span class="accent">科研教程。</span>',
+      'tut.lead': '配套 skyborn-tutorials 仓库，提供真实 ERA5 与 GPCP 气候诊断与 Nature 级 Cartopy 制图范例。',
+      'tut.viewAll': '进入教程中心 →',
+      'eye.getit': '07 / 快速安装',
+      'eye.getitMeta': 'PYPI · RTD · GITHUB PAGES · ZENODO',
+      'get.title': '几秒即可 <span class="accent">安装就绪。</span>',
+      'get.lead': '全面支持 Python 3.9–3.15，开箱即用无需配置任何本地编译器。',
+      'get.pkgHead': 'PYTHON 安装包与可选扩展',
+      'get.altLabel': '可选扩展与源码安装',
+      'get.resHead': '文档导航与学术引用',
+      'get.apiBtn': 'API 参考 →',
+      'get.tutBtn': '教程中心 →',
+      'get.chgBtn': '更新日志 →',
+      'get.repoBtn': 'GITHUB 仓库 ↗',
+      'foot.copy': 'SKYBORN V0.5.1 · BSD-3-CLAUSE · SKYBORN-ORG',
+      'foot.api': 'API 文档',
+      'foot.tut': '教程中心',
+      'foot.chg': '更新日志',
+      'foot.issues': '问题反馈',
+      'foot.top': '顶部 ↑',
+      /* Subpages */
+      'api.eye': 'API 参考手册 · V0.5.1',
+      'api.eyeMeta': '9 大核心模块 · PURE-PYTHON + RUST',
+      'api.title': '完整 <span class="accent">API 参考。</span>',
+      'api.lead': 'Skyborn 0.5.1 全部公开模块、类与函数签名速查。',
+      'tutpage.eye': '科研教程与绘图示例',
+      'tutpage.eyeMeta': 'SKYBORN-TUTORIALS · ERA5 · GPCP',
+      'tutpage.title': '实战 <span class="accent">气候分析工作流。</span>',
+      'tutpage.lead': '结合真实再分析资料与 skyborn.plot 出版级绘图组件的可复现 Notebook 教程。',
+      'chg.eye': '版本演进历史',
+      'chg.eyeMeta': '更新日志 · V0.3.6 – V0.5.1',
+      'chg.title': '版本 <span class="accent">更新日志。</span>',
+      'chg.lead': '从单体扩展演进为纯 Python 编排 + 三大纯 Rust 计算内核。'
+    }
+  };
+
+  var MARQUEE_ITEMS = {
+    en: [
+      'Pure-Rust _backend_rs + _spharm_rs + _plot_rs',
+      'Zero Fortran or C Compiler Required',
+      '633× Faster Mann–Kendall Hamed–Rao',
+      'Zero-Copy S2N C-Order Spharm (F480)',
+      'Reduced Gaussian O80–O1280 Grids',
+      'NCL-Style curly_vector & arrow_contour',
+      '1.57M GPI Profiles / sec',
+      'Poisson & SphericalPlan GridFill',
+      'Conservative & Hybrid-Pressure Regridding',
+      'Liang–Kleeman Causality & ROF Attribution',
+      'Universal py3-none-any Wheel',
+      'Python 3.9–3.15 Across Linux · macOS · Windows'
+    ],
+    zh: [
+      '纯 Rust 三大引擎 (_backend_rs · _spharm_rs · _plot_rs)',
+      '零 Fortran / C 编译器依赖',
+      'Mann–Kendall Hamed–Rao 提速 633 倍',
+      '零拷贝 S2N C-Order 球谐变换 (F480)',
+      '约化高斯网格 O80–O1280 支持',
+      'NCL 风格 curly_vector 与箭头等值线',
+      'GPI 吞吐 157 万廓线/秒',
+      'Poisson 与 SphericalPlan 缺测填充',
+      '守恒重网格与混合垂直坐标插值',
+      'Liang 信息流因果与 ROF 最优指纹',
+      '通用 py3-none-any 安装包',
+      '全平台 Python 3.9–3.15 支持'
+    ]
+  };
+
+  var STAGE_ORDER = ['spharm', 'mk', 'plot', 'thermo'];
+  var STAGE_PRESETS = {
+    spharm: {
+      en: {
+        cmd: 'from skyborn.spharm import SpharmTransform\nsht = SpharmTransform(1920, 960, gridtype="gaussian")\nspec = sht.grdtospec(era5_t2m_s2n, ntrunc=85)\nsmooth = sht.spectogrd(spec)',
+        out: '✓ F480 (960×1920) S2N C-order transform\n✓ T85 spectral truncation · zero N2S copy',
+        title: 'skyborn.spharm · F480 S2N Spectral',
+        m1k: 'Grid Resolution', m1v: 'F480 (960×1920)',
+        m2k: 'S2N Grd Time', m2v: '70.47 ms (nt=8)',
+        m3k: 'Parity Error', m3v: '3.53e−9 vs f64',
+        m4k: 'Dtypes / Layout', m4v: 'f32/f64 · C-order',
+        note: 'Backed by skyborn-spharm (faer + rustfft) · drop-in Spharmt & VectorWind'
+      },
+      zh: {
+        cmd: 'from skyborn.spharm import SpharmTransform\nsht = SpharmTransform(1920, 960, gridtype="gaussian")\nspec = sht.grdtospec(era5_t2m_s2n, ntrunc=85)\nsmooth = sht.spectogrd(spec)',
+        out: '✓ F480 (960×1920) S2N C-order 球谐变换\n✓ T85 三角截断平滑 · 零纬度翻转拷贝',
+        title: 'skyborn.spharm · F480 S2N 谱变换',
+        m1k: '网格分辨率', m1v: 'F480 (960×1920)',
+        m2k: 'S2N 逆变换耗时', m2v: '70.47 ms (nt=8)',
+        m3k: '数值误差', m3v: '3.53e−9 vs f64',
+        m4k: '精度与内存序', m4v: 'f32/f64 · C-order',
+        note: '由 skyborn-spharm (faer + rustfft) 驱动 · 兼容 Spharmt 与 VectorWind'
+      }
+    },
+    mk: {
+      en: {
+        cmd: 'from skyborn.calc import mann_kendall_xarray\nres = mann_kendall_xarray(\n    gpcp_precip, test="hamed_rao", alpha=0.05\n)',
+        out: '✓ Rayon batch kernel across (lat, lon) grid\n✓ Exact τ / z parity (0.0 diff vs pymannkendall)',
+        title: 'skyborn.calc · Multidimensional MK',
+        m1k: 'Hamed–Rao (60×500)', m1v: '0.63 ms',
+        m2k: 'vs pymannkendall', m2v: '633.3× faster',
+        m3k: 'Original MK', m3v: '566.9× faster',
+        m4k: 'Supported Tests', m4v: '10 MK families',
+        note: 'Returns trend, p, z, tau, s, var_s, slope (Theil–Sen) as xarray.Dataset'
+      },
+      zh: {
+        cmd: 'from skyborn.calc import mann_kendall_xarray\nres = mann_kendall_xarray(\n    gpcp_precip, test="hamed_rao", alpha=0.05\n)',
+        out: '✓ Rayon 多线程并行批处理 (lat, lon) 格点\n✓ τ / z 统计量与 pymannkendall 零误差对齐',
+        title: 'skyborn.calc · 多维 Mann–Kendall',
+        m1k: 'Hamed–Rao (60×500)', m1v: '0.63 ms',
+        m2k: '对比 pymannkendall', m2v: '提速 633.3×',
+        m3k: 'Original MK', m3v: '提速 566.9×',
+        m4k: '支持检验族', m4v: '10 种 MK 变体',
+        note: '直接返回包含 trend、p、z、tau、Theil–Sen 斜率的 xarray.Dataset'
+      }
+    },
+    plot: {
+      en: {
+        cmd: 'from skyborn.plot import curly_vector, curly_vector_key\ncv = curly_vector(ds, x="lon", y="lat", u="u", v="v",\n    ax=ax, transform=ccrs.PlateCarree(),\n    density=0.9, ref_magnitude=25.0, ref_length=0.1)\ncurly_vector_key(cv, ax=ax, label="25 m/s")',
+        out: '✓ Rust-traced curved streamline glyphs\n✓ Cross-panel ref_length_px scaling + Cartopy wrap',
+        title: 'skyborn.plot · NCL Curly Vector',
+        m1k: 'Contour Arrows', m1v: '24.80× faster',
+        m2k: 'E2E Agg (73×144)', m2v: '39.02 ms',
+        m3k: 'Stippling', m3v: 'Display-thinned',
+        m4k: 'Axes Helpers', m4v: 'add_centered_axes',
+        note: 'Backed by skyborn-plot (_plot_rs) · swept/open heads & Cartopy native'
+      },
+      zh: {
+        cmd: 'from skyborn.plot import curly_vector, curly_vector_key\ncv = curly_vector(ds, x="lon", y="lat", u="u", v="v",\n    ax=ax, transform=ccrs.PlateCarree(),\n    density=0.9, ref_magnitude=25.0, ref_length=0.1)\ncurly_vector_key(cv, ax=ax, label="25 m/s")',
+        out: '✓ Rust 批量流线积分与候选题点抽稀\n✓ 支持跨子图 ref_length_px 统一比例尺与 Cartopy',
+        title: 'skyborn.plot · NCL 弯曲矢量',
+        m1k: '等值线箭头核', m1v: '提速 24.80×',
+        m2k: '端到端渲染 (73×144)', m2v: '39.02 ms',
+        m3k: '显著性打点', m3v: '屏幕空间等距抽稀',
+        m4k: '子图色标辅助', m4v: 'add_centered_axes',
+        note: '由 skyborn-plot (_plot_rs) 驱动 · 原生支持 Cartopy 地图与垂直剖面'
+      }
+    },
+    thermo: {
+      en: {
+        cmd: 'from skyborn.calc import potential_intensity\nfrom skyborn.interp import ConservativeRegridder\nvmax, pmin, ifl, t0, otl = potential_intensity(sst, slp, p, t, q)\nregridder = ConservativeRegridder(src_grid, dst_grid)',
+        out: '✓ 1.57M GPI profiles/s on global 2.5° grids\n✓ Exact conservative area-weighted remapping',
+        title: 'skyborn.calc & interp · Thermo & Regrid',
+        m1k: 'GPI Gridded', m1v: '1.30 ms (28.8×)',
+        m2k: 'CAPE (11×64×128)', m2v: '7.74 ms (49.4×)',
+        m3k: 'DCAPE Grid', m3v: '4.56 ms (41.7×)',
+        m4k: 'Conserv. Regrid', m4v: '2.92 ms (25.5×)',
+        note: 'Backed by skyborn-backend (_backend_rs) · zero-copy C-order Rust kernels'
+      },
+      zh: {
+        cmd: 'from skyborn.calc import potential_intensity\nfrom skyborn.interp import ConservativeRegridder\nvmax, pmin, ifl, t0, otl = potential_intensity(sst, slp, p, t, q)\nregridder = ConservativeRegridder(src_grid, dst_grid)',
+        out: '✓ 2.5° 全球网格 GPI 吞吐达 157 万廓线/秒\n✓ 面积守恒与混合层插值全流程 Rust 加速',
+        title: 'skyborn.calc & interp · 热力与重网格',
+        m1k: '网格 GPI 耗时', m1v: '1.30 ms (28.8×)',
+        m2k: 'CAPE (11×64×128)', m2v: '7.74 ms (49.4×)',
+        m3k: 'DCAPE 网格', m3v: '4.56 ms (41.7×)',
+        m4k: '守恒重网格', m4v: '2.92 ms (25.5×)',
+        note: '由 skyborn-backend (_backend_rs) 驱动 · 零拷贝 C-order Rust 内核'
+      }
+    }
+  };
+
+  var CODE_SNIPPETS = {
+    spharm: {
+      code: [
+        'import xarray as xr',
+        'from skyborn.windspharm.xarray import VectorWind',
+        'from skyborn.spharm import SpharmTransform',
+        '',
+        '# xarray VectorWind automatically handles latitude ordering & CF metadata',
+        'ds = xr.open_dataset("era5_wind_200hpa.nc")',
+        'vw = VectorWind(ds["u"], ds["v"])',
+        'psi, chi = vw.sfvp()                  # Streamfunction & velocity potential',
+        'u_rot, v_rot, u_div, v_div = vw.helmholtz()',
+        'rws = vw.rossbywavesource()',
+        '',
+        '# High-res South-to-North (S2N) C-order transform on F480 Gaussian grid',
+        'sht = SpharmTransform(1920, 960, gridtype="gaussian")',
+        'spec = sht.grdtospec(ds["t"].values, ntrunc=85)'
+      ].join('\n'),
+      footEn: 'VectorWind computes vorticity, divergence, Helmholtz decomposition, streamfunction, velocity potential, and Rossby wave source over Pure-Rust _spharm_rs.',
+      footZh: 'VectorWind 基于纯 Rust _spharm_rs 计算涡度、散度、Helmholtz 分解、流函数、速度势与 Rossby 波源，xarray 接口自动适配纬度顺序。'
+    },
+    mk: {
+      code: [
+        'import xarray as xr',
+        'from skyborn.calc import mann_kendall_xarray',
+        '',
+        'gpcp = xr.open_dataarray("gpcp_precip_monthly.nc")',
+        '',
+        '# Multidimensional Hamed–Rao modified Mann–Kendall + Theil–Sen slope',
+        'mk = mann_kendall_xarray(',
+        '    gpcp,',
+        '    dim="time",',
+        '    test="hamed_rao",',
+        '    alpha=0.05,',
+        ')',
+        '',
+        'sig_mask = mk["p"] < 0.05',
+        'sen_slope_per_decade = mk["slope"] * 120.0'
+      ].join('\n'),
+      footEn: 'Supports original, hamed_rao, yue_wang, seasonal, correlated_seasonal, multivariate, regional, and partial tests on NumPy, xarray, and Dask.',
+      footZh: '原生支持 original、hamed_rao、yue_wang、seasonal、multivariate、regional 与 partial 等 10 种 Mann–Kendall 检验及 Theil–Sen 斜率估计。'
+    },
+    plot: {
+      code: [
+        'import cartopy.crs as ccrs',
+        'import matplotlib.pyplot as plt',
+        'from skyborn.plot import arrow_contour, arrow_contour_clabel, curly_vector, curly_vector_key, scatter',
+        '',
+        'fig = plt.figure(figsize=(10, 5.5))',
+        'ax = fig.add_subplot(1, 1, 1, projection=ccrs.Robinson(central_longitude=180))',
+        '',
+        'cv = curly_vector(ds, x="lon", y="lat", u="u_div", v="v_div", ax=ax,',
+        '    transform=ccrs.PlateCarree(), density=0.9, ref_magnitude=6.0, ref_length=0.1)',
+        'curly_vector_key(cv, ax=ax, label="6 m s$^{-1}$", loc="upper right")',
+        '',
+        'cs = arrow_contour(ax, lon, lat, psi * 1e-6, levels=[-40, -20, 20, 40], transform=ccrs.PlateCarree())',
+        'arrow_contour_clabel(cs, inline=True, fontsize=8)',
+        'scatter(ax, lon, lat, where=sig_mask, density=2.0, s=4, c="0.2", transform=ccrs.PlateCarree())'
+      ].join('\n'),
+      footEn: 'Combines Rust-traced curly vectors, directional streamfunction contours, and display-space-thinned significance stippling.',
+      footZh: '将 Rust 加速弯曲矢量、带箭头流函数等值线与屏幕等距显著性打点集成于同一套 Cartopy 出版级接口。'
+    },
+    interp: {
+      code: [
+        'import xarray as xr',
+        'from skyborn.gridfill.xarray import fill',
+        'from skyborn.interp import Grid, ConservativeRegridder, interp_hybrid_to_pressure',
+        '',
+        '# Physically consistent Poisson gap filling on xarray DataArray',
+        'sst_filled = fill(sst_with_gaps, eps=1e-4, cyclic=True)',
+        '',
+        '# Conservative area-weighted regridding between regular grids',
+        'src = Grid(lon_src, lat_src)',
+        'dst = Grid(lon_dst, lat_dst)',
+        'regridder = ConservativeRegridder(src, dst)',
+        'precip_out = regridder.regrid(precip_in)',
+        '',
+        '# Hybrid-sigma to pressure interpolation',
+        'temp_pl = interp_hybrid_to_pressure(temp_ml, ps, hyam, hybm, new_levels=[850, 500, 200])'
+      ].join('\n'),
+      footEn: 'Includes Poisson and SphericalPlan gap filling, bilinear/conservative/nearest regridding, hybrid-pressure remapping, and WRF curvilinear helpers.',
+      footZh: '涵盖 Poisson 与球谐缺测填充、双线性/守恒/最近邻重网格、模式混合层转气压层及 WRF 曲线网格插值。'
+    },
+    thermo: {
+      code: [
+        'from skyborn.calc import (',
+        '    potential_intensity,',
+        '    calculate_cape_cin,',
+        '    baroc_growth_rate,',
+        '    liang_causality,',
+        ')',
+        '',
+        '# Tropical cyclone potential intensity (1.57M profiles/s on 2.5-deg global grids)',
+        'vmax, pmin, ifl, t0, otl = potential_intensity(sst_c, msl_hpa, p_hpa, t_c, q_gkg)',
+        '',
+        '# Eady-style baroclinic growth rate & Liang–Kleeman information flow causality',
+        'sigma = baroc_growth_rate(u_prof, t_prof, p_hpa, lat=45.0, solver_levels=45)',
+        'T_xy, tau_xy, error = liang_causality(x_series, y_series, dt=1.0)'
+      ].join('\n'),
+      footEn: 'All thermodynamic, growth-rate, and causality wrappers run over Pure-Rust _backend_rs with zero Fortran runtime dependencies.',
+      footZh: '热力学诊断、斜压/正压增长率与 Liang 信息流因果检验全部由纯 Rust _backend_rs 加速，无需任何 Fortran 运行库。'
+    }
+  };
+
+  var state = {
+    lang: 'en',
+    theme: document.documentElement.getAttribute('data-theme') || 'light',
+    tab: 'spharm',
+    stageIdx: 0,
+    stagePaused: false,
+    stageTimer: null,
+    activeSectionIdx: 0
+  };
+
+  var SECTIONS = [];
+  var desktopMQ = window.matchMedia ? window.matchMedia('(min-width: 1024px)') : null;
+  var isDraggingRuler = false;
+
+  function collectSections() {
+    var nodes = document.querySelectorAll('section[id][data-anchor-label]');
+    var list = [];
+    for (var i = 0; i < nodes.length; i++) {
+      list.push({
+        id: nodes[i].id,
+        en: nodes[i].getAttribute('data-anchor-label') || nodes[i].id.toUpperCase(),
+        zh: nodes[i].getAttribute('data-anchor-label-zh') || nodes[i].getAttribute('data-anchor-label') || nodes[i].id.toUpperCase()
+      });
+    }
+    SECTIONS = list;
+  }
+
+  function escapeHtml(str) {
+    return str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  function highlightPython(src) {
+    return src
+      .split('\n')
+      .map(function (line) {
+        var commentIdx = -1;
+        var inQuote = false;
+        var quoteChar = '';
+        for (var i = 0; i < line.length; i++) {
+          var ch = line[i];
+          if (inQuote) {
+            if (ch === quoteChar && line[i - 1] !== '\\') {
+              inQuote = false;
+            }
+          } else {
+            if (ch === '"' || ch === "'") {
+              inQuote = true;
+              quoteChar = ch;
+            } else if (ch === '#') {
+              commentIdx = i;
+              break;
+            }
+          }
+        }
+        var codePart = commentIdx >= 0 ? line.slice(0, commentIdx) : line;
+        var cmtPart = commentIdx >= 0 ? line.slice(commentIdx) : '';
+
+        var html = escapeHtml(codePart)
+          .replace(/(&quot;|")([^"]*?)(\1)|'([^']*?)'/g, function (m) {
+            return '<span class="syn-str">' + m + '</span>';
+          })
+          .replace(/\b(import|from|as|for|in|if|True|False|None)\b/g, '<span class="syn-kw">$1</span>')
+          .replace(/\b(VectorWind|SpharmTransform|Spharmt|Grid|ConservativeRegridder|BilinearRegridder|NearestRegridder|AttributionModel|mann_kendall_xarray|potential_intensity|calculate_cape_cin|baroc_growth_rate|liang_causality|curly_vector|curly_vector_key|arrow_contour|arrow_contour_clabel|scatter|fill|interp_hybrid_to_pressure|grdtospec|spectogrd|sfvp|helmholtz|rossbywavesource|regrid|open_dataset)\b/g, '<span class="syn-fn">$1</span>');
+
+        if (cmtPart) {
+          html += '<span class="syn-cmt">' + escapeHtml(cmtPart) + '</span>';
+        }
+        return html;
+      })
+      .join('\n');
+  }
+
+  function getSavedLang() {
+    try {
+      var saved = localStorage.getItem('skyborn-lang');
+      if (saved === 'en' || saved === 'zh') {
+        return saved;
+      }
+    } catch (e) {}
+    return 'en';
+  }
+
+  function applyTheme(theme) {
+    state.theme = theme === 'dark' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', state.theme);
+    try {
+      localStorage.setItem('skyborn-theme', state.theme);
+    } catch (e) {}
+
+    var isDark = state.theme === 'dark';
+
+    var archPlate = document.getElementById('arch-plate');
+    if (archPlate) {
+      archPlate.src = isDark ? 'assets/architecture-dark.svg' : 'assets/architecture.svg';
+    }
+
+    var benchPlate = document.getElementById('bench-plate');
+    if (benchPlate) {
+      benchPlate.src = isDark ? 'assets/benchmarks-dark.svg?v=0.5.2' : 'assets/benchmarks.svg?v=0.5.2';
+    }
+
+    var icon = document.getElementById('theme-icon');
+    if (icon) {
+      icon.textContent = isDark ? '☀' : '◐';
+    }
+  }
+
+  function renderMarquee() {
+    var track = document.getElementById('marquee-track');
+    if (!track) {
+      return;
+    }
+    var items = MARQUEE_ITEMS[state.lang] || MARQUEE_ITEMS.en;
+    var groupHtml = '<div class="marquee-group">';
+    for (var i = 0; i < items.length; i++) {
+      groupHtml += '<span>' + escapeHtml(items[i]) + '</span><span class="marquee-sep" aria-hidden="true">/</span>';
+    }
+    groupHtml += '</div>';
+    track.innerHTML = groupHtml + groupHtml;
+  }
+
+  function renderStage(idx, restartProgress) {
+    var split = document.getElementById('stage-split');
+    if (!split) {
+      return;
+    }
+    state.stageIdx = idx;
+    var key = STAGE_ORDER[idx] || STAGE_ORDER[0];
+    var data = STAGE_PRESETS[key][state.lang];
+    if (!data) {
+      return;
+    }
+
+    split.innerHTML =
+      '<div class="stage-pane stage-pane--term stage-animate">' +
+        '<div class="stage-pane-label"><span>PYTHON</span><span>skyborn v0.5.1</span></div>' +
+        '<pre class="stage-cmd"><code>' + highlightPython(data.cmd) + '</code></pre>' +
+        '<pre class="stage-out"><code>' + escapeHtml(data.out) + '</code></pre>' +
+      '</div>' +
+      '<div class="stage-pane stage-animate">' +
+        '<div class="stage-pane-label"><span>KERNEL TELEMETRY</span><span>' + escapeHtml(data.title) + '</span></div>' +
+        '<div class="stage-canvas-sheet">' +
+          '<div class="stage-metrics">' +
+            '<div class="stage-metric-box"><span class="stage-metric-k">' + escapeHtml(data.m1k) + '</span><span class="stage-metric-v">' + escapeHtml(data.m1v) + '</span></div>' +
+            '<div class="stage-metric-box"><span class="stage-metric-k">' + escapeHtml(data.m2k) + '</span><span class="stage-metric-v is-teal">' + escapeHtml(data.m2v) + '</span></div>' +
+            '<div class="stage-metric-box"><span class="stage-metric-k">' + escapeHtml(data.m3k) + '</span><span class="stage-metric-v">' + escapeHtml(data.m3v) + '</span></div>' +
+            '<div class="stage-metric-box"><span class="stage-metric-k">' + escapeHtml(data.m4k) + '</span><span class="stage-metric-v">' + escapeHtml(data.m4v) + '</span></div>' +
+          '</div>' +
+          '<div class="stage-note">' + escapeHtml(data.note) + '</div>' +
+        '</div>' +
+      '</div>';
+
+    var btns = document.querySelectorAll('.stage-preset-btn[data-stage]');
+    for (var i = 0; i < btns.length; i++) {
+      var active = i === idx;
+      btns[i].classList.toggle('is-active', active);
+      btns[i].setAttribute('aria-selected', active ? 'true' : 'false');
+    }
+
+    if (restartProgress !== false) {
+      var bar = document.getElementById('stage-progress');
+      if (bar) {
+        bar.classList.remove('is-running');
+        void bar.offsetWidth;
+        if (!state.stagePaused) {
+          bar.classList.add('is-running');
+        }
+      }
+    }
+  }
+
+  function setStagePaused(paused) {
+    state.stagePaused = paused;
+    var bar = document.getElementById('stage-progress');
+    var status = document.getElementById('stage-status');
+    var dict = I18N[state.lang];
+    if (bar) {
+      bar.classList.toggle('is-paused', paused);
+    }
+    if (status && dict) {
+      status.textContent = paused ? dict['stage.paused'] : dict['stage.auto'];
+    }
+  }
+
+  function startStageCycle() {
+    if (!document.getElementById('hero-stage')) {
+      return;
+    }
+    if (state.stageTimer) {
+      window.clearInterval(state.stageTimer);
+    }
+    renderStage(state.stageIdx, true);
+    state.stageTimer = window.setInterval(function () {
+      if (state.stagePaused) {
+        return;
+      }
+      renderStage((state.stageIdx + 1) % STAGE_ORDER.length, true);
+    }, 6500);
+  }
+
+  function renderCodeTab(tabName) {
+    var display = document.getElementById('code-display');
+    if (!display) {
+      return;
+    }
+    if (!CODE_SNIPPETS[tabName]) {
+      tabName = 'spharm';
+    }
+    state.tab = tabName;
+
+    var tabs = document.querySelectorAll('.code-tab[data-tab]');
+    for (var i = 0; i < tabs.length; i++) {
+      var active = tabs[i].getAttribute('data-tab') === tabName;
+      tabs[i].classList.toggle('is-active', active);
+      tabs[i].setAttribute('aria-selected', active ? 'true' : 'false');
+    }
+
+    var snippet = CODE_SNIPPETS[tabName];
+    var foot = document.getElementById('code-foot');
+    display.innerHTML = highlightPython(snippet.code);
+    if (foot) {
+      foot.textContent = state.lang === 'zh' ? snippet.footZh : snippet.footEn;
+    }
+  }
+
+  function applyLanguage(lang) {
+    state.lang = lang === 'zh' ? 'zh' : 'en';
+    document.documentElement.lang = state.lang === 'zh' ? 'zh-CN' : 'en';
+    try {
+      localStorage.setItem('skyborn-lang', state.lang);
+    } catch (e) {}
+
+    var nodes = document.querySelectorAll('[data-i18n]');
+    var dict = I18N[state.lang];
+    for (var i = 0; i < nodes.length; i++) {
+      var key = nodes[i].getAttribute('data-i18n');
+      if (dict[key] !== undefined) {
+        nodes[i].innerHTML = dict[key];
+      }
+    }
+
+    var zhNodes = document.querySelectorAll('[data-en][data-zh]');
+    for (var j = 0; j < zhNodes.length; j++) {
+      zhNodes[j].innerHTML = state.lang === 'zh'
+        ? zhNodes[j].getAttribute('data-zh')
+        : zhNodes[j].getAttribute('data-en');
+    }
+
+    var enBtn = document.getElementById('lang-en');
+    var zhBtn = document.getElementById('lang-zh');
+    if (enBtn && zhBtn) {
+      enBtn.classList.toggle('is-active', state.lang === 'en');
+      zhBtn.classList.toggle('is-active', state.lang === 'zh');
+    }
+
+    renderMarquee();
+    renderStage(state.stageIdx, false);
+    setStagePaused(state.stagePaused);
+    renderCodeTab(state.tab);
+    updateRulerLabelsLanguage();
+  }
+
+  function copyWithFeedback(btn, text) {
+    if (!btn || !text) {
+      return;
+    }
+    var orig = I18N[state.lang]['btn.copy'];
+    var copied = I18N[state.lang]['btn.copied'];
+    function flash() {
+      btn.textContent = copied;
+      window.setTimeout(function () {
+        btn.textContent = I18N[state.lang]['btn.copy'] || orig;
+      }, 1400);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(flash, flash);
+    } else {
+      flash();
+    }
+  }
+
+  /* ========================================================================
+     Interactive Right-Hand Vertical Scroll Ruler
+     ======================================================================== */
+
+  var rulerState = {
+    normalPxPerPct: 64,
+    currentPxPerPct: 64,
+    targetPxPerPct: 64,
+    pad: 14,
+    topbarH: 48,
+    zoomRaf: 0,
+    scrollIdleTimer: 0,
+    isScrubbing: false,
+    activePointerId: null,
+    digits: [],
+    sectionMarks: [],
+    anchorBtns: []
+  };
+
+  function getMaxScroll() {
+    return Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+  }
+
+  function buildOdometer() {
+    var odo = document.getElementById('ruler-odometer');
+    if (!odo) {
+      return;
+    }
+    odo.innerHTML = '';
+    rulerState.digits = [];
+
+    for (var col = 0; col < 3; col++) {
+      var box = document.createElement('span');
+      box.className = 'odo-digit';
+      var strip = document.createElement('span');
+      strip.className = 'odo-strip';
+      for (var n = 0; n <= 9; n++) {
+        var cell = document.createElement('span');
+        cell.textContent = String(n);
+        strip.appendChild(cell);
+      }
+      box.appendChild(strip);
+      odo.appendChild(box);
+      rulerState.digits.push(strip);
+    }
+
+    var pct = document.createElement('span');
+    pct.textContent = '%';
+    odo.appendChild(pct);
+  }
+
+  function setOdometer(pctInt) {
+    var clamped = Math.max(0, Math.min(100, pctInt));
+    var str = String(clamped).padStart(3, '0');
+    for (var i = 0; i < 3; i++) {
+      var digit = parseInt(str[i], 10);
+      if (rulerState.digits[i]) {
+        rulerState.digits[i].style.transform = 'translateY(' + (-digit * 12) + 'px)';
+      }
+    }
+  }
+
+  function buildRulerTape() {
+    var tape = document.getElementById('ruler-tape');
+    if (!tape) {
+      return;
+    }
+    tape.innerHTML = '';
+    rulerState.sectionMarks = [];
+
+    tape.style.setProperty('--ruler-step', rulerState.currentPxPerPct.toFixed(3) + 'px');
+    tape.style.height = (100 * rulerState.currentPxPerPct + 40) + 'px';
+
+    for (var i = 0; i <= 100; i++) {
+      var isMajor = i % 5 === 0;
+      var tick = document.createElement('div');
+      tick.className = 'ruler-tick ' + (isMajor ? 'ruler-tick--major' : 'ruler-tick--minor');
+      tick.style.setProperty('--i', String(i));
+
+      if (isMajor) {
+        var num = document.createElement('span');
+        num.className = 'ruler-tick-num';
+        num.textContent = String(i);
+        tick.appendChild(num);
+      }
+      tape.appendChild(tick);
+    }
+
+    for (var s = 0; s < SECTIONS.length; s++) {
+      var mark = document.createElement('div');
+      mark.className = 'ruler-section-mark';
+      tape.appendChild(mark);
+      rulerState.sectionMarks.push(mark);
+    }
+  }
+
+  function buildRulerLabels() {
+    var container = document.getElementById('ruler-labels');
+    if (!container || SECTIONS.length === 0) {
+      return;
+    }
+    container.innerHTML = '';
+    rulerState.anchorBtns = [];
+
+    for (var i = 0; i < SECTIONS.length; i++) {
+      (function (idx, sec) {
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ruler-anchor';
+        btn.setAttribute('data-section-target', sec.id);
+        btn.textContent = state.lang === 'zh' ? sec.zh : sec.en;
+        btn.addEventListener('pointerdown', function (e) {
+          if (e.button !== 0) {
+            return;
+          }
+          e.preventDefault();
+          var startY = e.clientY;
+          var promoted = false;
+          var rulerEl = document.getElementById('scroll-ruler');
+          var holdTimer = window.setTimeout(function () {
+            promoted = true;
+            enterScrubMode(e.pointerId, rulerEl || btn);
+            scrollFromPointer(startY);
+          }, 180);
+
+          function onMove(ev) {
+            if (!promoted && Math.abs(ev.clientY - startY) >= 5) {
+              promoted = true;
+              window.clearTimeout(holdTimer);
+              enterScrubMode(ev.pointerId, rulerEl || btn);
+            }
+            if (promoted) {
+              scrollFromPointer(ev.clientY);
+            }
+          }
+
+          function onEnd() {
+            window.clearTimeout(holdTimer);
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onEnd);
+            window.removeEventListener('pointercancel', onEnd);
+            if (promoted) {
+              exitScrubMode(rulerEl || btn);
+            } else {
+              var target = document.getElementById(sec.id);
+              if (target) {
+                target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }
+            }
+          }
+
+          window.addEventListener('pointermove', onMove);
+          window.addEventListener('pointerup', onEnd);
+          window.addEventListener('pointercancel', onEnd);
+        });
+        container.appendChild(btn);
+        rulerState.anchorBtns.push(btn);
+      })(i, SECTIONS[i]);
+    }
+  }
+
+  function updateRulerLabelsLanguage() {
+    for (var i = 0; i < rulerState.anchorBtns.length; i++) {
+      if (SECTIONS[i]) {
+        rulerState.anchorBtns[i].textContent = state.lang === 'zh' ? SECTIONS[i].zh : SECTIONS[i].en;
+      }
+    }
+  }
+
+  function updateSectionMarks() {
+    if (SECTIONS.length === 0) {
+      return;
+    }
+    var maxScroll = getMaxScroll();
+    var track = document.getElementById('ruler-track');
+    var H = (track && track.clientHeight) || Math.max(240, window.innerHeight - rulerState.topbarH);
+    var pad = rulerState.pad;
+    var usable = Math.max(1, H - 2 * pad);
+    var trackTop = rulerState.topbarH;
+
+    for (var i = 0; i < SECTIONS.length; i++) {
+      var el = document.getElementById(SECTIONS[i].id);
+      if (!el) {
+        continue;
+      }
+      var pct = Math.max(0, Math.min(1, (el.offsetTop - 96) / maxScroll));
+      if (rulerState.sectionMarks[i]) {
+        rulerState.sectionMarks[i].style.top = (pct * 100 * rulerState.currentPxPerPct).toFixed(1) + 'px';
+      }
+      if (rulerState.anchorBtns[i]) {
+        rulerState.anchorBtns[i].style.setProperty('--scrub-y', (trackTop + pad + pct * usable).toFixed(1) + 'px');
+      }
+    }
+  }
+
+  function updateActiveSection() {
+    if (SECTIONS.length === 0) {
+      return;
+    }
+    var marker = window.scrollY + 180;
+    var activeIdx = 0;
+    for (var i = 0; i < SECTIONS.length; i++) {
+      var el = document.getElementById(SECTIONS[i].id);
+      if (el && el.offsetTop <= marker) {
+        activeIdx = i;
+      }
+    }
+    state.activeSectionIdx = activeIdx;
+
+    var navLinks = document.querySelectorAll('.nav-link[data-section]');
+    for (var n = 0; n < navLinks.length; n++) {
+      var isMatch = navLinks[n].getAttribute('data-section') === SECTIONS[activeIdx].id;
+      navLinks[n].classList.toggle('is-active', isMatch);
+    }
+
+    for (var b = 0; b < rulerState.anchorBtns.length; b++) {
+      var btn = rulerState.anchorBtns[b];
+      btn.classList.toggle('is-active', b === activeIdx);
+      btn.classList.toggle('is-split-bottom', b === activeIdx + 1);
+    }
+  }
+
+  function getOverviewPxPerPct() {
+    var track = document.getElementById('ruler-track');
+    var H = (track && track.clientHeight) || Math.max(240, window.innerHeight - rulerState.topbarH);
+    return Math.max(2, (H - 2 * rulerState.pad) / 100);
+  }
+
+  function stepRulerZoom() {
+    rulerState.zoomRaf = 0;
+    rulerState.targetPxPerPct = rulerState.isScrubbing ? getOverviewPxPerPct() : rulerState.normalPxPerPct;
+    var diff = rulerState.targetPxPerPct - rulerState.currentPxPerPct;
+    if (Math.abs(diff) < 0.08) {
+      rulerState.currentPxPerPct = rulerState.targetPxPerPct;
+    } else {
+      rulerState.currentPxPerPct += diff * 0.42;
+      rulerState.zoomRaf = window.requestAnimationFrame(stepRulerZoom);
+    }
+    updateRuler();
+  }
+
+  function enterScrubMode(pointerId, captureTarget) {
+    if (!rulerState.isScrubbing) {
+      rulerState.isScrubbing = true;
+      isDraggingRuler = true;
+      document.documentElement.setAttribute('data-ruler-scrub', 'on');
+      updateSectionMarks();
+    }
+    if (pointerId !== undefined && captureTarget && captureTarget.setPointerCapture) {
+      rulerState.activePointerId = pointerId;
+      try { captureTarget.setPointerCapture(pointerId); } catch (err) {}
+    }
+    if (!rulerState.zoomRaf) {
+      rulerState.zoomRaf = window.requestAnimationFrame(stepRulerZoom);
+    }
+  }
+
+  function exitScrubMode(captureTarget) {
+    if (!rulerState.isScrubbing && !isDraggingRuler) {
+      return;
+    }
+    rulerState.isScrubbing = false;
+    isDraggingRuler = false;
+    document.documentElement.removeAttribute('data-ruler-scrub');
+    window.clearTimeout(rulerState.scrollIdleTimer);
+    document.documentElement.removeAttribute('data-ruler-scrolling');
+    if (rulerState.activePointerId !== null && captureTarget && captureTarget.releasePointerCapture) {
+      try { captureTarget.releasePointerCapture(rulerState.activePointerId); } catch (err) {}
+    }
+    rulerState.activePointerId = null;
+    if (!rulerState.zoomRaf) {
+      rulerState.zoomRaf = window.requestAnimationFrame(stepRulerZoom);
+    }
+  }
+
+  function updateRuler() {
+    var isDesktop = desktopMQ ? desktopMQ.matches : window.innerWidth >= 1024;
+    document.documentElement.setAttribute('data-ruler', isDesktop ? 'on' : 'off');
+    if (!isDesktop) {
+      updateActiveSection();
+      return;
+    }
+
+    var track = document.getElementById('ruler-track');
+    var tape = document.getElementById('ruler-tape');
+    var needle = document.getElementById('ruler-needle');
+    var scrubBar = document.getElementById('ruler-scrub-bar');
+    var band = document.getElementById('ruler-viewport-band');
+    var rulerEl = document.getElementById('scroll-ruler');
+    if (!track || !tape || !needle || !band || !rulerEl) {
+      updateActiveSection();
+      return;
+    }
+
+    var H = track.clientHeight || 600;
+    var pad = rulerState.pad;
+    var usable = Math.max(1, H - 2 * pad);
+    var maxScroll = getMaxScroll();
+    var progress = Math.max(0, Math.min(1, window.scrollY / maxScroll));
+    var pxPerPct = rulerState.currentPxPerPct;
+    var needleY = pad + progress * usable;
+    var tapeY = needleY - progress * 100 * pxPerPct;
+
+    tape.style.setProperty('--ruler-step', pxPerPct.toFixed(3) + 'px');
+    tape.style.height = (100 * pxPerPct + 40).toFixed(1) + 'px';
+    tape.style.transform = 'translateY(' + tapeY.toFixed(2) + 'px)';
+
+    if (scrubBar) {
+      scrubBar.style.top = needleY.toFixed(2) + 'px';
+    }
+    needle.style.top = (needleY + (rulerState.isScrubbing ? 2 : 0)).toFixed(2) + 'px';
+
+    var docH = Math.max(window.innerHeight, document.documentElement.scrollHeight);
+    var bandH = Math.max(22, Math.min(H * 0.45, (window.innerHeight / docH) * (100 * pxPerPct)));
+    var bandTop = rulerState.isScrubbing
+      ? pad + (window.scrollY / docH) * (100 * pxPerPct)
+      : Math.max(0, Math.min(H - bandH, needleY - bandH * 0.5));
+    bandTop = Math.max(0, Math.min(H - bandH, bandTop));
+    band.style.top = bandTop.toFixed(1) + 'px';
+    band.style.height = bandH.toFixed(1) + 'px';
+
+    var pctInt = Math.round(progress * 100);
+    setOdometer(pctInt);
+    rulerEl.setAttribute('aria-valuenow', String(pctInt));
+
+    updateActiveSection();
+  }
+
+  function scrollFromPointer(clientY) {
+    var track = document.getElementById('ruler-track');
+    if (!track) {
+      return;
+    }
+    var rect = track.getBoundingClientRect();
+    var pad = rulerState.pad;
+    var usable = Math.max(1, rect.height - 2 * pad);
+    var rel = Math.max(0, Math.min(1, (clientY - rect.top - pad) / usable));
+    window.scrollTo({ top: rel * getMaxScroll(), behavior: 'auto' });
+    updateRuler();
+  }
+
+  function bindRulerEvents() {
+    var rulerEl = document.getElementById('scroll-ruler');
+    if (!rulerEl) {
+      return;
+    }
+    rulerEl.addEventListener('pointerdown', function (e) {
+      if (e.button !== 0) {
+        return;
+      }
+      e.preventDefault();
+      enterScrubMode(e.pointerId, rulerEl);
+      scrollFromPointer(e.clientY);
+    });
+    rulerEl.addEventListener('pointermove', function (e) {
+      if (isDraggingRuler) {
+        scrollFromPointer(e.clientY);
+      }
+    });
+    function stopDrag() {
+      exitScrubMode(rulerEl);
+    }
+    rulerEl.addEventListener('pointerup', stopDrag);
+    rulerEl.addEventListener('pointercancel', stopDrag);
+    window.addEventListener('pointerup', stopDrag);
+    window.addEventListener('blur', stopDrag);
+  }
+
+  function bindApiFilter() {
+    var input = document.getElementById('api-filter');
+    if (!input) {
+      return;
+    }
+    input.addEventListener('input', function () {
+      var q = input.value.trim().toLowerCase();
+      var cards = document.querySelectorAll('.api-card');
+      for (var i = 0; i < cards.length; i++) {
+        var text = cards[i].textContent.toLowerCase();
+        cards[i].classList.toggle('is-hidden', q !== '' && text.indexOf(q) === -1);
+      }
+      updateSectionMarks();
+      updateRuler();
+    });
+  }
+
+  function init() {
+    collectSections();
+    state.lang = getSavedLang();
+    applyTheme(state.theme);
+    buildOdometer();
+    buildRulerTape();
+    buildRulerLabels();
+    applyLanguage(state.lang);
+
+    var themeBtn = document.getElementById('theme-toggle');
+    if (themeBtn) {
+      themeBtn.addEventListener('click', function () {
+        applyTheme(state.theme === 'dark' ? 'light' : 'dark');
+      });
+    }
+
+    var enBtn = document.getElementById('lang-en');
+    var zhBtn = document.getElementById('lang-zh');
+    if (enBtn) {
+      enBtn.addEventListener('click', function () { applyLanguage('en'); });
+    }
+    if (zhBtn) {
+      zhBtn.addEventListener('click', function () { applyLanguage('zh'); });
+    }
+
+    var stageCard = document.getElementById('hero-stage');
+    if (stageCard) {
+      stageCard.addEventListener('mouseenter', function () { setStagePaused(true); });
+      stageCard.addEventListener('mouseleave', function () { setStagePaused(false); });
+    }
+
+    var stageBtns = document.querySelectorAll('.stage-preset-btn[data-stage]');
+    for (var s = 0; s < stageBtns.length; s++) {
+      (function (btn, idx) {
+        btn.addEventListener('click', function () {
+          setStagePaused(true);
+          renderStage(idx, false);
+        });
+      })(stageBtns[s], s);
+    }
+
+    startStageCycle();
+
+    var codeTabs = document.querySelectorAll('.code-tab[data-tab]');
+    for (var i = 0; i < codeTabs.length; i++) {
+      (function (btn) {
+        btn.addEventListener('click', function () {
+          renderCodeTab(btn.getAttribute('data-tab'));
+          updateSectionMarks();
+          updateRuler();
+        });
+      })(codeTabs[i]);
+    }
+
+    var copyCodeBtn = document.getElementById('copy-code-btn');
+    if (copyCodeBtn) {
+      copyCodeBtn.addEventListener('click', function () {
+        var snippet = CODE_SNIPPETS[state.tab];
+        copyWithFeedback(copyCodeBtn, snippet ? snippet.code : '');
+      });
+    }
+
+    var copyInstallBtn = document.getElementById('copy-install-btn');
+    if (copyInstallBtn) {
+      copyInstallBtn.addEventListener('click', function () {
+        var cmd = document.getElementById('install-cmd');
+        copyWithFeedback(copyInstallBtn, cmd ? cmd.textContent : 'pip install skyborn');
+      });
+    }
+
+    var copyAltBtn = document.getElementById('copy-alt-btn');
+    if (copyAltBtn) {
+      copyAltBtn.addEventListener('click', function () {
+        var cmd = document.getElementById('install-alt-cmd');
+        copyWithFeedback(copyAltBtn, cmd ? cmd.textContent : '');
+      });
+    }
+
+    var nbCodes = document.querySelectorAll('.nb-code');
+    for (var nc = 0; nc < nbCodes.length; nc++) {
+      nbCodes[nc].innerHTML = highlightPython(nbCodes[nc].textContent || '');
+    }
+
+    var nbCopyBtns = document.querySelectorAll('.nb-copy-btn');
+    for (var nb = 0; nb < nbCopyBtns.length; nb++) {
+      (function (btn) {
+        btn.addEventListener('click', function () {
+          var cell = btn.closest('.nb-cell');
+          var codeEl = cell ? cell.querySelector('.nb-code') : null;
+          copyWithFeedback(btn, codeEl ? codeEl.textContent : '');
+        });
+      })(nbCopyBtns[nb]);
+    }
+
+    bindApiFilter();
+    bindRulerEvents();
+    updateSectionMarks();
+    updateRuler();
+
+    var rafPending = false;
+    function scheduleUpdate() {
+      if (rafPending) {
+        return;
+      }
+      rafPending = true;
+      window.requestAnimationFrame(function () {
+        rafPending = false;
+        updateRuler();
+      });
+    }
+
+    window.addEventListener('scroll', function () {
+      if (!rulerState.isScrubbing) {
+        document.documentElement.setAttribute('data-ruler-scrolling', 'on');
+        window.clearTimeout(rulerState.scrollIdleTimer);
+        rulerState.scrollIdleTimer = window.setTimeout(function () {
+          document.documentElement.removeAttribute('data-ruler-scrolling');
+        }, 650);
+      }
+      scheduleUpdate();
+    }, { passive: true });
+
+    window.addEventListener('resize', function () {
+      updateSectionMarks();
+      scheduleUpdate();
+    }, { passive: true });
+
+    window.addEventListener('load', function () {
+      updateSectionMarks();
+      scheduleUpdate();
+    }, { passive: true });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();

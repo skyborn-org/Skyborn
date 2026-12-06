@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Skyborn v0.5.1 — Pure-Python Climate Science, Accelerated in Rust</title>
+  <meta name="description" content="Skyborn is a Pure-Python climate data analysis toolkit powered by Pure-Rust extensions (skyborn-backend, skyborn-spharm, skyborn-plot) for spectral transforms, Mann-Kendall trends, thermodynamics, regridding, and Cartopy plotting." />
+  <link rel="icon" type="image/svg+xml" href="assets/skyborn-tile-icon.svg?v=0.5.2" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=Geist+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="styles.css?v=0.5.1" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('skyborn-theme');
+        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.setAttribute('data-theme', saved || (prefersDark ? 'dark' : 'light'));
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+
+  <!-- Sticky 48px Liquid-Glass Topbar -->
+  <header class="topbar">
+    <div class="rail topbar-inner">
+      <div class="topbar-left">
+        <a href="#skyborn" class="brand-cell" aria-label="Skyborn home">
+          <img src="assets/skyborn-tile-icon.svg?v=0.5.2" alt="Skyborn" width="26" height="26" />
+        </a>
+        <nav class="topbar-nav" aria-label="Primary navigation">
+          <a href="#skyborn" class="nav-link hud-label is-active" data-section="skyborn" data-i18n="nav.overview">OVERVIEW</a>
+          <a href="#ecosystem" class="nav-link hud-label" data-section="ecosystem" data-i18n="nav.ecosystem">ECOSYSTEM</a>
+          <a href="#architecture" class="nav-link hud-label" data-section="architecture" data-i18n="nav.architecture">ARCHITECTURE</a>
+          <a href="#benchmarks" class="nav-link hud-label" data-section="benchmarks" data-i18n="nav.benchmarks">BENCHMARKS</a>
+          <a href="#code" class="nav-link hud-label" data-section="code" data-i18n="nav.code">CODE</a>
+          <a href="#tutorials" class="nav-link hud-label" data-section="tutorials" data-i18n="nav.tutorials">TUTORIALS</a>
+          <a href="#get-it" class="nav-link hud-label" data-section="get-it" data-i18n="nav.getit">GET IT</a>
+          <a href="api.html" class="nav-link hud-label" data-i18n="nav.api">API ↗</a>
+          <a href="changelog.html" class="nav-link hud-label" data-i18n="nav.changelog">CHANGELOG ↗</a>
+        </nav>
+      </div>
+
+      <div class="topbar-right">
+        <div class="seg-group" role="group" aria-label="Language switcher">
+          <button type="button" id="lang-en" class="seg-btn hud-label is-active" data-lang="en">EN</button>
+          <button type="button" id="lang-zh" class="seg-btn hud-label" data-lang="zh">中文</button>
+        </div>
+        <button type="button" id="theme-toggle" class="tool-btn" aria-label="Toggle color theme" title="Toggle theme">
+          <span id="theme-icon" aria-hidden="true">◐</span>
+        </button>
+        <a class="github-cta hud-label" href="https://github.com/skyborn-org/Skyborn" target="_blank" rel="noopener noreferrer">
+          <span>GITHUB</span>
+          <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- 01 / SKYBORN -->
+    <section id="skyborn" class="section-band section-band--hero" data-anchor-label="SKYBORN" data-anchor-label-zh="SKYBORN">
+      <div class="rail">
+        <div class="eyebrow-bar">
+          <span class="eyebrow-bar__left hud-label" data-i18n="eye.skyborn">01 / SKYBORN</span>
+          <span class="eyebrow-bar__right hud-label" data-i18n="eye.skybornMeta">PURE PYTHON + PURE RUST · V0.5.1</span>
+        </div>
+
+        <div class="section-body section-body--hero">
+          <img class="hero-emblem" src="assets/skyborn-logo.svg?v=0.5.2" alt="Skyborn logo" width="360" height="82" />
+
+          <h1 class="display-title display-title--hero" data-i18n="hero.title">
+            Climate science, <em class="accent">accelerated</em> in Rust.
+          </h1>
+
+          <p class="hero-sub" data-i18n="hero.sub">
+            Pure-Python orchestration toolkit (py3-none-any) powered by Pure-Rust extensions for spectral transforms, Mann–Kendall trends, atmospheric thermodynamics, regridding, and publication-grade plotting.
+          </p>
+
+          <div class="hero-actions">
+            <a href="#get-it" class="invert-block invert-block--primary hud-label" data-i18n="hero.ctaInstall">PIP INSTALL SKYBORN</a>
+            <a href="api.html" class="invert-block hud-label" data-i18n="hero.ctaApi">API REFERENCE →</a>
+            <a href="tutorials.html" class="invert-block hud-label" data-i18n="hero.ctaTut">TUTORIALS →</a>
+            <a href="https://github.com/skyborn-org/Skyborn" class="invert-block hud-label" target="_blank" rel="noopener noreferrer" data-i18n="hero.ctaGithub">GITHUB ↗</a>
+          </div>
+
+          <p class="hero-meta hud-label" data-i18n="hero.meta">BSD-3-CLAUSE · PYTHON 3.9–3.15 · LINUX · MACOS · WINDOWS · ZERO FORTRAN COMPILERS</p>
+
+          <!-- 4-Preset Interactive Split Live Stage -->
+          <div id="hero-stage" class="stage-shell" aria-label="Interactive kernel preview">
+            <div class="stage-bar">
+              <div class="stage-presets" role="tablist" aria-label="Kernel preview presets">
+                <button type="button" class="stage-preset-btn hud-label is-active" role="tab" aria-selected="true" data-stage="spharm" data-i18n="stage.p1">S2N Spharm</button>
+                <button type="button" class="stage-preset-btn hud-label" role="tab" aria-selected="false" data-stage="mk" data-i18n="stage.p2">Mann–Kendall</button>
+                <button type="button" class="stage-preset-btn hud-label" role="tab" aria-selected="false" data-stage="plot" data-i18n="stage.p3">Curly Vector</button>
+                <button type="button" class="stage-preset-btn hud-label" role="tab" aria-selected="false" data-stage="thermo" data-i18n="stage.p4">GPI &amp; Regrid</button>
+              </div>
+              <span id="stage-status" class="stage-status hud-label" data-i18n="stage.auto">AUTO-CYCLING · HOVER TO PAUSE</span>
+              <div id="stage-progress" class="stage-progress is-running" aria-hidden="true"></div>
+            </div>
+
+            <div id="stage-split" class="stage-split">
+              <!-- Populated by app.js -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Infinite Capability Marquee -->
+        <div class="marquee-band" aria-label="Skyborn capabilities marquee">
+          <div id="marquee-track" class="marquee-track">
+            <!-- Populated by app.js -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 02 / ECOSYSTEM -->
+    <section id="ecosystem" class="section-band" data-anchor-label="ECOSYSTEM" data-anchor-label-zh="生态架构">
+      <div class="rail">
+        <div class="rail-ticks" aria-hidden="true">
+          <span class="tick tick--left"></span>
+          <span class="tick tick--right"></span>
+        </div>
+        <div class="eyebrow-bar">
+          <span class="eyebrow-bar__left hud-label" data-i18n="eye.ecosystem">02 / ECOSYSTEM</span>
+          <span class="eyebrow-bar__right hud-label" data-i18n="eye.ecosystemMeta">MODULAR CRATES · ZERO COMPILER SETUP</span>
+        </div>
+
+        <div class="section-body">
+          <div class="section-head">
+            <h2 class="display-title" data-i18n="eco.title">Six engines, <span class="accent">one import.</span></h2>
+            <p class="section-lead" data-i18n="eco.lead">Drop-in skyborn.* namespaces backed by self-contained Rust wheels across macOS, Linux, and Windows.</p>
+          </div>
+
+          <div class="hairline-grid">
+            <article class="hairline-cell">
+              <div class="cell-top">
+                <span class="cell-badge">PYO3 + RAYON</span>
+                <span class="cell-num hud-label">01</span>
+              </div>
+              <h3 class="cell-title" data-i18n="eco.c1Title">skyborn-backend</h3>
+              <p class="cell-desc" data-i18n="eco.c1Desc">PyO3 + Rayon kernels for multidimensional Mann–Kendall &amp; Theil–Sen, GPI/CAPE/DCAPE/SRH, Poisson &amp; <code>SphericalPlan</code> gridfill, hybrid-to-pressure, conservative regridding, Eady growth rate, Lanczos, and causality.</p>
+              <a class="cell-link" href="api.html#calc">skyborn.calc →</a>
+            </article>
+
+            <article class="hairline-cell">
+              <div class="cell-top">
+                <span class="cell-badge">FAER + RUSTFFT</span>
+                <span class="cell-num hud-label">02</span>
+              </div>
+              <h3 class="cell-title" data-i18n="eco.c2Title">skyborn-spharm</h3>
+              <p class="cell-desc" data-i18n="eco.c2Desc">Pure-Rust <code>_spharm_rs</code> (<code>faer</code> + <code>rustfft</code>) delivering zero-copy C-order &amp; <code>S2N</code> transforms, native <code>f32</code>/<code>f64</code>, high-res <code>F480</code> (960×1920), and reduced Gaussian <code>O80</code>–<code>O1280</code> grids.</p>
+              <a class="cell-link" href="api.html#spharm">skyborn.spharm &amp; windspharm →</a>
+            </article>
+
+            <article class="hairline-cell">
+              <div class="cell-top">
+                <span class="cell-badge">MATPLOTLIB + CARTOPY</span>
+                <span class="cell-num hud-label">03</span>
+              </div>
+              <h3 class="cell-title" data-i18n="eco.c3Title">skyborn-plot</h3>
+              <p class="cell-desc" data-i18n="eco.c3Desc">Pure-Rust <code>_plot_rs</code> vector &amp; contour geometry engine powering NCL-style <code>curly_vector</code>, <code>curly_vector_key</code>, <code>arrow_contour</code>, <code>shadow_contourf</code>, display-thinned <code>scatter</code>, and <code>gradient_fill_between</code>.</p>
+              <a class="cell-link" href="api.html#plot">skyborn.plot →</a>
+            </article>
+
+            <article class="hairline-cell">
+              <div class="cell-top">
+                <span class="cell-badge">REGRIDDING + FILL</span>
+                <span class="cell-num hud-label">04</span>
+              </div>
+              <h3 class="cell-title" data-i18n="eco.c4Title">Interp &amp; GridFill</h3>
+              <p class="cell-desc" data-i18n="eco.c4Desc"><code>BilinearRegridder</code>, <code>ConservativeRegridder</code>, <code>NearestRegridder</code>, WRF curvilinear remapping (<code>rcm2points</code> / <code>rcm2rgrid</code>), hybrid-sigma levels, and Poisson / spectral gap filling.</p>
+              <a class="cell-link" href="api.html#interp">skyborn.interp &amp; gridfill →</a>
+            </article>
+
+            <article class="hairline-cell">
+              <div class="cell-top">
+                <span class="cell-badge">STATISTICS</span>
+                <span class="cell-num hud-label">05</span>
+              </div>
+              <h3 class="cell-title" data-i18n="eco.c5Title">Attribution &amp; Causality</h3>
+              <p class="cell-desc" data-i18n="eco.c5Desc">Regularized Optimal Fingerprinting (<code>skyborn.ROF</code>), emergent constraint PDFs, Granger &amp; Liang–Kleeman information flow with AR(1) / phase-randomized surrogates, and climate index regressions.</p>
+              <a class="cell-link" href="api.html#rof">skyborn.ROF &amp; causality →</a>
+            </article>
+
+            <article class="hairline-cell">
+              <div class="cell-top">
+                <span class="cell-badge">OPTIONAL EXTRAS</span>
+                <span class="cell-num hud-label">06</span>
+              </div>
+              <h3 class="cell-title" data-i18n="eco.c6Title">Optional [cdo] &amp; [grib]</h3>
+              <p class="cell-desc" data-i18n="eco.c6Desc">Install <code>pip install "skyborn[cdo]"</code> for a bundled CDO CLI binary (<code>skyborn.cdo</code>) on Linux x86_64, macOS arm64, and Windows AMD64, or <code>skyborn[grib]</code> for GRIB workflows.</p>
+              <a class="cell-link" href="api.html#cdo">skyborn.cdo →</a>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 03 / ARCHITECTURE -->
+    <section id="architecture" class="section-band" data-anchor-label="ARCHITECTURE" data-anchor-label-zh="内核流水线">
+      <div class="rail">
+        <div class="rail-ticks" aria-hidden="true">
+          <span class="tick tick--left"></span>
+          <span class="tick tick--right"></span>
+        </div>
+        <div class="eyebrow-bar">
+          <span class="eyebrow-bar__left hud-label" data-i18n="eye.architecture">03 / ARCHITECTURE</span>
+          <span class="eyebrow-bar__right hud-label" data-i18n="eye.architectureMeta">HATCHLING WHEEL · PURE-RUST CRATES</span>
+        </div>
+
+        <div class="section-body">
+          <div class="section-head">
+            <h2 class="display-title" data-i18n="arch.title">Pure-Python facade, <span class="accent">Rust speed.</span></h2>
+            <p class="section-lead" data-i18n="arch.lead">Every skyborn.* call preserves familiar NumPy and xarray ergonomics while dispatching hot loops to compiled Rust cores.</p>
+          </div>
+
+          <figure class="plate-frame">
+            <figcaption class="plate-caption hud-label" data-i18n="arch.plateCap">FIG 01 · SKYBORN ECOSYSTEM ARCHITECTURE — PY3-NONE-ANY ORCHESTRATION OVER THREE RUST CRATES</figcaption>
+            <div class="plate-inner">
+              <img id="arch-plate" src="assets/architecture.svg" alt="Skyborn Pure-Python orchestration layer backed by skyborn-backend, skyborn-spharm, and skyborn-plot Pure-Rust crates" width="960" height="440" />
+            </div>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- 04 / BENCHMARKS -->
+    <section id="benchmarks" class="section-band" data-anchor-label="BENCHMARKS" data-anchor-label-zh="性能基准">
+      <div class="rail">
+        <div class="rail-ticks" aria-hidden="true">
+          <span class="tick tick--left"></span>
+          <span class="tick tick--right"></span>
+        </div>
+        <div class="eyebrow-bar">
+          <span class="eyebrow-bar__left hud-label" data-i18n="eye.benchmarks">04 / BENCHMARKS</span>
+          <span class="eyebrow-bar__right hud-label" data-i18n="eye.benchmarksMeta">PURE-RUST CORES · ZERO-COPY PYTHON</span>
+        </div>
+
+        <div class="section-body">
+          <div class="section-head">
+            <h2 class="display-title" data-i18n="bench.title">Up to 633× faster. <span class="accent">Exact parity.</span></h2>
+            <p class="section-lead" data-i18n="bench.lead">Verified median wall-clock speedups comparing Skyborn Pure-Rust kernels and zero-copy Python wrappers against pymannkendall, tcpyPI, legacy Fortran/C, and prior releases.</p>
+          </div>
+
+          <div class="bench-strip" aria-label="Verified benchmark highlights">
+            <div class="bench-stat">
+              <span class="bench-stat-val val-teal">633.3×</span>
+              <span class="bench-stat-label hud-label" data-i18n="bench.s1Label">MK HAMED–RAO</span>
+              <span class="bench-stat-sub" data-i18n="bench.s1Sub">0.63 ms vs 400.96 ms (pymannkendall)</span>
+            </div>
+            <div class="bench-stat">
+              <span class="bench-stat-val val-teal">548.20×</span>
+              <span class="bench-stat-label hud-label" data-i18n="bench.s2Label">ROF MONTE CARLO</span>
+              <span class="bench-stat-sub" data-i18n="bench.s2Sub">11.37 ms vs 6231.2 ms (4,000 samples)</span>
+            </div>
+            <div class="bench-stat">
+              <span class="bench-stat-val">52.05×</span>
+              <span class="bench-stat-label hud-label" data-i18n="bench.s3Label">ROF LEDOIT–WOLF</span>
+              <span class="bench-stat-sub" data-i18n="bench.s3Sub">0.158 ms vs 8.20 ms (200×39 creg)</span>
+            </div>
+            <div class="bench-stat">
+              <span class="bench-stat-val val-teal">23.92×</span>
+              <span class="bench-stat-label hud-label" data-i18n="bench.s4Label">LANCZOS 1D &amp; COLD PLOT</span>
+              <span class="bench-stat-sub" data-i18n="bench.s4Sub">23.92× batch · 16.90× lazy plot import</span>
+            </div>
+          </div>
+
+          <figure class="plate-frame plate-frame--spaced">
+            <figcaption class="plate-caption hud-label" data-i18n="bench.plateCap">FIG 02 · PURE-RUST KERNELS &amp; ZERO-COPY PYTHON BENCHMARKS</figcaption>
+            <div class="plate-inner">
+              <img id="bench-plate" src="assets/benchmarks.svg?v=0.5.2" alt="Skyborn Pure-Rust kernel and zero-copy Python wrapper benchmarks" width="900" height="360" loading="lazy" />
+            </div>
+          </figure>
+
+          <p class="bench-note hud-label" data-i18n="bench.note">MEDIAN WALL-CLOCK SPEEDUPS VERIFIED WITH FULL NUMERICAL PARITY AGAINST REFERENCE IMPLEMENTATIONS AND PRIOR RELEASES</p>
+
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th class="hud-label" data-i18n="btab.kernel">Kernel / Workload</th>
+                  <th class="num hud-label" data-i18n="btab.skyborn">Skyborn Rust</th>
+                  <th class="num hud-label" data-i18n="btab.baseline">Baseline</th>
+                  <th class="num hud-label" data-i18n="btab.parity">Parity / Accuracy</th>
+                  <th class="num hud-label" data-i18n="btab.speedup">Speedup</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>mann_kendall_multidim</code> (Hamed–Rao, 60×500)</td>
+                  <td class="num val-strong">0.63 ms</td>
+                  <td class="num">400.96 ms (pymannkendall)</td>
+                  <td class="num">τ diff 0.0</td>
+                  <td class="num val-teal">633.3×</td>
+                </tr>
+                <tr>
+                  <td><code>ROF.calculate_uncertainty</code> (4,000 samples)</td>
+                  <td class="num val-strong">11.37 ms</td>
+                  <td class="num">6231.23 ms (prior release)</td>
+                  <td class="num">max diff 0.0</td>
+                  <td class="num val-teal">548.20×</td>
+                </tr>
+                <tr>
+                  <td><code>ROF.PreProcess.creg</code> (Ledoit–Wolf, 200×39)</td>
+                  <td class="num val-strong">0.158 ms</td>
+                  <td class="num">8.20 ms (prior release)</td>
+                  <td class="num">max rel 1.69e−15</td>
+                  <td class="num val-teal">52.05×</td>
+                </tr>
+                <tr>
+                  <td><code>cape_grid</code> (11×64×128)</td>
+                  <td class="num val-strong">7.74 ms</td>
+                  <td class="num">382.03 ms (legacy Fortran/C)</td>
+                  <td class="num">exact parity</td>
+                  <td class="num val-teal">49.39×</td>
+                </tr>
+                <tr>
+                  <td><code>potential_intensity</code> (GPI, 8×32×64)</td>
+                  <td class="num val-strong">1.30 ms</td>
+                  <td class="num">37.44 ms (tcpyPI JMIN)</td>
+                  <td class="num">vmax Δ 5.5e−4 m/s</td>
+                  <td class="num val-teal">28.80×</td>
+                </tr>
+                <tr>
+                  <td><code>ConservativeRegridder</code> (12×360×181)</td>
+                  <td class="num val-strong">2.92 ms</td>
+                  <td class="num">74.39 ms (legacy Fortran/C)</td>
+                  <td class="num">area-conserving</td>
+                  <td class="num val-teal">25.46×</td>
+                </tr>
+                <tr>
+                  <td><code>lanczos</code> 1D batch / 3D reflect</td>
+                  <td class="num val-strong">6.78 / 1.64 ms</td>
+                  <td class="num">162.26 / 23.61 ms (prior release)</td>
+                  <td class="num">max diff 0.0</td>
+                  <td class="num val-teal">23.92× / 14.44×</td>
+                </tr>
+                <tr>
+                  <td><code>import skyborn.plot</code> (cold lazy import)</td>
+                  <td class="num val-strong">95.52 ms</td>
+                  <td class="num">1613.93 ms (prior release)</td>
+                  <td class="num">full API parity</td>
+                  <td class="num val-teal">16.90×</td>
+                </tr>
+                <tr>
+                  <td><code>regrid_dataset</code> 4D (bilinear / conserv., 12×5×72×36)</td>
+                  <td class="num val-strong">2.77 / 3.18 ms</td>
+                  <td class="num">12.03 / 11.32 ms (prior release)</td>
+                  <td class="num">max diff 0.0</td>
+                  <td class="num val-teal">4.34× / 3.56×</td>
+                </tr>
+                <tr>
+                  <td><code>geostrophic_wind</code> (yxt, 73×144×24)</td>
+                  <td class="num val-strong">0.835 ms</td>
+                  <td class="num">2.639 ms (prior release)</td>
+                  <td class="num">float64 parity</td>
+                  <td class="num val-teal">3.16×</td>
+                </tr>
+                <tr>
+                  <td><code>SpharmTransform</code> F480 S2N (960×1920, nt=8)</td>
+                  <td class="num val-strong">70.47 ms</td>
+                  <td class="num">—</td>
+                  <td class="num">err 3.53e−9 vs f64</td>
+                  <td class="num val-teal">S2N zero-copy</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 05 / CODE -->
+    <section id="code" class="section-band" data-anchor-label="CODE" data-anchor-label-zh="代码示例">
+      <div class="rail">
+        <div class="rail-ticks" aria-hidden="true">
+          <span class="tick tick--left"></span>
+          <span class="tick tick--right"></span>
+        </div>
+        <div class="eyebrow-bar">
+          <span class="eyebrow-bar__left hud-label" data-i18n="eye.code">05 / CODE</span>
+          <span class="eyebrow-bar__right hud-label" data-i18n="eye.codeMeta">WINDSPHARM · MK · PLOT · GRIDFILL · GPI</span>
+        </div>
+
+        <div class="section-body">
+          <div class="section-head">
+            <h2 class="display-title" data-i18n="code.title">Clean Python API, <span class="accent">built for xarray.</span></h2>
+            <p class="section-lead" data-i18n="code.lead">Explore real workflows across spherical harmonics, trend detection, curly vectors, gap filling, and thermodynamics.</p>
+          </div>
+
+          <div class="code-shell">
+            <div class="code-tabs-bar">
+              <div class="code-tabs" role="tablist" aria-label="Code examples">
+                <button type="button" class="code-tab hud-label is-active" role="tab" aria-selected="true" data-tab="spharm" data-i18n="tab.spharm">Spharm &amp; Wind</button>
+                <button type="button" class="code-tab hud-label" role="tab" aria-selected="false" data-tab="mk" data-i18n="tab.mk">Mann–Kendall</button>
+                <button type="button" class="code-tab hud-label" role="tab" aria-selected="false" data-tab="plot" data-i18n="tab.plot">Curly Vector</button>
+                <button type="button" class="code-tab hud-label" role="tab" aria-selected="false" data-tab="interp" data-i18n="tab.interp">GridFill &amp; Interp</button>
+                <button type="button" class="code-tab hud-label" role="tab" aria-selected="false" data-tab="thermo" data-i18n="tab.thermo">GPI &amp; CAPE</button>
+              </div>
+              <button type="button" id="copy-code-btn" class="copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+            </div>
+
+            <pre class="code-pre"><code id="code-display"></code></pre>
+            <div id="code-foot" class="code-foot"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 06 / TUTORIALS -->
+    <section id="tutorials" class="section-band" data-anchor-label="TUTORIALS" data-anchor-label-zh="教程图库">
+      <div class="rail">
+        <div class="rail-ticks" aria-hidden="true">
+          <span class="tick tick--left"></span>
+          <span class="tick tick--right"></span>
+        </div>
+        <div class="eyebrow-bar">
+          <span class="eyebrow-bar__left hud-label" data-i18n="eye.tutorials">06 / TUTORIALS</span>
+          <span class="eyebrow-bar__right hud-label" data-i18n="eye.tutorialsMeta">PUBLICATION FIGURES · ERA5 &amp; GPCP</span>
+        </div>
+
+        <div class="section-body">
+          <div class="section-head">
+            <div>
+              <h2 class="display-title" data-i18n="tut.title">Reproducible <span class="accent">notebooks.</span></h2>
+              <p class="section-lead" data-i18n="tut.lead">End-to-end climate diagnostics and Nature-grade Cartopy figures synced with skyborn-tutorials.</p>
+            </div>
+            <a href="tutorials.html" class="invert-block hud-label" data-i18n="tut.viewAll">OPEN TUTORIAL HUB →</a>
+          </div>
+
+          <div class="hairline-grid">
+            <a class="hairline-cell tut-cell" href="tutorials/spharm_tutorial.html">
+              <div class="tut-card-media">
+                <img src="assets/figures/spharm_f480_moisture_spectrum.png" alt="F480 Gaussian moisture spectrum and spherical harmonic transforms" loading="lazy" />
+              </div>
+              <div class="tut-cell__body">
+                <div class="cell-top">
+                  <span class="cell-badge">SPHARM</span>
+                  <span class="cell-num hud-label">01</span>
+                </div>
+                <h3 class="cell-title" data-en="Spherical Harmonics (F480)" data-zh="F480 球谐谱变换与重网格">Spherical Harmonics (F480)</h3>
+                <p class="cell-desc" data-en="S2N C-order transforms, F480 power spectra, T21/T42/T85 smoothing, spectral regridding, and ReducedGaussianTransform." data-zh="S2N C-order 变换、F480 功率谱、T21/T42/T85 截断平滑、谱重网格与约化高斯网格。">S2N C-order transforms, F480 power spectra, T21/T42/T85 smoothing, spectral regridding, and ReducedGaussianTransform.</p>
+              </div>
+            </a>
+
+            <a class="hairline-cell tut-cell" href="tutorials/windspharm_tutorial.html">
+              <div class="tut-card-media">
+                <img src="assets/figures/windspharm_helmholtz.png" alt="200 hPa Helmholtz wind decomposition and Rossby wave source" loading="lazy" />
+              </div>
+              <div class="tut-cell__body">
+                <div class="cell-top">
+                  <span class="cell-badge">DYNAMICS</span>
+                  <span class="cell-num hud-label">02</span>
+                </div>
+                <h3 class="cell-title" data-en="Windspharm &amp; RWS" data-zh="矢量风场分解与 Rossby 波源">Windspharm &amp; RWS</h3>
+                <p class="cell-desc" data-en="ERA5 200 hPa Helmholtz decomposition, streamfunction, velocity potential, vorticity, divergence, and Rossby wave source." data-zh="ERA5 200 hPa Helmholtz 分解、流函数、速度势、涡度、散度与 Rossby 波源诊断。">ERA5 200 hPa Helmholtz decomposition, streamfunction, velocity potential, vorticity, divergence, and Rossby wave source.</p>
+              </div>
+            </a>
+
+            <a class="hairline-cell tut-cell" href="tutorials/mann_kendall_tutorial.html">
+              <div class="tut-card-media">
+                <img src="assets/figures/mk_precipitation_trends_comparison.png" alt="Global GPCP precipitation Mann-Kendall trend map" loading="lazy" />
+              </div>
+              <div class="tut-cell__body">
+                <div class="cell-top">
+                  <span class="cell-badge">TRENDS</span>
+                  <span class="cell-num hud-label">03</span>
+                </div>
+                <h3 class="cell-title" data-en="Mann–Kendall &amp; Theil–Sen" data-zh="Mann–Kendall 趋势与斜率">Mann–Kendall &amp; Theil–Sen</h3>
+                <p class="cell-desc" data-en="Multidimensional GPCP precipitation trends with Hamed–Rao variance correction, four-method speedups, and stippling." data-zh="基于 GPCP 降水的多维 Hamed–Rao 趋势检验、四方法测速对比与显著性打点绘图。">Multidimensional GPCP precipitation trends with Hamed–Rao variance correction, four-method speedups, and stippling.</p>
+              </div>
+            </a>
+
+            <a class="hairline-cell tut-cell" href="tutorials/gridfill_tutorial.html">
+              <div class="tut-card-media">
+                <img src="assets/figures/gridfill_uv_reconstruction.png" alt="GridFill Poisson gap filling and wind reconstruction" loading="lazy" />
+              </div>
+              <div class="tut-cell__body">
+                <div class="cell-top">
+                  <span class="cell-badge">INTERP</span>
+                  <span class="cell-num hud-label">04</span>
+                </div>
+                <h3 class="cell-title" data-en="Poisson &amp; Spectral GridFill" data-zh="Poisson 与球谐缺测填充">Poisson &amp; Spectral GridFill</h3>
+                <p class="cell-desc" data-en="Physically consistent gap filling over masked reanalysis fields, GPCP comparisons, and wind-vector reconstruction." data-zh="针对缺测再分析场的物理一致性填充、GPCP 对比与重构风场矢量检验。">Physically consistent gap filling over masked reanalysis fields, GPCP comparisons, and wind-vector reconstruction.</p>
+              </div>
+            </a>
+
+            <a class="hairline-cell tut-cell" href="tutorials/skyborn_plot_gallery.html">
+              <div class="tut-card-media">
+                <img src="assets/figures/plot_gallery_curly_vector_calibrated.png" alt="skyborn.plot calibrated curly vectors, arrow contours, and stippling" loading="lazy" />
+              </div>
+              <div class="tut-cell__body">
+                <div class="cell-top">
+                  <span class="cell-badge">PLOTTING</span>
+                  <span class="cell-num hud-label">05</span>
+                </div>
+                <h3 class="cell-title" data-en="skyborn.plot Gallery" data-zh="skyborn.plot 出版级绘图">skyborn.plot Gallery</h3>
+                <p class="cell-desc" data-en="Cross-panel ref_length_px curly vectors, directional arrow contours, shadow_contourf, scatter, and gradient_fill_between." data-zh="跨子图 ref_length_px 弯曲矢量、箭头等值线、阴影填充、屏幕抽稀打点与渐变填色。">Cross-panel ref_length_px curly vectors, directional arrow contours, shadow_contourf, scatter, and gradient_fill_between.</p>
+              </div>
+            </a>
+
+            <a class="hairline-cell tut-cell" href="tutorials/ecs_emergent_constraints.html">
+              <div class="tut-card-media">
+                <img src="assets/figures/ecs_emergent_constraint_nature.png" alt="CMIP6 emergent constraint on Equilibrium Climate Sensitivity" loading="lazy" />
+              </div>
+              <div class="tut-cell__body">
+                <div class="cell-top">
+                  <span class="cell-badge">CONSTRAINTS</span>
+                  <span class="cell-num hud-label">06</span>
+                </div>
+                <h3 class="cell-title" data-en="Emergent Constraints" data-zh="涌现约束不确定度缩减">Emergent Constraints</h3>
+                <p class="cell-desc" data-en="CMIP6 historical warming vs. ECS constraints, Bayesian posterior PDFs with gradient_fill_between, and SSP spread reduction." data-zh="基于 CMIP6 历史增暖与 ECS 观测涌现约束、gradient_fill_between 后验密度与 SSP 预估不确定度缩减。">CMIP6 historical warming vs. ECS constraints, Bayesian posterior PDFs with gradient_fill_between, and SSP spread reduction.</p>
+              </div>
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 07 / GET SKYBORN -->
+    <section id="get-it" class="section-band" data-anchor-label="GET IT" data-anchor-label-zh="快速安装">
+      <div class="rail">
+        <div class="rail-ticks" aria-hidden="true">
+          <span class="tick tick--left"></span>
+          <span class="tick tick--right"></span>
+        </div>
+        <div class="eyebrow-bar">
+          <span class="eyebrow-bar__left hud-label" data-i18n="eye.getit">07 / GET SKYBORN</span>
+          <span class="eyebrow-bar__right hud-label" data-i18n="eye.getitMeta">PYPI · RTD · GITHUB PAGES · ZENODO</span>
+        </div>
+
+        <div class="section-body">
+          <div class="section-head">
+            <h2 class="display-title" data-i18n="get.title">Install <span class="accent">in seconds.</span></h2>
+            <p class="section-lead" data-i18n="get.lead">Prebuilt wheels across Python 3.9–3.15 with zero compiler dependencies.</p>
+          </div>
+
+          <div class="split-grid">
+            <div class="split-panel">
+              <h3 class="split-panel__head hud-label" data-i18n="get.pkgHead">PYTHON PACKAGE &amp; EXTRAS</h3>
+              <div class="install-box">
+                <code id="install-cmd" class="install-cmd">pip install skyborn</code>
+                <button type="button" id="copy-install-btn" class="invert-block hud-label" data-i18n="btn.copy">COPY</button>
+              </div>
+              <div class="install-alt">
+                <div class="install-alt__bar">
+                  <span class="hud-label" data-i18n="get.altLabel">OPTIONAL EXTRAS &amp; SOURCE INSTALL</span>
+                  <button type="button" id="copy-alt-btn" class="copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+                </div>
+                <pre class="install-alt__pre"><code id="install-alt-cmd">pip install "skyborn[cdo]"    # Bundled CDO CLI binary
+pip install "skyborn[grib]"   # Optional cfgrib + eccodes
+pip install git+https://github.com/skyborn-org/Skyborn.git</code></pre>
+              </div>
+            </div>
+
+            <div class="split-panel">
+              <h3 class="split-panel__head hud-label" data-i18n="get.resHead">DOCUMENTATION &amp; CITATION</h3>
+              <div class="spec-list">
+                <div class="spec-row">
+                  <span class="spec-row__key">Read the Docs</span>
+                  <span class="spec-row__val">Deploys static <code>docs/</code> via <code>.readthedocs.yaml</code></span>
+                </div>
+                <div class="spec-row">
+                  <span class="spec-row__key">GitHub Pages</span>
+                  <span class="spec-row__val"><code>.nojekyll</code> + <code>docs-pages.yml</code> on push to <code>main</code></span>
+                </div>
+                <div class="spec-row">
+                  <span class="spec-row__key">Zenodo DOI</span>
+                  <span class="spec-row__val"><a href="https://doi.org/10.5281/zenodo.18075252" target="_blank" rel="noopener noreferrer"><code>10.5281/zenodo.18075252</code> ↗</a></span>
+                </div>
+                <div class="spec-row">
+                  <span class="spec-row__key">Tutorial Repo</span>
+                  <span class="spec-row__val"><a href="https://github.com/skyborn-org/skyborn-tutorials" target="_blank" rel="noopener noreferrer"><code>skyborn-org/skyborn-tutorials</code> ↗</a></span>
+                </div>
+              </div>
+
+              <div class="get-links">
+                <a href="api.html" class="invert-block invert-block--primary hud-label" data-i18n="get.apiBtn">API REFERENCE →</a>
+                <a href="tutorials.html" class="invert-block hud-label" data-i18n="get.tutBtn">TUTORIALS →</a>
+                <a href="changelog.html" class="invert-block hud-label" data-i18n="get.chgBtn">CHANGELOG →</a>
+                <a href="https://github.com/skyborn-org/Skyborn" class="invert-block hud-label" target="_blank" rel="noopener noreferrer" data-i18n="get.repoBtn">GITHUB REPO ↗</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Architectural Footer -->
+  <footer class="site-footer">
+    <div class="rail">
+      <div class="rail-ticks" aria-hidden="true">
+        <span class="tick tick--left"></span>
+        <span class="tick tick--right"></span>
+      </div>
+      <div class="footer-inner">
+        <div class="footer-brand">
+          <img src="assets/skyborn-tile-icon.svg?v=0.5.2" alt="Skyborn icon" width="20" height="20" />
+          <span class="hud-label" data-i18n="foot.copy">SKYBORN V0.5.1 · BSD-3-CLAUSE · SKYBORN-ORG</span>
+        </div>
+        <div class="footer-links hud-label">
+          <a href="api.html" data-i18n="foot.api">API</a>
+          <a href="tutorials.html" data-i18n="foot.tut">TUTORIALS</a>
+          <a href="changelog.html" data-i18n="foot.chg">CHANGELOG</a>
+          <a href="https://github.com/skyborn-org/Skyborn" target="_blank" rel="noopener noreferrer">GITHUB</a>
+          <a href="https://github.com/skyborn-org/Skyborn/issues" target="_blank" rel="noopener noreferrer" data-i18n="foot.issues">ISSUES</a>
+          <a href="#skyborn" data-i18n="foot.top">TOP ↑</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Interactive Right-Hand Vertical Scroll Ruler (Desktop >= 1024px) -->
+  <div id="ruler-labels" class="ruler-labels" aria-label="Section shortcuts"></div>
+  <div
+    id="scroll-ruler"
+    class="scroll-ruler"
+    role="scrollbar"
+    aria-label="Page scroll ruler"
+    aria-orientation="vertical"
+    aria-valuemin="0"
+    aria-valuemax="100"
+    aria-valuenow="0"
+    tabindex="0"
+  >
+    <div id="ruler-track" class="ruler-track">
+      <div id="ruler-viewport-band" class="ruler-viewport-band"></div>
+      <div id="ruler-tape" class="ruler-tape"></div>
+      <div id="ruler-scrub-bar" class="ruler-scrub-bar" aria-hidden="true"></div>
+      <div id="ruler-needle" class="ruler-needle">
+        <div id="ruler-odometer" class="ruler-odometer" aria-hidden="true"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js?v=0.5.1"></script>
+</body>
+</html>
