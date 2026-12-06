@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Skyborn v0.5.2 Docs — Theme Switcher, Bilingual EN/中文,
+   Skyborn v0.5.3 Docs — Theme Switcher, Bilingual EN/中文,
    4-Preset Interactive Split Live Stage, Marquee, Code Explorer,
    API Filter & Interactive Right-Hand Vertical Scroll Ruler
    BSD-3-Clause
@@ -20,7 +20,7 @@
       'nav.changelog': 'CHANGELOG ↗',
       'nav.getit': 'GET IT',
       'eye.skyborn': '01 / SKYBORN',
-      'eye.skybornMeta': 'PURE PYTHON + PURE RUST · V0.5.2',
+      'eye.skybornMeta': 'PURE PYTHON + PURE RUST · V0.5.3',
       'hero.title': 'Climate science, <em class="accent">accelerated</em> in Rust.',
       'hero.sub': 'Pure-Python orchestration toolkit (py3-none-any) powered by Pure-Rust extensions for spectral transforms, Mann–Kendall trends, atmospheric thermodynamics, regridding, and publication-grade plotting.',
       'hero.ctaInstall': 'PIP INSTALL SKYBORN',
@@ -101,23 +101,23 @@
       'get.tutBtn': 'TUTORIALS →',
       'get.chgBtn': 'CHANGELOG →',
       'get.repoBtn': 'GITHUB REPO ↗',
-      'foot.copy': 'SKYBORN V0.5.2 · BSD-3-CLAUSE · SKYBORN-ORG',
+      'foot.copy': 'SKYBORN V0.5.3 · BSD-3-CLAUSE · SKYBORN-ORG',
       'foot.api': 'API',
       'foot.tut': 'TUTORIALS',
       'foot.chg': 'CHANGELOG',
       'foot.issues': 'ISSUES',
       'foot.top': 'TOP ↑',
       /* Subpages */
-      'api.eye': 'API REFERENCE · V0.5.2',
+      'api.eye': 'API REFERENCE · V0.5.3',
       'api.eyeMeta': '9 SUBMODULES · PURE-PYTHON + RUST',
       'api.title': 'Complete <span class="accent">API surface.</span>',
-      'api.lead': 'Authoritative reference for every public namespace in skyborn 0.5.2.',
+      'api.lead': 'Authoritative reference for every public namespace in skyborn 0.5.3.',
       'tutpage.eye': 'TUTORIALS & GALLERY',
       'tutpage.eyeMeta': 'SKYBORN-TUTORIALS · ERA5 · GPCP',
       'tutpage.title': 'Applied <span class="accent">climate workflows.</span>',
       'tutpage.lead': 'Curated scientific notebooks pairing Skyborn computational cores with skyborn.plot publication figures.',
       'chg.eye': 'RELEASE HISTORY',
-      'chg.eyeMeta': 'CHANGELOG · V0.3.6 – V0.5.2',
+      'chg.eyeMeta': 'CHANGELOG · V0.3.6 – V0.5.3',
       'chg.title': 'Version <span class="accent">changelog.</span>',
       'chg.lead': 'Evolution from monolithic extensions to Pure-Python orchestration over three Pure-Rust crates.'
     },
@@ -132,7 +132,7 @@
       'nav.changelog': '更新日志 ↗',
       'nav.getit': '快速安装',
       'eye.skyborn': '01 / SKYBORN',
-      'eye.skybornMeta': '纯 PYTHON 编排 + 纯 RUST 内核 · V0.5.2',
+      'eye.skybornMeta': '纯 PYTHON 编排 + 纯 RUST 内核 · V0.5.3',
       'hero.title': '气候科学计算，<em class="accent">纯 Rust 原生加速</em>。',
       'hero.sub': '纯 Python 通用编排层（py3-none-any），底层由三大纯 Rust 扩展引擎驱动：球谐变换、Mann–Kendall 批量检验、热带气旋热力诊断、网格插值与出版级流线绘图。',
       'hero.ctaInstall': 'PIP INSTALL SKYBORN',
@@ -213,23 +213,23 @@
       'get.tutBtn': '教程中心 →',
       'get.chgBtn': '更新日志 →',
       'get.repoBtn': 'GITHUB 仓库 ↗',
-      'foot.copy': 'SKYBORN V0.5.2 · BSD-3-CLAUSE · SKYBORN-ORG',
+      'foot.copy': 'SKYBORN V0.5.3 · BSD-3-CLAUSE · SKYBORN-ORG',
       'foot.api': 'API 文档',
       'foot.tut': '教程中心',
       'foot.chg': '更新日志',
       'foot.issues': '问题反馈',
       'foot.top': '顶部 ↑',
       /* Subpages */
-      'api.eye': 'API 参考手册 · V0.5.2',
+      'api.eye': 'API 参考手册 · V0.5.3',
       'api.eyeMeta': '9 大核心模块 · PURE-PYTHON + RUST',
       'api.title': '完整 <span class="accent">API 参考。</span>',
-      'api.lead': 'Skyborn 0.5.2 全部公开模块、类与函数签名速查。',
+      'api.lead': 'Skyborn 0.5.3 全部公开模块、类与函数签名速查。',
       'tutpage.eye': '科研教程与绘图示例',
       'tutpage.eyeMeta': 'SKYBORN-TUTORIALS · ERA5 · GPCP',
       'tutpage.title': '实战 <span class="accent">气候分析工作流。</span>',
       'tutpage.lead': '结合真实再分析资料与 skyborn.plot 出版级绘图组件的可复现 Notebook 教程。',
       'chg.eye': '版本演进历史',
-      'chg.eyeMeta': '更新日志 · V0.3.6 – V0.5.2',
+      'chg.eyeMeta': '更新日志 · V0.3.6 – V0.5.3',
       'chg.title': '版本 <span class="accent">更新日志。</span>',
       'chg.lead': '从单体扩展演进为纯 Python 编排 + 三大纯 Rust 计算内核。'
     }
@@ -600,7 +600,7 @@
 
     split.innerHTML =
       '<div class="stage-pane stage-pane--term stage-animate">' +
-        '<div class="stage-pane-label"><span>PYTHON</span><span>skyborn v0.5.2</span></div>' +
+        '<div class="stage-pane-label"><span>PYTHON</span><span>skyborn v0.5.3</span></div>' +
         '<pre class="stage-cmd"><code>' + highlightPython(data.cmd) + '</code></pre>' +
         '<pre class="stage-out"><code>' + escapeHtml(data.out) + '</code></pre>' +
       '</div>' +
