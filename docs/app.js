@@ -56,9 +56,9 @@
       'arch.lead': 'Every skyborn.* call preserves familiar NumPy and xarray ergonomics while dispatching hot loops to compiled Rust cores.',
       'arch.plateCap': 'FIG 01 · SKYBORN ECOSYSTEM ARCHITECTURE — PY3-NONE-ANY ORCHESTRATION OVER THREE RUST CRATES',
       'eye.benchmarks': '04 / BENCHMARKS',
-      'eye.benchmarksMeta': 'APPLE M5 ARM64 · 28-CORE X86_64',
+      'eye.benchmarksMeta': 'PURE-RUST CORES · ZERO-COPY PYTHON',
       'bench.title': 'Up to 633× faster. <span class="accent">Exact parity.</span>',
-      'bench.lead': 'Verified median wall-clock speedups comparing Pure-Rust backends and Wave-1 Python wrappers against pymannkendall, tcpyPI, and 0.5.1 baselines.',
+      'bench.lead': 'Verified median wall-clock speedups comparing Skyborn Pure-Rust kernels and zero-copy Python wrappers against pymannkendall, tcpyPI, legacy Fortran/C, and prior releases.',
       'bench.s1Label': 'MK HAMED–RAO',
       'bench.s1Sub': '0.63 ms vs 400.96 ms (pymannkendall)',
       'bench.s2Label': 'ROF MONTE CARLO',
@@ -67,8 +67,8 @@
       'bench.s3Sub': '0.158 ms vs 8.20 ms (200×39 creg)',
       'bench.s4Label': 'LANCZOS 1D & COLD PLOT',
       'bench.s4Sub': '23.92× batch · 16.90× lazy plot import',
-      'bench.plateCap': 'FIG 02 · PURE-RUST CORES (APPLE M5) & WAVE-1 WRAPPERS (28-CORE X86_64)',
-      'bench.note': 'PURE-RUST CORES VERIFIED ON APPLE M5 (ARM64, 10-CORE) · WAVE-1 WRAPPERS VERIFIED ON 28-CORE X86_64 AGAINST SKYBORN 0.5.1',
+      'bench.plateCap': 'FIG 02 · PURE-RUST KERNELS & ZERO-COPY PYTHON BENCHMARKS',
+      'bench.note': 'MEDIAN WALL-CLOCK SPEEDUPS VERIFIED WITH FULL NUMERICAL PARITY AGAINST REFERENCE IMPLEMENTATIONS AND PRIOR RELEASES',
       'btab.kernel': 'Kernel / Workload',
       'btab.skyborn': 'Skyborn Rust',
       'btab.baseline': 'Baseline',
@@ -168,9 +168,9 @@
       'arch.lead': '保留熟悉的 NumPy 与 xarray 科学工作流，将全部计算密集与几何追踪热路径无缝下沉至 Rust。',
       'arch.plateCap': 'FIG 01 · SKYBORN 生态架构 — PY3-NONE-ANY 编排层与三大纯 RUST 核心包',
       'eye.benchmarks': '04 / 性能基准',
-      'eye.benchmarksMeta': 'APPLE M5 ARM64 · 28 核 X86_64',
+      'eye.benchmarksMeta': '纯 RUST 内核 · 零拷贝 PYTHON',
       'bench.title': '最高提速 633 倍，<span class="accent">数值严格对齐。</span>',
-      'bench.lead': '实测验证纯 Rust 内核及 Wave-1 Python 包装层优化对比 pymannkendall、tcpyPI 与 0.5.1 基线的中位耗时与加速比。',
+      'bench.lead': '中位耗时实测加速比，展示 Skyborn 纯 Rust 内核与零拷贝 Python 编排层相对 pymannkendall、tcpyPI、旧版 Fortran/C 及早期版本的性能提升。',
       'bench.s1Label': 'MK HAMED–RAO',
       'bench.s1Sub': '0.63 ms 对比 400.96 ms (pymannkendall)',
       'bench.s2Label': 'ROF 蒙特卡洛',
@@ -179,8 +179,8 @@
       'bench.s3Sub': '0.158 ms 对比 8.20 ms (200×39 creg)',
       'bench.s4Label': 'LANCZOS 与 PLOT 冷启动',
       'bench.s4Sub': '批处理 23.92× · 惰性导入 16.90×',
-      'bench.plateCap': 'FIG 02 · 纯 RUST 内核 (APPLE M5) 与 WAVE-1 包装层实测 (28 核 X86_64)',
-      'bench.note': '纯 RUST 内核基于 APPLE M5 (ARM64) 实测 · WAVE-1 优化基于 28 核 X86_64 对比 SKYBORN 0.5.1 基线实测',
+      'bench.plateCap': 'FIG 02 · 纯 RUST 内核与零拷贝 PYTHON 性能基准',
+      'bench.note': '所有中位耗时加速比均在严格数值一致性校验下对比参考实现与早期版本实测',
       'btab.kernel': '计算核 / 负载规模',
       'btab.skyborn': 'Skyborn Rust',
       'btab.baseline': '对比基线',
@@ -563,7 +563,7 @@
 
     var benchPlate = document.getElementById('bench-plate');
     if (benchPlate) {
-      benchPlate.src = isDark ? 'assets/benchmarks-dark.svg' : 'assets/benchmarks.svg';
+      benchPlate.src = isDark ? 'assets/benchmarks-dark.svg?v=0.5.2' : 'assets/benchmarks.svg?v=0.5.2';
     }
 
     var icon = document.getElementById('theme-icon');

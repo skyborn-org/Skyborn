@@ -462,14 +462,14 @@ pre {
    ========================================================================== */
 
 .hero-emblem {
-  width: 128px;
-  height: 128px;
+  width: min(360px, 84vw);
+  height: auto;
   margin-bottom: 24px;
-  filter: drop-shadow(0 12px 24px rgba(13, 79, 139, 0.24));
+  filter: drop-shadow(0 6px 16px rgba(0, 102, 255, 0.14));
 }
 
 [data-theme="dark"] .hero-emblem {
-  filter: drop-shadow(0 12px 26px rgba(0, 0, 0, 0.45));
+  filter: drop-shadow(0 6px 18px rgba(30, 144, 255, 0.24));
 }
 
 .hero-tag {
@@ -1838,8 +1838,8 @@ html[data-ruler-scrub="on"] {
   }
 
   .hero-emblem {
-    width: 96px;
-    height: 96px;
+    width: min(260px, 78vw);
+    height: auto;
     margin-bottom: 20px;
   }
 

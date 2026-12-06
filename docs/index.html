@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Skyborn v0.5.1 — Pure-Python Climate Science, Accelerated in Rust</title>
   <meta name="description" content="Skyborn is a Pure-Python climate data analysis toolkit powered by Pure-Rust extensions (skyborn-backend, skyborn-spharm, skyborn-plot) for spectral transforms, Mann-Kendall trends, thermodynamics, regridding, and Cartopy plotting." />
-  <link rel="icon" type="image/svg+xml" href="assets/skyborn-tile-icon.svg?v=0.5.1" />
+  <link rel="icon" type="image/svg+xml" href="assets/skyborn-tile-icon.svg?v=0.5.2" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -29,7 +29,7 @@
     <div class="rail topbar-inner">
       <div class="topbar-left">
         <a href="#skyborn" class="brand-cell" aria-label="Skyborn home">
-          <img src="assets/skyborn-tile-icon.svg?v=0.5.1" alt="Skyborn" width="26" height="26" />
+          <img src="assets/skyborn-tile-icon.svg?v=0.5.2" alt="Skyborn" width="26" height="26" />
         </a>
         <nav class="topbar-nav" aria-label="Primary navigation">
           <a href="#skyborn" class="nav-link hud-label is-active" data-section="skyborn" data-i18n="nav.overview">OVERVIEW</a>
@@ -70,11 +70,7 @@
         </div>
 
         <div class="section-body section-body--hero">
-          <img class="hero-emblem" src="assets/skyborn-logo.svg?v=0.5.1" alt="Skyborn atmospheric emblem" width="128" height="128" />
-
-          <div class="hero-tag">
-            <span class="hero-tag__name">Sky<span class="hero-tag__accent">born</span></span>
-          </div>
+          <img class="hero-emblem" src="assets/skyborn-logo.svg?v=0.5.2" alt="Skyborn logo" width="360" height="82" />
 
           <h1 class="display-title display-title--hero" data-i18n="hero.title">
             Climate science, <em class="accent">accelerated</em> in Rust.
@@ -241,13 +237,13 @@
         </div>
         <div class="eyebrow-bar">
           <span class="eyebrow-bar__left hud-label" data-i18n="eye.benchmarks">04 / BENCHMARKS</span>
-          <span class="eyebrow-bar__right hud-label" data-i18n="eye.benchmarksMeta">APPLE M5 ARM64 · 28-CORE X86_64</span>
+          <span class="eyebrow-bar__right hud-label" data-i18n="eye.benchmarksMeta">PURE-RUST CORES · ZERO-COPY PYTHON</span>
         </div>
 
         <div class="section-body">
           <div class="section-head">
             <h2 class="display-title" data-i18n="bench.title">Up to 633× faster. <span class="accent">Exact parity.</span></h2>
-            <p class="section-lead" data-i18n="bench.lead">Verified median wall-clock speedups comparing Pure-Rust backends and Wave-1 Python wrappers against pymannkendall, tcpyPI, and 0.5.1 baselines.</p>
+            <p class="section-lead" data-i18n="bench.lead">Verified median wall-clock speedups comparing Skyborn Pure-Rust kernels and zero-copy Python wrappers against pymannkendall, tcpyPI, legacy Fortran/C, and prior releases.</p>
           </div>
 
           <div class="bench-strip" aria-label="Verified benchmark highlights">
@@ -274,13 +270,13 @@
           </div>
 
           <figure class="plate-frame plate-frame--spaced">
-            <figcaption class="plate-caption hud-label" data-i18n="bench.plateCap">FIG 02 · PURE-RUST CORES (APPLE M5) &amp; WAVE-1 WRAPPERS (28-CORE X86_64)</figcaption>
+            <figcaption class="plate-caption hud-label" data-i18n="bench.plateCap">FIG 02 · PURE-RUST KERNELS &amp; ZERO-COPY PYTHON BENCHMARKS</figcaption>
             <div class="plate-inner">
-              <img id="bench-plate" src="assets/benchmarks.svg" alt="Skyborn Pure-Rust and Wave-1 Python wrapper benchmarks" width="900" height="360" loading="lazy" />
+              <img id="bench-plate" src="assets/benchmarks.svg?v=0.5.2" alt="Skyborn Pure-Rust kernel and zero-copy Python wrapper benchmarks" width="900" height="360" loading="lazy" />
             </div>
           </figure>
 
-          <p class="bench-note hud-label" data-i18n="bench.note">PURE-RUST CORES VERIFIED ON APPLE M5 (ARM64, 10-CORE) · WAVE-1 WRAPPERS VERIFIED ON 28-CORE X86_64 AGAINST SKYBORN 0.5.1</p>
+          <p class="bench-note hud-label" data-i18n="bench.note">MEDIAN WALL-CLOCK SPEEDUPS VERIFIED WITH FULL NUMERICAL PARITY AGAINST REFERENCE IMPLEMENTATIONS AND PRIOR RELEASES</p>
 
           <div class="table-wrap">
             <table class="data-table">
@@ -304,21 +300,21 @@
                 <tr>
                   <td><code>ROF.calculate_uncertainty</code> (4,000 samples)</td>
                   <td class="num val-strong">11.37 ms</td>
-                  <td class="num">6231.23 ms (0.5.1, 28c x86_64)</td>
+                  <td class="num">6231.23 ms (prior release)</td>
                   <td class="num">max diff 0.0</td>
                   <td class="num val-teal">548.20×</td>
                 </tr>
                 <tr>
                   <td><code>ROF.PreProcess.creg</code> (Ledoit–Wolf, 200×39)</td>
                   <td class="num val-strong">0.158 ms</td>
-                  <td class="num">8.20 ms (0.5.1, 28c x86_64)</td>
+                  <td class="num">8.20 ms (prior release)</td>
                   <td class="num">max rel 1.69e−15</td>
                   <td class="num val-teal">52.05×</td>
                 </tr>
                 <tr>
                   <td><code>cape_grid</code> (11×64×128)</td>
                   <td class="num val-strong">7.74 ms</td>
-                  <td class="num">382.03 ms (legacy 0.1.0)</td>
+                  <td class="num">382.03 ms (legacy Fortran/C)</td>
                   <td class="num">exact parity</td>
                   <td class="num val-teal">49.39×</td>
                 </tr>
@@ -332,35 +328,35 @@
                 <tr>
                   <td><code>ConservativeRegridder</code> (12×360×181)</td>
                   <td class="num val-strong">2.92 ms</td>
-                  <td class="num">74.39 ms (legacy 0.1.0)</td>
+                  <td class="num">74.39 ms (legacy Fortran/C)</td>
                   <td class="num">area-conserving</td>
                   <td class="num val-teal">25.46×</td>
                 </tr>
                 <tr>
                   <td><code>lanczos</code> 1D batch / 3D reflect</td>
                   <td class="num val-strong">6.78 / 1.64 ms</td>
-                  <td class="num">162.26 / 23.61 ms (0.5.1)</td>
+                  <td class="num">162.26 / 23.61 ms (prior release)</td>
                   <td class="num">max diff 0.0</td>
                   <td class="num val-teal">23.92× / 14.44×</td>
                 </tr>
                 <tr>
                   <td><code>import skyborn.plot</code> (cold lazy import)</td>
                   <td class="num val-strong">95.52 ms</td>
-                  <td class="num">1613.93 ms (0.5.1)</td>
+                  <td class="num">1613.93 ms (prior release)</td>
                   <td class="num">full API parity</td>
                   <td class="num val-teal">16.90×</td>
                 </tr>
                 <tr>
                   <td><code>regrid_dataset</code> 4D (bilinear / conserv., 12×5×72×36)</td>
                   <td class="num val-strong">2.77 / 3.18 ms</td>
-                  <td class="num">12.03 / 11.32 ms (0.5.1)</td>
+                  <td class="num">12.03 / 11.32 ms (prior release)</td>
                   <td class="num">max diff 0.0</td>
                   <td class="num val-teal">4.34× / 3.56×</td>
                 </tr>
                 <tr>
                   <td><code>geostrophic_wind</code> (yxt, 73×144×24)</td>
                   <td class="num val-strong">0.835 ms</td>
-                  <td class="num">2.639 ms (0.5.1)</td>
+                  <td class="num">2.639 ms (prior release)</td>
                   <td class="num">float64 parity</td>
                   <td class="num val-teal">3.16×</td>
                 </tr>
@@ -604,7 +600,7 @@ pip install git+https://github.com/skyborn-org/Skyborn.git</code></pre>
       </div>
       <div class="footer-inner">
         <div class="footer-brand">
-          <img src="assets/skyborn-tile-icon.svg?v=0.5.1" alt="Skyborn icon" width="20" height="20" />
+          <img src="assets/skyborn-tile-icon.svg?v=0.5.2" alt="Skyborn icon" width="20" height="20" />
           <span class="hud-label" data-i18n="foot.copy">SKYBORN V0.5.1 · BSD-3-CLAUSE · SKYBORN-ORG</span>
         </div>
         <div class="footer-links hud-label">
