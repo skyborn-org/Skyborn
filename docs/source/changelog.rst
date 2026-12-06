@@ -1,7 +1,25 @@
 Changelog
 =========
 
-Version 0.5.2 (Current)
+Version 0.5.3 (Current)
+-----------------------
+
+**Linux aarch64 Wheels, Python 3.10+ Modernization & Compatibility Fixes**
+
+* **Linux aarch64 Prebuilt Stack**: Updated minimum backend dependencies to
+  ``skyborn-plot>=0.2.3``, ``skyborn-spharm>=0.2.2``, and
+  ``skyborn-backend>=0.2.4``, bringing native ``manylinux2014_aarch64`` wheels
+  across Python 3.10--3.15 alongside ``manylinux2014_x86_64``, macOS
+  (``arm64`` / ``x86_64``), and Windows (``win_amd64``).
+* **Python 3.10+ & Modernized Typing**: Raised minimum Python version to
+  ``>=3.10`` and migrated public and internal modules to native PEP 585 / PEP
+  604 type annotations.
+* **Windspharm & Plotting Fixes**: Fixed ``skyborn.windspharm`` compatibility
+  with flat four-tuple gradient returns from ``skyborn-spharm>=0.2.1`` and
+  included native array-layout, vector-key scaling, and axes aspect refresh
+  fixes from ``skyborn-plot``.
+
+Version 0.5.2
 -----------------------
 
 **Backend Performance Optimizations, Cartopy Plotting Fixes & Documentation Refresh**
