@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=Geist+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="../styles.css?v=0.5.1" />
+  <link rel="stylesheet" href="../styles.css?v=0.5.3" />
   <script>
     (function () {
       try {
@@ -91,39 +91,13 @@ import cartopy.feature as cfeature
 from cartopy.util import add_cyclic_point
 import cmaps
 
-# Publication-grade Nature/Science styling (clean sans-serif, regular weight, crisp hairlines)
-plt.rcParams.update({
-    &quot;font.family&quot;: &quot;sans-serif&quot;,
-    &quot;font.sans-serif&quot;: [&quot;Liberation Sans&quot;, &quot;Nimbus Sans&quot;, &quot;Arial&quot;, &quot;Helvetica&quot;, &quot;DejaVu Sans&quot;],
-    &quot;font.size&quot;: 9.5,
-    &quot;font.weight&quot;: &quot;normal&quot;,
-    &quot;axes.titlesize&quot;: 10.5,
-    &quot;axes.titleweight&quot;: &quot;normal&quot;,
-    &quot;axes.labelsize&quot;: 9.5,
-    &quot;axes.labelweight&quot;: &quot;normal&quot;,
-    &quot;axes.linewidth&quot;: 0.7,
-    &quot;xtick.labelsize&quot;: 8.5,
-    &quot;ytick.labelsize&quot;: 8.5,
-    &quot;xtick.major.width&quot;: 0.65,
-    &quot;ytick.major.width&quot;: 0.65,
-    &quot;xtick.major.size&quot;: 3.5,
-    &quot;ytick.major.size&quot;: 3.5,
-    &quot;legend.fontsize&quot;: 8.5,
-    &quot;legend.frameon&quot;: False,
-    &quot;mathtext.fontset&quot;: &quot;stixsans&quot;,
-    &quot;axes.unicode_minus&quot;: False,
-    &quot;savefig.dpi&quot;: 300,
-    &quot;savefig.bbox&quot;: &quot;tight&quot;,
-    &quot;savefig.facecolor&quot;: &quot;white&quot;,
-})
-
 DATA_DIR = Path(&quot;../data&quot;)
 FIG_DIR = Path(&quot;figures&quot;)
 FIG_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def style_map_axes(ax, *, land_color=&quot;#f0efe9&quot;, coast_color=&quot;#3b3b3b&quot;, coast_lw=0.55, gridlines=False):
-    &quot;&quot;&quot;Apply crisp publication-grade Cartopy styling.&quot;&quot;&quot;
+    &quot;&quot;&quot;Apply clean Cartopy coastlines, land mask, and frame.&quot;&quot;&quot;
     ax.add_feature(cfeature.LAND, facecolor=land_color, edgecolor=&quot;none&quot;, zorder=1)
     ax.coastlines(resolution=&quot;110m&quot;, linewidth=coast_lw, color=coast_color, zorder=4)
     for spine in ax.spines.values():
@@ -136,11 +110,12 @@ def style_map_axes(ax, *, land_color=&quot;#f0efe9&quot;, coast_color=&quot;#3b3
 
 
 def despine_axes(ax):
-    &quot;&quot;&quot;Clean Nature-style top/right spine removal for 1D and XY plots.&quot;&quot;&quot;
+    &quot;&quot;&quot;Hide top and right spines and format axis ticks.&quot;&quot;&quot;
     ax.spines[&quot;top&quot;].set_visible(False)
     ax.spines[&quot;right&quot;].set_visible(False)
     ax.spines[&quot;left&quot;].set_linewidth(0.75)
     ax.spines[&quot;bottom&quot;].set_linewidth(0.75)
+    ax.tick_params(labelsize=8.5, width=0.65, length=3.5)
 
 
 def save_figure(fig, filename: str, dpi: int = 300):
@@ -358,6 +333,6 @@ GPCP gap RMSE (initzonal=True):  2.214 mm day^-1</code></pre>
     </div>
   </div>
 
-  <script src="../app.js?v=0.5.1"></script>
+  <script src="../app.js?v=0.5.3"></script>
 </body>
 </html>
