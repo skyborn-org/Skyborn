@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=Geist+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="../styles.css?v=0.5.1" />
+  <link rel="stylesheet" href="../styles.css?v=0.5.3" />
   <script>
     (function () {
       try {
@@ -64,7 +64,7 @@
           <div class="nb-wrap">
             <div class="nb-md">
 <h1>Publication-Grade Climate Visualization with <code>skyborn.plot</code></h1>
-<p>This gallery showcases <strong>every core visualization primitive in <code>skyborn.plot</code></strong> (<code>skyborn-plot</code>) on real <strong>ERA5</strong> and <strong>GPCP</strong> datasets with <em>Nature</em>-grade typography and Cartopy styling:</p>
+<p>This gallery showcases <strong>every core visualization primitive in <code>skyborn.plot</code></strong> (<code>skyborn-plot</code>) on real <strong>ERA5</strong> and <strong>GPCP</strong> datasets with clean Cartopy typography and panel layouts:</p>
 <ol>
 <li><strong><code>curly_vector</code> + <code>curly_vector_key</code> with <code>ref_length_px</code></strong>: Cross-subplot pixel-calibrated curved vectors across mismatched aspect ratios (<code>East Asian Winter Monsoon</code> vs. <code>North Atlantic Storm Track</code>)</li>
 <li><strong><code>arrow_contour</code> + <code>arrow_contour_clabel</code></strong>: Directional streamlines on both <code>200 hPa</code> global streamfunction and <code>(lat, pressure)</code> meridional mass overturning circulation (<code>1000–50 hPa</code>)</li>
@@ -91,39 +91,13 @@ import cartopy.feature as cfeature
 from cartopy.util import add_cyclic_point
 import cmaps
 
-# Publication-grade Nature/Science styling (clean sans-serif, regular weight, crisp hairlines)
-plt.rcParams.update({
-    &quot;font.family&quot;: &quot;sans-serif&quot;,
-    &quot;font.sans-serif&quot;: [&quot;Liberation Sans&quot;, &quot;Nimbus Sans&quot;, &quot;Arial&quot;, &quot;Helvetica&quot;, &quot;DejaVu Sans&quot;],
-    &quot;font.size&quot;: 9.5,
-    &quot;font.weight&quot;: &quot;normal&quot;,
-    &quot;axes.titlesize&quot;: 10.5,
-    &quot;axes.titleweight&quot;: &quot;normal&quot;,
-    &quot;axes.labelsize&quot;: 9.5,
-    &quot;axes.labelweight&quot;: &quot;normal&quot;,
-    &quot;axes.linewidth&quot;: 0.7,
-    &quot;xtick.labelsize&quot;: 8.5,
-    &quot;ytick.labelsize&quot;: 8.5,
-    &quot;xtick.major.width&quot;: 0.65,
-    &quot;ytick.major.width&quot;: 0.65,
-    &quot;xtick.major.size&quot;: 3.5,
-    &quot;ytick.major.size&quot;: 3.5,
-    &quot;legend.fontsize&quot;: 8.5,
-    &quot;legend.frameon&quot;: False,
-    &quot;mathtext.fontset&quot;: &quot;stixsans&quot;,
-    &quot;axes.unicode_minus&quot;: False,
-    &quot;savefig.dpi&quot;: 300,
-    &quot;savefig.bbox&quot;: &quot;tight&quot;,
-    &quot;savefig.facecolor&quot;: &quot;white&quot;,
-})
-
 DATA_DIR = Path(&quot;../data&quot;)
 FIG_DIR = Path(&quot;figures&quot;)
 FIG_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def style_map_axes(ax, *, land_color=&quot;#f0efe9&quot;, coast_color=&quot;#3b3b3b&quot;, coast_lw=0.55, gridlines=False):
-    &quot;&quot;&quot;Apply crisp publication-grade Cartopy styling.&quot;&quot;&quot;
+    &quot;&quot;&quot;Apply clean Cartopy coastlines, land mask, and frame.&quot;&quot;&quot;
     ax.add_feature(cfeature.LAND, facecolor=land_color, edgecolor=&quot;none&quot;, zorder=1)
     ax.coastlines(resolution=&quot;110m&quot;, linewidth=coast_lw, color=coast_color, zorder=4)
     for spine in ax.spines.values():
@@ -136,11 +110,12 @@ def style_map_axes(ax, *, land_color=&quot;#f0efe9&quot;, coast_color=&quot;#3b3
 
 
 def despine_axes(ax):
-    &quot;&quot;&quot;Clean Nature-style top/right spine removal for 1D and XY plots.&quot;&quot;&quot;
+    &quot;&quot;&quot;Hide top and right spines and format axis ticks.&quot;&quot;&quot;
     ax.spines[&quot;top&quot;].set_visible(False)
     ax.spines[&quot;right&quot;].set_visible(False)
     ax.spines[&quot;left&quot;].set_linewidth(0.75)
     ax.spines[&quot;bottom&quot;].set_linewidth(0.75)
+    ax.tick_params(labelsize=8.5, width=0.65, length=3.5)
 
 
 def save_figure(fig, filename: str, dpi: int = 300):
@@ -278,16 +253,16 @@ im1 = ax1.contourf(
 )
 cs1 = arrow_contour(
     ax1, l_cyc, u200[&quot;latitude&quot;].values, psi_cyc,
-    levels=[-9, -6, 6, 9], colors=&quot;#111827&quot;, linewidths=0.75,
-    arrow_count=1, arrow_style=&quot;swept&quot;, arrow_length_points=5.5,
-    arrow_min_spacing=35.0,
+    levels=[-9, -6, 6, 9], colors=&quot;#111827&quot;, linewidths=0.9,
+    arrow_count=3, arrow_style=&quot;swept&quot;, arrow_length_points=11.0,
+    arrow_size=0.60, arrow_linewidth=1.25, arrow_min_spacing=50.0,
     positive_direction=&quot;clockwise&quot;, transform=ccrs.PlateCarree(), zorder=3,
 )
 cax1 = add_equal_axes(ax1, loc=&quot;bottom&quot;, pad=0.05, width=0.032)
 cb1 = fig.colorbar(im1, cax=cax1, orientation=&quot;horizontal&quot;)
 cb1.set_label(&quot;200 hPa streamfunction ($10^7$ m$^2$ s$^{-1}$)&quot;, fontsize=8.8)
 cb1.ax.tick_params(labelsize=8.0)
-ax1.set_title(&quot;a   200 hPa streamfunction arrow_contour (Jan 2019)&quot;, loc=&quot;left&quot;, fontsize=9.8, pad=6)
+ax1.set_title(&quot;a   200 hPa streamfunction arrow_contour (Jan 2019)&quot;, loc=&quot;left&quot;, fontsize=10.0, pad=6)
 
 # Panel b: (lat, p) Hadley/Ferrel cell MSF
 ax2 = fig.add_subplot(gs[0, 1])
@@ -303,18 +278,19 @@ im2 = ax2.contourf(
 cs2 = arrow_contour(
     ax2, lat_zm, lev_hpa[mask_p], msf_10e10[mask_p, :],
     levels=[-16, -12, -8, -4, 4, 8, 12, 16],
-    colors=&quot;#1f2937&quot;, linewidths=0.8,
-    arrow_count=1, arrow_style=&quot;swept&quot;, arrow_length_points=6.0,
+    colors=&quot;#1f2937&quot;, linewidths=0.95,
+    arrow_count=2, arrow_style=&quot;swept&quot;, arrow_length_points=12.0,
+    arrow_size=0.62, arrow_linewidth=1.35, arrow_min_spacing=26.0,
     positive_direction=&quot;clockwise&quot;, zorder=2,
 )
-arrow_contour_clabel(cs2, fmt=&quot;%d&quot;, fontsize=7.0, inline=True)
+arrow_contour_clabel(cs2, fmt=&quot;%d&quot;, fontsize=8.5, inline=True, inline_spacing=5)
 ax2.set_xlabel(&quot;Latitude (°)&quot;)
 ax2.set_ylabel(&quot;Pressure (hPa)&quot;)
 cax2 = add_equal_axes(ax2, loc=&quot;right&quot;, pad=0.03, width=0.025)
 cb2 = fig.colorbar(im2, cax=cax2, orientation=&quot;vertical&quot;)
 cb2.set_label(&quot;Mass streamfunction ($10^{10}$ kg s$^{-1}$)&quot;, fontsize=8.8)
 cb2.ax.tick_params(labelsize=8.0)
-ax2.set_title(&quot;b   DJF Hadley &amp; Ferrel overturning (arrow_contour)&quot;, loc=&quot;left&quot;, fontsize=9.8, pad=6)
+ax2.set_title(&quot;b   DJF Hadley &amp; Ferrel overturning (arrow_contour)&quot;, loc=&quot;left&quot;, fontsize=10.0, pad=6)
 
 save_figure(fig, &quot;plot_gallery_arrow_contour_circulation.png&quot;)
 plt.show()
@@ -484,6 +460,6 @@ plt.show()
     </div>
   </div>
 
-  <script src="../app.js?v=0.5.1"></script>
+  <script src="../app.js?v=0.5.3"></script>
 </body>
 </html>

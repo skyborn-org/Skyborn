@@ -88,7 +88,7 @@
       'eye.tutorials': '06 / TUTORIALS',
       'eye.tutorialsMeta': 'PUBLICATION FIGURES · ERA5 & GPCP',
       'tut.title': 'Reproducible <span class="accent">notebooks.</span>',
-      'tut.lead': 'End-to-end climate diagnostics and Nature-grade Cartopy figures synced with skyborn-tutorials.',
+      'tut.lead': 'End-to-end climate diagnostics and publication-ready Cartopy figures synced with skyborn-tutorials.',
       'tut.viewAll': 'OPEN TUTORIAL HUB →',
       'eye.getit': '07 / GET SKYBORN',
       'eye.getitMeta': 'PYPI · RTD · GITHUB PAGES · ZENODO',
@@ -200,7 +200,7 @@
       'eye.tutorials': '06 / 教程图库',
       'eye.tutorialsMeta': '出版级绘图 · ERA5 与 GPCP 实测',
       'tut.title': '可复现的 <span class="accent">科研教程。</span>',
-      'tut.lead': '配套 skyborn-tutorials 仓库，提供真实 ERA5 与 GPCP 气候诊断与 Nature 级 Cartopy 制图范例。',
+      'tut.lead': '配套 skyborn-tutorials 仓库，提供真实 ERA5 与 GPCP 气候诊断与 出版级 Cartopy 制图范例。',
       'tut.viewAll': '进入教程中心 →',
       'eye.getit': '07 / 快速安装',
       'eye.getitMeta': 'PYPI · RTD · GITHUB PAGES · ZENODO',
@@ -1116,6 +1116,28 @@
 
   function bindApiFilter() {
     var input = document.getElementById('api-filter');
+    var toggleBtn = document.getElementById('api-expand-toggle');
+    var entries = document.querySelectorAll('.api-entry');
+    for (var e = 0; e < entries.length; e++) {
+      entries[e].addEventListener('toggle', function () {
+        updateSectionMarks();
+        updateRuler();
+      });
+    }
+
+    if (toggleBtn) {
+      var expanded = false;
+      toggleBtn.addEventListener('click', function () {
+        expanded = !expanded;
+        for (var i = 0; i < entries.length; i++) {
+          entries[i].open = expanded;
+        }
+        toggleBtn.textContent = expanded ? 'COLLAPSE ALL' : 'EXPAND ALL';
+        updateSectionMarks();
+        updateRuler();
+      });
+    }
+
     if (!input) {
       return;
     }
@@ -1123,8 +1145,29 @@
       var q = input.value.trim().toLowerCase();
       var cards = document.querySelectorAll('.api-card');
       for (var i = 0; i < cards.length; i++) {
-        var text = cards[i].textContent.toLowerCase();
-        cards[i].classList.toggle('is-hidden', q !== '' && text.indexOf(q) === -1);
+        var cardEntries = cards[i].querySelectorAll('.api-entry');
+        if (cardEntries.length === 0) {
+          var cardText = cards[i].textContent.toLowerCase();
+          cards[i].classList.toggle('is-hidden', q !== '' && cardText.indexOf(q) === -1);
+          continue;
+        }
+        var anyVisible = false;
+        for (var j = 0; j < cardEntries.length; j++) {
+          var ent = cardEntries[j];
+          if (q === '') {
+            ent.classList.remove('is-hidden');
+            ent.open = ent.getAttribute('data-default-open') === 'true';
+            anyVisible = true;
+          } else {
+            var match = ent.textContent.toLowerCase().indexOf(q) !== -1;
+            ent.classList.toggle('is-hidden', !match);
+            if (match) {
+              ent.open = true;
+              anyVisible = true;
+            }
+          }
+        }
+        cards[i].classList.toggle('is-hidden', !anyVisible);
       }
       updateSectionMarks();
       updateRuler();
