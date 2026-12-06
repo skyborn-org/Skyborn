@@ -13,7 +13,7 @@ Main Functions:
 
 from __future__ import annotations
 
-from typing import List, Literal, Tuple, Union
+from typing import Literal
 
 import numpy as np
 
@@ -22,13 +22,13 @@ from skyborn.spharm import gaussian_lats_wts
 __all__ = ["get_apiorder", "inspect_gridtype", "to3d"]
 
 # Type aliases for better readability
-ArrayLike = Union[np.ndarray, np.ma.MaskedArray]
+ArrayLike = np.ndarray | np.ma.MaskedArray
 GridType = Literal["regular", "gaussian"]
 
 
 def get_apiorder(
     ndim: int, latitude_dim: int, longitude_dim: int
-) -> Tuple[List[int], List[int]]:
+) -> tuple[list[int], list[int]]:
     """
     Calculate dimension ordering for API-compatible array transposition.
 

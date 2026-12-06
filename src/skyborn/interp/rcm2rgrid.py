@@ -1,13 +1,11 @@
 from __future__ import annotations
 
-import typing
-
 import numpy as np
 import xarray as xr
-
-from .errors import ChunkError, CoordinateError
 from skybornbackend.interp.fortran import rcm2rgrid as _rcm2rgrid_backend
 from skybornbackend.interp.fortran.rcm2rgrid import drcm2rgrid, drgrid2rcm
+
+from .errors import ChunkError, CoordinateError
 from .missing_values import (
     complex_dtypes,
     float_dtypes,
@@ -19,7 +17,7 @@ _DEFAULT_DRGRID2RCM = drgrid2rcm
 _drcm2rgrid_corder = getattr(_rcm2rgrid_backend, "drcm2rgrid_corder", None)
 _drgrid2rcm_corder = getattr(_rcm2rgrid_backend, "drgrid2rcm_corder", None)
 
-supported_types = typing.Union[xr.DataArray, np.ndarray]
+supported_types = xr.DataArray | np.ndarray
 
 
 def _default_missing_value_for_dtype(ndtype):
@@ -37,9 +35,9 @@ def _prepare_rcm_missing(fi, msg_py):
     if msg_py is None:
         msg_py = _default_missing_value_for_dtype(ndtype)
 
-    msg_is_nan = (
-        ndtype in float_dtypes or ndtype in complex_dtypes
-    ) and bool(np.isnan(msg_py))
+    msg_is_nan = (ndtype in float_dtypes or ndtype in complex_dtypes) and bool(
+        np.isnan(msg_py)
+    )
 
     if msg_is_nan:
         nan_mask = np.isnan(fi)

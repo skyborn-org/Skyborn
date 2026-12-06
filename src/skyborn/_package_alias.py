@@ -8,7 +8,6 @@ import sys
 from importlib.abc import Loader, MetaPathFinder
 from importlib.machinery import ModuleSpec
 from types import ModuleType
-from typing import Dict
 
 
 class _SubpackageAliasLoader(Loader):
@@ -17,7 +16,7 @@ class _SubpackageAliasLoader(Loader):
     def __init__(self, alias_name: str, target_name: str) -> None:
         self.alias_name = alias_name
         self.target_name = target_name
-        self._saved_attrs: Dict[int, tuple[str, str | None, object]] = {}
+        self._saved_attrs: dict[int, tuple[str, str | None, object]] = {}
 
     def create_module(self, spec: ModuleSpec) -> ModuleType:
         module = importlib.import_module(self.target_name)
@@ -42,8 +41,8 @@ class _SubpackageAliasFinder(MetaPathFinder):
     """Meta-path finder redirecting legacy package subtrees/modules to external packages."""
 
     def __init__(self) -> None:
-        self.mappings: Dict[str, str] = {}
-        self.exact_mappings: Dict[str, str] = {}
+        self.mappings: dict[str, str] = {}
+        self.exact_mappings: dict[str, str] = {}
 
     def register(self, alias_prefix: str, target_prefix: str) -> None:
         self.mappings[alias_prefix] = target_prefix

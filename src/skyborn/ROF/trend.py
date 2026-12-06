@@ -1,5 +1,3 @@
-from typing import List, Tuple, Union
-
 import numpy as np
 import pandas as pd
 
@@ -76,7 +74,7 @@ def all_trends(
     df: pandas.DataFrame
         dataframe with the trend for the observations and each of the forcings
     """
-    trends_list: List[List[Union[str, float]]] = []
+    trends_list: list[list[str | float]] = []
 
     trend = calculate_trend(y_star_hat)
     confidence_interval = calculate_uncertainty(y_star_hat, Cy_star_hat, alpha=0.05)

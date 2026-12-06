@@ -47,7 +47,7 @@ Note:
 from __future__ import absolute_import, print_function
 
 import warnings
-from typing import Any, Dict, Optional, Tuple, Union
+from typing import Any
 
 import numpy as np
 import numpy.ma as ma
@@ -63,7 +63,7 @@ except (ImportError, RuntimeError):
     IrisCube = Any
 
 
-def _order_dims(grid: np.ndarray, xpos: int, ypos: int) -> Tuple[np.ndarray, list]:
+def _order_dims(grid: np.ndarray, xpos: int, ypos: int) -> tuple[np.ndarray, list]:
     """
     Reorder array dimensions to put spatial dimensions first.
 
@@ -116,7 +116,7 @@ def _order_dims(grid: np.ndarray, xpos: int, ypos: int) -> Tuple[np.ndarray, lis
     return grid, outorder
 
 
-def _prep_data(grid: np.ndarray, xdim: int, ydim: int) -> Tuple[np.ndarray, Dict]:
+def _prep_data(grid: np.ndarray, xdim: int, ydim: int) -> tuple[np.ndarray, dict]:
     """
     Prepare input data for the Cython filling algorithm.
 
@@ -159,7 +159,7 @@ def _prep_data(grid: np.ndarray, xdim: int, ydim: int) -> Tuple[np.ndarray, Dict
     return grid, info
 
 
-def _recover_data(grid: np.ndarray, info: Dict) -> np.ndarray:
+def _recover_data(grid: np.ndarray, info: dict) -> np.ndarray:
     """
     Restore original array structure after processing.
 
@@ -207,7 +207,7 @@ def fill(
     cyclic: bool = False,
     initial_value: float = 0.0,
     verbose: bool = False,
-) -> Tuple[np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray]:
     """
     Fill missing values in grids using Poisson equation solver.
 
@@ -370,7 +370,7 @@ def fill_cube(
     full_output: bool = False,
     verbose: bool = False,
     inplace: bool = False,
-) -> Union[Any, Tuple[Any, np.ndarray]]:
+) -> Any | tuple[Any, np.ndarray]:
     """
     Fill missing values in an iris cube using Poisson equation solver.
 

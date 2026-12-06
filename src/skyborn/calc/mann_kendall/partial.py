@@ -7,7 +7,6 @@ the single-series MK families implemented in the core module.
 """
 
 import warnings
-from typing import Dict, Optional, Union
 
 import numpy as np
 import scipy.stats as stats
@@ -39,7 +38,7 @@ def _validate_partial_method(method: str) -> str:
     return normalized
 
 
-def _empty_partial_result(n_total: int, n_valid: int) -> Dict[str, Union[float, bool]]:
+def _empty_partial_result(n_total: int, n_valid: int) -> dict[str, float | bool]:
     """Return the partial MK NaN result payload for insufficient samples."""
     return {
         "trend": np.nan,
@@ -58,7 +57,7 @@ def _empty_partial_result(n_total: int, n_valid: int) -> Dict[str, Union[float, 
 
 def _partial_statistics_batch(
     response_2d: np.ndarray, covariate_2d: np.ndarray
-) -> Dict[str, np.ndarray]:
+) -> dict[str, np.ndarray]:
     """Return partial-MK statistics for a clean dense 2D batch."""
     response = np.asarray(response_2d, dtype=np.float64)
     covariate = np.asarray(covariate_2d, dtype=np.float64)
@@ -140,7 +139,7 @@ def _response_trend_scalar(
 
 def _response_trend_batch(
     response_2d: np.ndarray, method: str
-) -> Dict[str, np.ndarray]:
+) -> dict[str, np.ndarray]:
     """Return response-only slope, intercept, and std_error for a clean 2D batch."""
     normalized_method = _validate_partial_method(method)
     response = np.asarray(response_2d, dtype=np.float64)
@@ -170,7 +169,7 @@ def partial_mann_kendall_test(
     covariate: np.ndarray,
     alpha: float = 0.05,
     method: str = "theilslopes",
-) -> Dict[str, Union[float, bool]]:
+) -> dict[str, float | bool]:
     """Perform the partial Mann-Kendall test for one response/covariate pair."""
     normalized_method = _validate_partial_method(method)
 
@@ -249,12 +248,12 @@ def _broadcast_numpy_covariate(
 def partial_mann_kendall_multidim(
     data: np.ndarray,
     covariate: np.ndarray,
-    axis: Union[int, str] = 0,
+    axis: int | str = 0,
     alpha: float = 0.05,
     method: str = "theilslopes",
-    chunk_size: Optional[int] = None,
-    dim: Optional[Union[int, str]] = None,
-) -> Dict[str, np.ndarray]:
+    chunk_size: int | None = None,
+    dim: int | str | None = None,
+) -> dict[str, np.ndarray]:
     """Apply the partial Mann-Kendall test along one axis of a NumPy array."""
     if dim is not None:
         axis = dim

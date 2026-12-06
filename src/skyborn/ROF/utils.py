@@ -1,5 +1,4 @@
 # import os
-from typing import Any, Dict, List, Tuple, Union
 
 import numpy as np
 
@@ -19,7 +18,7 @@ __all__ = [
 ]
 
 
-def speco(C: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+def speco(C: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """
     This function computes eigenvalues and eigenvectors, in descending order
     :param C: numpy.ndarray
@@ -131,7 +130,7 @@ def unproject_vectors(nt: int, Xc: np.ndarray) -> np.ndarray:
     return unprojected_X
 
 
-def SSM(X_dict: Dict[str, np.ndarray], X_mm: np.ndarray) -> np.ndarray:
+def SSM(X_dict: dict[str, np.ndarray], X_mm: np.ndarray) -> np.ndarray:
     """
     Calculates the squared difference between each models ensemble mean and the multi-model mean. Based on
     (Ribes et al., 2017)
@@ -165,7 +164,8 @@ def SSM(X_dict: Dict[str, np.ndarray], X_mm: np.ndarray) -> np.ndarray:
     D = Xc - Xc_mm
     return D @ D.T
 
-def get_nruns(X_dict: Dict[str, np.ndarray]) -> np.ndarray:
+
+def get_nruns(X_dict: dict[str, np.ndarray]) -> np.ndarray:
     """
     Gets the number of runs for each CESM2 experiment
 
@@ -183,7 +183,7 @@ def get_nruns(X_dict: Dict[str, np.ndarray]) -> np.ndarray:
 
 
 def Cm_estimate(
-    X_dict: Dict[str, np.ndarray], Cv: np.ndarray, X_mm: np.ndarray
+    X_dict: dict[str, np.ndarray], Cv: np.ndarray, X_mm: np.ndarray
 ) -> np.ndarray:
     """
     Estimated covariance matrix for model error (Ribes et al., 2017)
@@ -214,9 +214,7 @@ def Cm_estimate(
         Cv_all += Cv / nr
 
     if nm < 2:
-        raise ValueError(
-            "At least two models (nm >= 2) are required to estimate Cm."
-        )
+        raise ValueError("At least two models (nm >= 2) are required to estimate Cm.")
 
     # First estimation of Cm
     Cm_hat = (1.0 / (nm - 1.0)) * (_SSM - ((nm - 1.0) / nm) * Cv_all)
@@ -233,7 +231,7 @@ def Cm_estimate(
     return Cm_pos_hat
 
 
-def Cv_estimate(X_dict: Dict[str, np.ndarray], Cv: np.ndarray) -> np.ndarray:
+def Cv_estimate(X_dict: dict[str, np.ndarray], Cv: np.ndarray) -> np.ndarray:
     """
     Estimated covariance matrix for internal variability considering multiple models (Ribes et al., 2017)
     Modified for CESM2 experiments with ensemble member arrays

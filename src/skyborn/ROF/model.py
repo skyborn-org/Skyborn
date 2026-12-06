@@ -10,7 +10,7 @@ Reference
      https://github.com/rafaelcabreu/attribution, by Rafael Abreu
 """
 
-from typing import Any, Dict, Literal, Tuple
+from typing import Literal
 
 import numpy as np
 import scipy.stats as stats
@@ -58,7 +58,7 @@ class AttributionModel:
         Z2: np.ndarray,
         cons_test: Literal["AT99"] = "AT99",
         confidence: float = 0.90,
-    ) -> Dict[str, np.ndarray]:
+    ) -> dict[str, np.ndarray]:
         """
         Ordinary Least Square (OLS) estimation of beta from the linear model y = beta * X + epsilon as discussed in the
         following reference:
@@ -84,9 +84,7 @@ class AttributionModel:
                 f"Unsupported consistency test: {cons_test!r}. Expected 'AT99'."
             )
         if not 0.0 < confidence < 1.0:
-            raise ValueError(
-                f"confidence must be between 0 and 1, got {confidence!r}."
-            )
+            raise ValueError(f"confidence must be between 0 and 1, got {confidence!r}.")
 
         # computes the covariance inverse
         Cf1 = np.linalg.inv(Cf)
@@ -111,17 +109,13 @@ class AttributionModel:
         beta_hat_sup = beta_hat + half_width
 
         # consistency check
-        epsilon = _y - np.linalg.multi_dot(
-            [self.X, np.linalg.inv(Proj), beta_hat.T]
-        )
+        epsilon = _y - np.linalg.multi_dot([self.X, np.linalg.inv(Proj), beta_hat.T])
 
         # AT99 formula provided by Allen & Tett (1999)
         d_cons = np.linalg.multi_dot(
             [epsilon.T, np.linalg.pinv(Var_valid), epsilon]
         ) / (self.n_reduced - self.num_forcings)
-        rien = stats.f.cdf(
-            d_cons, dfn=self.n_reduced - self.num_forcings, dfd=nz2
-        )
+        rien = stats.f.cdf(d_cons, dfn=self.n_reduced - self.num_forcings, dfd=nz2)
         pv_cons = float(np.squeeze(1 - rien))
 
         print("Consistency test: %s p-value: %.5f" % (cons_test, pv_cons))
@@ -136,7 +130,7 @@ class AttributionModel:
 
     def ribes(
         self, Cxi: np.ndarray, Cy: np.ndarray
-    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         """
         Aurelien Ribes model proposed in 2017 is implemented following the reference:
         Ribes, Aurelien, et al. (2017) A new statistical approach to climate change detection and attribution.

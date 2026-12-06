@@ -1,5 +1,3 @@
-from typing import Optional, Union
-
 import numpy as np
 
 __all__ = [
@@ -17,7 +15,7 @@ def calculate_gradient(
     field: np.ndarray,
     coordinates: np.ndarray,
     axis: int = -1,
-    radius: Optional[float] = None,
+    radius: float | None = None,
 ) -> np.ndarray:
     """Calculate gradient of an arbitrary dimensional array along specified coordinates
 

@@ -13,11 +13,9 @@ Reference
 from __future__ import annotations
 
 import dataclasses
-from typing import Optional, Tuple, Union
 
 import numpy as np
 import xarray
-
 from skybornbackend.interp import regrid as _native_regrid
 
 _native_nearest_neighbor_indices = _native_regrid.nearest_neighbor_indices
@@ -43,7 +41,7 @@ __all__ = [
     "regrid_dataset",
 ]
 
-Array = Union[np.ndarray]
+Array = np.ndarray
 
 
 def _is_strictly_increasing_1d(values: np.ndarray) -> bool:
@@ -68,7 +66,7 @@ def _supports_native_regular_grid(source: Grid, target: Grid) -> bool:
     )
 
 
-def _detect_coordinate_names(dataset: xarray.Dataset) -> Tuple[str, str]:
+def _detect_coordinate_names(dataset: xarray.Dataset) -> tuple[str, str]:
     """
     Detect latitude and longitude coordinate names in the dataset.
 
@@ -214,8 +212,8 @@ class Regridder:
     def regrid_dataset(
         self,
         dataset: xarray.Dataset,
-        lon_dim: Optional[str] = None,
-        lat_dim: Optional[str] = None,
+        lon_dim: str | None = None,
+        lat_dim: str | None = None,
     ) -> xarray.Dataset:
         """
         Regrid an xarray.Dataset from source to target.
@@ -332,9 +330,9 @@ def nearest_neighbor_indices(source_grid: Grid, target_grid: Grid) -> np.ndarray
     query_coords[..., 1] = tgt_lon[:, np.newaxis]
 
     tree = BallTree(index_coords.reshape(-1, 2), metric="haversine")
-    indices = tree.query(
-        query_coords.reshape(-1, 2), return_distance=False
-    ).squeeze(axis=-1)
+    indices = tree.query(query_coords.reshape(-1, 2), return_distance=False).squeeze(
+        axis=-1
+    )
     return indices
 
 
@@ -719,8 +717,8 @@ def regrid_dataset(
     dataset: xarray.Dataset,
     target_grid: Grid,
     method: str = "bilinear",
-    lon_dim: Optional[str] = None,
-    lat_dim: Optional[str] = None,
+    lon_dim: str | None = None,
+    lat_dim: str | None = None,
 ) -> xarray.Dataset:
     """
     Convenience function to regrid a dataset with optimized performance.

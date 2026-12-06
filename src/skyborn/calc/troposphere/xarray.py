@@ -30,7 +30,6 @@ Examples:
 from __future__ import annotations
 
 import warnings
-from typing import Any, Dict, List, Optional, Tuple, Union
 
 __all__ = ["trop_wmo"]
 
@@ -47,7 +46,7 @@ DataArray = xr.DataArray
 
 def _detect_atmospheric_dimensions(
     data_array: DataArray,
-) -> Tuple[Optional[int], Optional[int], int, Optional[int]]:
+) -> tuple[int | None, int | None, int, int | None]:
     """
     Auto-detect dimension indices for atmospheric data in xarray DataArray.
     Supports 1D profiles, 2D cross-sections, 3D grids or time-varying
@@ -174,11 +173,11 @@ def _detect_atmospheric_dimensions(
 
 def trop_wmo(
     temperature: DataArray,
-    pressure: Optional[DataArray] = None,
-    xdim: Optional[Union[int, str]] = None,
-    ydim: Optional[Union[int, str]] = None,
-    levdim: Optional[Union[int, str]] = None,
-    timedim: Optional[Union[int, str]] = None,
+    pressure: DataArray | None = None,
+    xdim: int | str | None = None,
+    ydim: int | str | None = None,
+    levdim: int | str | None = None,
+    timedim: int | str | None = None,
     pressure_unit: str = "hPa",
     lapse_criterion: float = 2.0,
     missing_value: float = -999.0,

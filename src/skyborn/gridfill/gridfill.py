@@ -47,11 +47,9 @@ Note:
 from __future__ import absolute_import, print_function
 
 import warnings
-from typing import Any, Dict, Optional, Tuple, Union
 
 import numpy as np
 import numpy.ma as ma
-
 from skybornbackend.gridfill._gridfill import (
     poisson_fill_corder as _poisson_fill_corder,
 )
@@ -64,7 +62,7 @@ _DEFAULT_POISSON_FILL_GRIDS = _poisson_fill_grids
 __all__ = ["fill"]
 
 
-def _order_dims(grid: np.ndarray, xpos: int, ypos: int) -> Tuple[np.ndarray, list]:
+def _order_dims(grid: np.ndarray, xpos: int, ypos: int) -> tuple[np.ndarray, list]:
     """
     Reorder array dimensions to put spatial dimensions first.
 
@@ -117,7 +115,7 @@ def _order_dims(grid: np.ndarray, xpos: int, ypos: int) -> Tuple[np.ndarray, lis
     return grid, outorder
 
 
-def _prep_data(grid: np.ndarray, xdim: int, ydim: int) -> Tuple[np.ndarray, Dict]:
+def _prep_data(grid: np.ndarray, xdim: int, ydim: int) -> tuple[np.ndarray, dict]:
     """
     Prepare input data for the Cython filling algorithm.
 
@@ -160,7 +158,7 @@ def _prep_data(grid: np.ndarray, xdim: int, ydim: int) -> Tuple[np.ndarray, Dict
     return grid, info
 
 
-def _recover_data(grid: np.ndarray, info: Dict) -> np.ndarray:
+def _recover_data(grid: np.ndarray, info: dict) -> np.ndarray:
     """
     Restore original array structure after processing.
 
@@ -223,7 +221,7 @@ def _fill_with_mask_corder(
     cyclic: bool = False,
     initial_value: float = 0.0,
     verbose: bool = False,
-) -> Tuple[np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray]:
     """Zero-copy-layout C-order Poisson fill via ``poisson_fill_corder``."""
     data_arr = np.asarray(raw_data)
     ndim = data_arr.ndim
@@ -301,7 +299,7 @@ def fill(
     cyclic: bool = False,
     initial_value: float = 0.0,
     verbose: bool = False,
-) -> Tuple[np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray]:
     """
     Fill missing values in grids using Poisson equation solver.
 

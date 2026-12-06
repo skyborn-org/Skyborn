@@ -27,7 +27,7 @@
       'hero.ctaApi': 'API REFERENCE →',
       'hero.ctaTut': 'TUTORIALS →',
       'hero.ctaGithub': 'GITHUB ↗',
-      'hero.meta': 'BSD-3-CLAUSE · PYTHON 3.9–3.15 · LINUX · MACOS · WINDOWS · ZERO FORTRAN COMPILERS',
+      'hero.meta': 'BSD-3-CLAUSE · PYTHON 3.10–3.15 · LINUX · MACOS · WINDOWS · ZERO FORTRAN COMPILERS',
       'stage.p1': 'S2N Spharm',
       'stage.p2': 'Mann–Kendall',
       'stage.p3': 'Curly Vector',
@@ -93,7 +93,7 @@
       'eye.getit': '07 / GET SKYBORN',
       'eye.getitMeta': 'PYPI · RTD · GITHUB PAGES · ZENODO',
       'get.title': 'Install <span class="accent">in seconds.</span>',
-      'get.lead': 'Prebuilt wheels across Python 3.9–3.15 with zero compiler dependencies.',
+      'get.lead': 'Prebuilt wheels across Python 3.10–3.15 with zero compiler dependencies.',
       'get.pkgHead': 'PYTHON PACKAGE & EXTRAS',
       'get.altLabel': 'OPTIONAL EXTRAS & SOURCE INSTALL',
       'get.resHead': 'DOCUMENTATION & CITATION',
@@ -139,7 +139,7 @@
       'hero.ctaApi': 'API 参考 →',
       'hero.ctaTut': '应用教程 →',
       'hero.ctaGithub': 'GITHUB 仓库 ↗',
-      'hero.meta': 'BSD-3-CLAUSE · PYTHON 3.9–3.15 · LINUX · MACOS · WINDOWS · 零 FORTRAN 编译器',
+      'hero.meta': 'BSD-3-CLAUSE · PYTHON 3.10–3.15 · LINUX · MACOS · WINDOWS · 零 FORTRAN 编译器',
       'stage.p1': 'S2N 球谐变换',
       'stage.p2': 'Mann–Kendall',
       'stage.p3': '弯曲矢量绘图',
@@ -205,7 +205,7 @@
       'eye.getit': '07 / 快速安装',
       'eye.getitMeta': 'PYPI · RTD · GITHUB PAGES · ZENODO',
       'get.title': '几秒即可 <span class="accent">安装就绪。</span>',
-      'get.lead': '全面支持 Python 3.9–3.15，开箱即用无需配置任何本地编译器。',
+      'get.lead': '全面支持 Python 3.10–3.15，开箱即用无需配置任何本地编译器。',
       'get.pkgHead': 'PYTHON 安装包与可选扩展',
       'get.altLabel': '可选扩展与源码安装',
       'get.resHead': '文档导航与学术引用',
@@ -248,7 +248,7 @@
       'Conservative & Hybrid-Pressure Regridding',
       'Liang–Kleeman Causality & ROF Attribution',
       'Universal py3-none-any Wheel',
-      'Python 3.9–3.15 Across Linux · macOS · Windows'
+      'Python 3.10–3.15 Across Linux · macOS · Windows'
     ],
     zh: [
       '纯 Rust 三大引擎 (_backend_rs · _spharm_rs · _plot_rs)',
@@ -262,7 +262,7 @@
       '守恒重网格与混合垂直坐标插值',
       'Liang 信息流因果与 ROF 最优指纹',
       '通用 py3-none-any 安装包',
-      '全平台 Python 3.9–3.15 支持'
+      '全平台 Python 3.10–3.15 支持'
     ]
   };
 

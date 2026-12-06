@@ -5,7 +5,6 @@ from importlib import import_module
 from importlib import util as importlib_util
 from importlib.machinery import EXTENSION_SUFFIXES
 from pathlib import Path
-from typing import Tuple
 
 import numpy as np
 
@@ -52,7 +51,7 @@ def _as_f64_2d(data_2d: np.ndarray) -> np.ndarray:
 
 def _score_variance_batch(
     data_2d: np.ndarray, modified: bool = False
-) -> Tuple[np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray]:
     """Run the compiled 2D score/variance kernel."""
     kernel = _require_kernel(_score_variance_kernel, "mk_score_var_batch")
     s_values, var_values = kernel(_as_f64_2d(data_2d), int(modified))
@@ -77,7 +76,7 @@ def _grouped_sen_slope_batch(data_2d: np.ndarray, period: int) -> np.ndarray:
 
 def _grouped_correlated_stats_batch(
     data_2d: np.ndarray, period: int
-) -> Tuple[np.ndarray, np.ndarray, float]:
+) -> tuple[np.ndarray, np.ndarray, float]:
     """Run the compiled grouped correlated-statistics kernel."""
     kernel = _require_kernel(
         _grouped_correlated_stats_kernel, "grouped_correlated_stats_batch"
@@ -92,7 +91,7 @@ def _grouped_correlated_stats_batch(
 
 def _partial_stats_batch(
     response_2d: np.ndarray, covariate_2d: np.ndarray
-) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Run the compiled partial-MK statistics kernel."""
     kernel = _require_kernel(_partial_stats_kernel, "partial_stats_batch")
     s_values, var_values, tau_values = kernel(
@@ -108,7 +107,7 @@ def _partial_stats_batch(
 
 def _partial_stats_sen_batch(
     response_2d: np.ndarray, covariate_2d: np.ndarray
-) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Run the compiled partial-MK statistics + Sen-slope kernel."""
     kernel = _require_kernel(_partial_stats_sen_kernel, "partial_stats_sen_batch")
     s_values, var_values, tau_values, slopes = kernel(
@@ -125,7 +124,7 @@ def _partial_stats_sen_batch(
 
 def _score_variance_slope_batch(
     data_2d: np.ndarray, modified: bool = False
-) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Run the compiled 2D combined score/variance/slope kernel."""
     kernel = _require_kernel(_score_variance_slope_kernel, "mk_score_var_sen_batch")
     s_values, var_values, slopes = kernel(_as_f64_2d(data_2d), int(modified))

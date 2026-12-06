@@ -8,7 +8,8 @@ optional Fortran acceleration for high performance.
 from __future__ import annotations
 
 import warnings
-from typing import Literal, Sequence
+from collections.abc import Sequence
+from typing import Literal
 
 import numpy as np
 

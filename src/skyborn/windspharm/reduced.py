@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Dict, Optional, Tuple, Union
-
 import numpy as np
 
 from skyborn.spharm import ReducedGaussianSpharmt, gaussian_lats_wts
 
-ArrayLike = Union[np.ndarray, np.ma.MaskedArray]
+ArrayLike = np.ndarray | np.ma.MaskedArray
 
 
 class ReducedVectorWind:
@@ -97,13 +95,13 @@ class ReducedVectorWind:
         self.gridtype = self.s.gridtype
         self.rsphere = self.s.rsphere
         self.legfunc = self.s.legfunc
-        self._latitude_cache: Optional[np.ndarray] = None
-        self._planetary_vorticity_cache: Dict[
-            Tuple[float, str, Tuple[int, ...]], np.ndarray
+        self._latitude_cache: np.ndarray | None = None
+        self._planetary_vorticity_cache: dict[
+            tuple[float, str, tuple[int, ...]], np.ndarray
         ] = {}
-        self._planetary_vorticity_spec_cache: Dict[Tuple[float, int], np.ndarray] = {}
-        self._spectral_cache: Dict[
-            Tuple[str, int], Union[np.ndarray, Tuple[np.ndarray, np.ndarray]]
+        self._planetary_vorticity_spec_cache: dict[tuple[float, int], np.ndarray] = {}
+        self._spectral_cache: dict[
+            tuple[str, int], np.ndarray | tuple[np.ndarray, np.ndarray]
         ] = {}
 
     @staticmethod
@@ -133,9 +131,7 @@ class ReducedVectorWind:
             )
         return np.dtype(np.float64 if output_dtype is None else output_dtype)
 
-    def _resolved_output_dtype(
-        self, output_dtype: Optional[np.dtype] = None
-    ) -> np.dtype:
+    def _resolved_output_dtype(self, output_dtype: np.dtype | None = None) -> np.dtype:
         if self._precision == "double":
             return np.dtype(np.float64)
         if self._precision == "single":
@@ -143,7 +139,7 @@ class ReducedVectorWind:
         return self._output_dtype if output_dtype is None else np.dtype(output_dtype)
 
     def _restore_output_dtype(
-        self, data: np.ndarray, output_dtype: Optional[np.dtype] = None
+        self, data: np.ndarray, output_dtype: np.dtype | None = None
     ) -> np.ndarray:
         array = np.asarray(data)
         target_dtype = self._resolved_output_dtype(output_dtype)
@@ -157,7 +153,7 @@ class ReducedVectorWind:
         )
 
     def _restore_grid(
-        self, datagrid: np.ndarray, output_dtype: Optional[np.dtype] = None
+        self, datagrid: np.ndarray, output_dtype: np.dtype | None = None
     ) -> np.ndarray:
         return self.s._restore_grid_shape(
             datagrid, self._extra_shape, self._resolved_output_dtype(output_dtype)
@@ -232,9 +228,9 @@ class ReducedVectorWind:
 
     def _planetary_vorticity_values(
         self,
-        omega: Optional[float] = None,
-        dtype: Optional[np.dtype] = None,
-        shape: Optional[Tuple[int, ...]] = None,
+        omega: float | None = None,
+        dtype: np.dtype | None = None,
+        shape: tuple[int, ...] | None = None,
     ) -> np.ndarray:
         omega_value = 7.292e-05 if omega is None else float(omega)
         target_dtype = self._u_backend.dtype if dtype is None else np.dtype(dtype)
@@ -258,7 +254,7 @@ class ReducedVectorWind:
         return result
 
     def _planetary_vorticity(
-        self, omega: Optional[float] = None, materialize: bool = True
+        self, omega: float | None = None, materialize: bool = True
     ) -> np.ndarray:
         data = self._planetary_vorticity_values(
             omega=omega,
@@ -269,7 +265,7 @@ class ReducedVectorWind:
             return np.array(data, copy=True)
         return data
 
-    def _planetary_vorticity_grid(self, omega: Optional[float] = None) -> np.ndarray:
+    def _planetary_vorticity_grid(self, omega: float | None = None) -> np.ndarray:
         return self._planetary_vorticity_values(
             omega=omega,
             dtype=self._u_backend.dtype,
@@ -277,7 +273,7 @@ class ReducedVectorWind:
         )
 
     def _planetary_vorticity_spec(
-        self, truncation: Optional[int] = None, omega: Optional[float] = None
+        self, truncation: int | None = None, omega: float | None = None
     ) -> np.ndarray:
         ntrunc = self._ntrunc(truncation)
         omega_value = 7.292e-05 if omega is None else float(omega)
@@ -290,19 +286,19 @@ class ReducedVectorWind:
         self._planetary_vorticity_spec_cache[key] = dataspec
         return dataspec
 
-    def _coriolis(self, omega: Optional[float] = None) -> np.ndarray:
+    def _coriolis(self, omega: float | None = None) -> np.ndarray:
         return self._planetary_vorticity_values(omega=omega, shape=(self.u.shape[0],))
 
-    def _ntrunc(self, truncation: Optional[int]) -> int:
+    def _ntrunc(self, truncation: int | None) -> int:
         return self.s._validate_ntrunc(truncation)
 
     def _spectogrd_pair(
         self,
         spec_a: np.ndarray,
         spec_b: np.ndarray,
-        truncation: Optional[int] = None,
-        output_dtype: Optional[np.dtype] = None,
-    ) -> Tuple[np.ndarray, np.ndarray]:
+        truncation: int | None = None,
+        output_dtype: np.dtype | None = None,
+    ) -> tuple[np.ndarray, np.ndarray]:
         ntrunc = self._ntrunc(truncation)
         grid_a, grid_b = self.s._synthesize_scalar_pair(spec_a, spec_b, ntrunc)
         return self._restore_grid(grid_a, output_dtype), self._restore_grid(
@@ -312,15 +308,15 @@ class ReducedVectorWind:
     def _spectogrd(
         self,
         spec: np.ndarray,
-        truncation: Optional[int] = None,
-        output_dtype: Optional[np.dtype] = None,
+        truncation: int | None = None,
+        output_dtype: np.dtype | None = None,
     ) -> np.ndarray:
         ntrunc = self._ntrunc(truncation)
         return self._restore_grid(self.s._synthesize_scalar(spec, ntrunc), output_dtype)
 
     def _vector_analysis_spectral(
-        self, truncation: Optional[int]
-    ) -> Tuple[np.ndarray, np.ndarray]:
+        self, truncation: int | None
+    ) -> tuple[np.ndarray, np.ndarray]:
         ntrunc = self._ntrunc(truncation)
         key = ("vrtdiv", ntrunc)
         cached = self._spectral_cache.get(key)
@@ -335,7 +331,7 @@ class ReducedVectorWind:
         self._spectral_cache[("div", ntrunc)] = divspec
         return vrtspec, divspec
 
-    def _vorticity_spectral(self, truncation: Optional[int]) -> np.ndarray:
+    def _vorticity_spectral(self, truncation: int | None) -> np.ndarray:
         ntrunc = self._ntrunc(truncation)
         key = ("vrt", ntrunc)
         cached = self._spectral_cache.get(key)
@@ -352,7 +348,7 @@ class ReducedVectorWind:
         self._spectral_cache[key] = vrtspec
         return vrtspec
 
-    def _divergence_spectral(self, truncation: Optional[int]) -> np.ndarray:
+    def _divergence_spectral(self, truncation: int | None) -> np.ndarray:
         ntrunc = self._ntrunc(truncation)
         key = ("div", ntrunc)
         cached = self._spectral_cache.get(key)
@@ -373,27 +369,27 @@ class ReducedVectorWind:
         """Return wind speed."""
         return self._restore_output_dtype(np.hypot(self.u, self.v))
 
-    def vrtdiv(self, truncation: Optional[int] = None) -> Tuple[np.ndarray, np.ndarray]:
+    def vrtdiv(self, truncation: int | None = None) -> tuple[np.ndarray, np.ndarray]:
         """Return relative vorticity and horizontal divergence."""
         vrtspec, divspec = self._vector_analysis_spectral(truncation)
         return self._spectogrd_pair(vrtspec, divspec, truncation)
 
-    def vorticity(self, truncation: Optional[int] = None) -> np.ndarray:
+    def vorticity(self, truncation: int | None = None) -> np.ndarray:
         """Return relative vorticity."""
         vrtspec = self._vorticity_spectral(truncation)
         return self._spectogrd(vrtspec, truncation)
 
-    def divergence(self, truncation: Optional[int] = None) -> np.ndarray:
+    def divergence(self, truncation: int | None = None) -> np.ndarray:
         """Return horizontal divergence."""
         divspec = self._divergence_spectral(truncation)
         return self._spectogrd(divspec, truncation)
 
-    def planetaryvorticity(self, omega: Optional[float] = None) -> np.ndarray:
+    def planetaryvorticity(self, omega: float | None = None) -> np.ndarray:
         """Return planetary vorticity on the packed reduced grid."""
         return self._restore_output_dtype(self._planetary_vorticity(omega=omega))
 
     def absolutevorticity(
-        self, omega: Optional[float] = None, truncation: Optional[int] = None
+        self, omega: float | None = None, truncation: int | None = None
     ) -> np.ndarray:
         """Return absolute vorticity."""
         vrt = self.vorticity(truncation=truncation)
@@ -401,7 +397,7 @@ class ReducedVectorWind:
             vrt + self._planetary_vorticity(omega=omega, materialize=False)
         )
 
-    def sfvp(self, truncation: Optional[int] = None) -> Tuple[np.ndarray, np.ndarray]:
+    def sfvp(self, truncation: int | None = None) -> tuple[np.ndarray, np.ndarray]:
         """Return streamfunction and velocity potential."""
         vrtspec, divspec = self._vector_analysis_spectral(truncation)
         return self._spectogrd_pair(
@@ -410,19 +406,19 @@ class ReducedVectorWind:
             truncation,
         )
 
-    def streamfunction(self, truncation: Optional[int] = None) -> np.ndarray:
+    def streamfunction(self, truncation: int | None = None) -> np.ndarray:
         """Return streamfunction."""
         vrtspec = self._vorticity_spectral(truncation)
         return self._spectogrd(self.s._invlap(vrtspec), truncation)
 
-    def velocitypotential(self, truncation: Optional[int] = None) -> np.ndarray:
+    def velocitypotential(self, truncation: int | None = None) -> np.ndarray:
         """Return velocity potential."""
         divspec = self._divergence_spectral(truncation)
         return self._spectogrd(self.s._invlap(divspec), truncation)
 
     def helmholtz(
-        self, truncation: Optional[int] = None
-    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        self, truncation: int | None = None
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         """Return irrotational and non-divergent wind components."""
         vrtspec, divspec = self._vector_analysis_spectral(truncation)
         psispec = self.s._invlap(vrtspec)
@@ -438,16 +434,16 @@ class ReducedVectorWind:
         )
 
     def irrotationalcomponent(
-        self, truncation: Optional[int] = None
-    ) -> Tuple[np.ndarray, np.ndarray]:
+        self, truncation: int | None = None
+    ) -> tuple[np.ndarray, np.ndarray]:
         """Return irrotational wind component."""
         divspec = self._divergence_spectral(truncation)
         u_chi, v_chi = self.s._synthesize_gradient(self.s._invlap(divspec), truncation)
         return self._restore_grid(u_chi), self._restore_grid(v_chi)
 
     def nondivergentcomponent(
-        self, truncation: Optional[int] = None
-    ) -> Tuple[np.ndarray, np.ndarray]:
+        self, truncation: int | None = None
+    ) -> tuple[np.ndarray, np.ndarray]:
         """Return non-divergent wind component."""
         vrtspec = self._vorticity_spectral(truncation)
         psispec = self.s._invlap(vrtspec)
@@ -455,8 +451,8 @@ class ReducedVectorWind:
         return self._restore_grid(-u_psi), self._restore_grid(v_psi)
 
     def gradient(
-        self, chi: ArrayLike, truncation: Optional[int] = None
-    ) -> Tuple[np.ndarray, np.ndarray]:
+        self, chi: ArrayLike, truncation: int | None = None
+    ) -> tuple[np.ndarray, np.ndarray]:
         """Return vector gradient of a packed scalar field."""
         output_dtype = self._infer_output_dtype(chi)
         field = self._validate_scalar_field(chi, "chi")
@@ -469,9 +465,7 @@ class ReducedVectorWind:
             self._restore_grid(v_chi, output_dtype),
         )
 
-    def truncate(
-        self, field: ArrayLike, truncation: Optional[int] = None
-    ) -> np.ndarray:
+    def truncate(self, field: ArrayLike, truncation: int | None = None) -> np.ndarray:
         """Apply spectral truncation to a packed scalar field."""
         output_dtype = self._infer_output_dtype(field)
         scalar = self._validate_scalar_field(field, "field")
@@ -481,7 +475,7 @@ class ReducedVectorWind:
         return self._spectogrd(field_spec, truncation, output_dtype)
 
     def rossbywavesource(
-        self, truncation: Optional[int] = None, omega: Optional[float] = None
+        self, truncation: int | None = None, omega: float | None = None
     ) -> np.ndarray:
         """Return Rossby wave source on the packed reduced grid."""
         vrtspec, divspec = self._vector_analysis_spectral(truncation)

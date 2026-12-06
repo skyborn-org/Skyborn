@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from importlib import import_module
-from typing import Union
 
 import numpy as np
 import xarray as xr
@@ -53,9 +52,9 @@ def _pack_if_noncontiguous(
 
 
 def dcape_profile(
-    pressure: Union[np.ndarray, xr.DataArray],
-    temperature: Union[np.ndarray, xr.DataArray],
-    dewpoint: Union[np.ndarray, xr.DataArray],
+    pressure: np.ndarray | xr.DataArray,
+    temperature: np.ndarray | xr.DataArray,
+    dewpoint: np.ndarray | xr.DataArray,
 ) -> float:
     """Compute DCAPE for a single vertical profile."""
 
@@ -76,9 +75,9 @@ def dcape_profile(
 
 
 def dcape_grid(
-    pressure: Union[np.ndarray, xr.DataArray],
-    temperature: Union[np.ndarray, xr.DataArray],
-    dewpoint: Union[np.ndarray, xr.DataArray],
+    pressure: np.ndarray | xr.DataArray,
+    temperature: np.ndarray | xr.DataArray,
+    dewpoint: np.ndarray | xr.DataArray,
 ) -> np.ndarray:
     """Compute DCAPE for a 3D grid of vertical profiles."""
 
@@ -119,10 +118,10 @@ def _wrap_xarray_result(pressure: xr.DataArray, values: np.ndarray) -> xr.DataAr
 
 
 def calculate_dcape(
-    pressure: Union[np.ndarray, xr.DataArray],
-    temperature: Union[np.ndarray, xr.DataArray],
-    dewpoint: Union[np.ndarray, xr.DataArray],
-) -> Union[np.ndarray, xr.DataArray, float]:
+    pressure: np.ndarray | xr.DataArray,
+    temperature: np.ndarray | xr.DataArray,
+    dewpoint: np.ndarray | xr.DataArray,
+) -> np.ndarray | xr.DataArray | float:
     """
     Calculate Downdraft Convective Available Potential Energy (DCAPE).
 
