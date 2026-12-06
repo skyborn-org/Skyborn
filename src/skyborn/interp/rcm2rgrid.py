@@ -6,10 +6,48 @@ import numpy as np
 import xarray as xr
 
 from .errors import ChunkError, CoordinateError
+from skybornbackend.interp.fortran import rcm2rgrid as _rcm2rgrid_backend
 from skybornbackend.interp.fortran.rcm2rgrid import drcm2rgrid, drgrid2rcm
-from .missing_values import fort2py_msg, py2fort_msg
+from .missing_values import (
+    complex_dtypes,
+    float_dtypes,
+    msg_dtype,
+)
+
+_DEFAULT_DRCM2RGRID = drcm2rgrid
+_DEFAULT_DRGRID2RCM = drgrid2rcm
+_drcm2rgrid_corder = getattr(_rcm2rgrid_backend, "drcm2rgrid_corder", None)
+_drgrid2rcm_corder = getattr(_rcm2rgrid_backend, "drgrid2rcm_corder", None)
 
 supported_types = typing.Union[xr.DataArray, np.ndarray]
+
+
+def _default_missing_value_for_dtype(ndtype):
+    if ndtype in float_dtypes:
+        return np.nan
+    if ndtype in complex_dtypes:
+        return np.nan + np.nan * 1j
+    return msg_dtype[ndtype]
+
+
+def _prepare_rcm_missing(fi, msg_py):
+    """Resolve missing-value contract without mutating caller buffers."""
+    ndtype = fi.dtype.type
+    msg_fort = msg_dtype[ndtype]
+    if msg_py is None:
+        msg_py = _default_missing_value_for_dtype(ndtype)
+
+    msg_is_nan = (
+        ndtype in float_dtypes or ndtype in complex_dtypes
+    ) and bool(np.isnan(msg_py))
+
+    if msg_is_nan:
+        nan_mask = np.isnan(fi)
+        fi_work = np.where(nan_mask, msg_fort, fi) if nan_mask.any() else fi
+        return fi_work, msg_py, msg_fort, True
+
+    return fi, msg_py, msg_py, False
+
 
 # Fortran Wrappers _<funcname>()
 # These wrappers are executed within dask processes (if any), and could/should
@@ -17,41 +55,73 @@ supported_types = typing.Union[xr.DataArray, np.ndarray]
 
 
 def _rcm2rgrid(lat2d, lon2d, fi, lat1d, lon1d, msg_py):
+    if _drcm2rgrid_corder is not None and drcm2rgrid is _DEFAULT_DRCM2RGRID:
+        return np.asarray(
+            _drcm2rgrid_corder(lat2d, lon2d, fi, lat1d, lon1d, xmsg=msg_py)
+        )
 
-    fi = np.transpose(fi, axes=(2, 1, 0))
-    lat2d = np.transpose(lat2d, axes=(1, 0))
-    lon2d = np.transpose(lon2d, axes=(1, 0))
+    orig_ndim = fi.ndim
+    orig_lead_shape = fi.shape[:-2]
+    fi_3d = fi.reshape((-1, fi.shape[-2], fi.shape[-1])) if orig_ndim != 3 else fi
 
-    fi, msg_py, msg_fort = py2fort_msg(fi, msg_py=msg_py)
+    fi_work, msg_py_resolved, xmsg_call, needs_out_restore = _prepare_rcm_missing(
+        fi_3d, msg_py
+    )
 
-    fo = drcm2rgrid(lat2d, lon2d, fi, lat1d, lon1d, xmsg=msg_fort)
-    fo = np.asarray(fo)
-    fo = np.transpose(fo, axes=(2, 1, 0))
+    fi_t = np.transpose(fi_work, axes=(2, 1, 0))
+    lat2d_t = np.transpose(lat2d, axes=(1, 0))
+    lon2d_t = np.transpose(lon2d, axes=(1, 0))
 
-    fort2py_msg(fo, msg_fort=msg_fort, msg_py=msg_py)
+    fo = drcm2rgrid(lat2d_t, lon2d_t, fi_t, lat1d, lon1d, xmsg=xmsg_call)
+    fo = np.transpose(np.asarray(fo), axes=(2, 1, 0))
 
+    if needs_out_restore:
+        mask = fo == xmsg_call
+        if mask.any():
+            if not fo.flags.writeable:
+                fo = fo.copy()
+            fo[mask] = msg_py_resolved
+
+    if orig_ndim != 3:
+        return fo.reshape(orig_lead_shape + (lat1d.shape[0], lon1d.shape[0]))
     return fo
 
 
 def _rgrid2rcm(lat1d, lon1d, fi, lat2d, lon2d, msg_py):
+    if _drgrid2rcm_corder is not None and drgrid2rcm is _DEFAULT_DRGRID2RCM:
+        return np.asarray(
+            _drgrid2rcm_corder(lat1d, lon1d, fi, lat2d, lon2d, xmsg=msg_py)
+        )
 
-    fi = np.transpose(fi, axes=(2, 1, 0))
-    lat2d = np.transpose(lat2d, axes=(1, 0))
-    lon2d = np.transpose(lon2d, axes=(1, 0))
+    orig_ndim = fi.ndim
+    orig_lead_shape = fi.shape[:-2]
+    fi_3d = fi.reshape((-1, fi.shape[-2], fi.shape[-1])) if orig_ndim != 3 else fi
 
-    fi, msg_py, msg_fort = py2fort_msg(fi, msg_py=msg_py)
+    fi_work, msg_py_resolved, xmsg_call, needs_out_restore = _prepare_rcm_missing(
+        fi_3d, msg_py
+    )
 
-    fo = drgrid2rcm(lat1d, lon1d, fi, lat2d, lon2d, xmsg=msg_fort)
-    fo = np.asarray(fo)
-    fo = np.transpose(fo, axes=(2, 1, 0))
+    fi_t = np.transpose(fi_work, axes=(2, 1, 0))
+    lat2d_t = np.transpose(lat2d, axes=(1, 0))
+    lon2d_t = np.transpose(lon2d, axes=(1, 0))
 
-    fort2py_msg(fo, msg_fort=msg_fort, msg_py=msg_py)
+    fo = drgrid2rcm(lat1d, lon1d, fi_t, lat2d_t, lon2d_t, xmsg=xmsg_call)
+    fo = np.transpose(np.asarray(fo), axes=(2, 1, 0))
 
+    if needs_out_restore:
+        mask = fo == xmsg_call
+        if mask.any():
+            if not fo.flags.writeable:
+                fo = fo.copy()
+            fo[mask] = msg_py_resolved
+
+    if orig_ndim != 3:
+        return fo.reshape(orig_lead_shape + lat2d.shape)
     return fo
 
 
 def _regridded_rectilinear_coords(
-    fi: xr.DataArray, lat1d: xr.DataArray, lon1d: xr.DataArray
+    fi: xr.DataArray, lat1d: np.ndarray, lon1d: np.ndarray
 ) -> dict[str, xr.DataArray | np.ndarray]:
     """Preserve only coordinates that remain shape-compatible after regridding."""
 
@@ -67,8 +137,8 @@ def _regridded_rectilinear_coords(
             continue
         coords[name] = coord
 
-    coords[lat_dim] = lat1d.data
-    coords[lon_dim] = lon1d.data
+    coords[lat_dim] = lat1d
+    coords[lon_dim] = lon1d
     return coords
 
 
@@ -188,32 +258,24 @@ def rcm2rgrid(
     if (lon2d is None) | (lat2d is None):
         raise CoordinateError("rcm2rgrid: lon2d and lat2d should always be provided!")
 
-    # ''' Start of boilerplate
-    is_input_xr = True
+    is_input_xr = isinstance(fi, xr.DataArray)
+    lat2d_data = lat2d.data if isinstance(lat2d, xr.DataArray) else np.asarray(lat2d)
+    lon2d_data = lon2d.data if isinstance(lon2d, xr.DataArray) else np.asarray(lon2d)
+    lat1d_data = lat1d.data if isinstance(lat1d, xr.DataArray) else np.asarray(lat1d)
+    lon1d_data = lon1d.data if isinstance(lon1d, xr.DataArray) else np.asarray(lon1d)
 
-    # If the input is numpy.ndarray, convert it to xarray.DataArray
-    if not isinstance(fi, xr.DataArray):
-
-        is_input_xr = False
-
-        fi = xr.DataArray(fi)
-
-    # Convert 2d arrays to Xarray for inner wrapper call below if they are numpy
-    lon2d = xr.DataArray(lon2d)
-    lat2d = xr.DataArray(lat2d)
-    lon1d = xr.DataArray(lon1d)
-    lat1d = xr.DataArray(lat1d)
-
-    # Ensure last two dimensions of `fi` are not chunked
-    if fi.chunks is not None:
-        if list(fi.chunks)[-2:] != [(lat2d.shape[0],), (lat2d.shape[1],)]:
-            raise ChunkError(
-                "rcm2rgrid: `fi` must be unchunked along the rightmost two dimensions!"
-            )
-    # ''' end of boilerplate
+    if is_input_xr:
+        if fi.chunks is not None:
+            if list(fi.chunks)[-2:] != [(lat2d_data.shape[0],), (lat2d_data.shape[1],)]:
+                raise ChunkError(
+                    "rcm2rgrid: `fi` must be unchunked along the rightmost two dimensions!"
+                )
+        fi_data = fi.data
+    else:
+        fi_data = np.asarray(fi)
 
     # Inner Fortran wrapper call
-    fo = _rcm2rgrid(lat2d.data, lon2d.data, fi.data, lat1d.data, lon1d.data, msg)
+    fo = _rcm2rgrid(lat2d_data, lon2d_data, fi_data, lat1d_data, lon1d_data, msg)
 
     # If input was xarray.DataArray, convert output to xarray.DataArray as well
     if is_input_xr:
@@ -221,7 +283,7 @@ def rcm2rgrid(
             fo,
             attrs=fi.attrs,
             dims=fi.dims,
-            coords=_regridded_rectilinear_coords(fi, lat1d, lon1d),
+            coords=_regridded_rectilinear_coords(fi, lat1d_data, lon1d_data),
         )
 
     return fo
@@ -333,42 +395,34 @@ def rgrid2rcm(
     ht_curv = rgrid2rcm(lat1D_rect, lon1D_rect, ht_rect, newlat2D_curv, newlon2D_curv)
     """
 
-    # ''' Start of boilerplate
-    is_input_xr = True
+    is_input_xr = isinstance(fi, xr.DataArray)
 
-    # If the input is numpy.ndarray, convert it to xarray.DataArray
-    if not isinstance(fi, xr.DataArray):
+    if not is_input_xr:
         if (lon1d is None) | (lat1d is None):
             raise CoordinateError(
                 "rgrid2rcm: Arguments `lon1d` and `lat1d` must be provided "
                 "explicitly unless `fi` is an xarray.DataArray."
             )
+        fi_data = np.asarray(fi)
+        lon1d_data = np.asarray(lon1d)
+        lat1d_data = np.asarray(lat1d)
+    else:
+        lon1d_coord = fi.coords[fi.dims[-1]]
+        lat1d_coord = fi.coords[fi.dims[-2]]
+        if fi.chunks is not None:
+            if list(fi.chunks)[-2:] != [lat1d_coord.shape, lon1d_coord.shape]:
+                raise Exception(
+                    "rgrid2rcm: `fi` must be unchunked along the last two dimensions"
+                )
+        fi_data = fi.data
+        lon1d_data = lon1d_coord.data
+        lat1d_data = lat1d_coord.data
 
-        is_input_xr = False
-
-        fi = xr.DataArray(fi)
-        fi = fi.assign_coords({fi.dims[-1]: lon1d, fi.dims[-2]: lat1d})
-
-    # lon1d and lat1d should be coming from xarray input coords or assigned
-    # as coords while xarray being initiated from numpy input above
-    lon1d = fi.coords[fi.dims[-1]]
-    lat1d = fi.coords[fi.dims[-2]]
-
-    # Convert 2d arrays to Xarray for inner wrapper call below if they are numpy
-    lat2d = xr.DataArray(lat2d)
-    lon2d = xr.DataArray(lon2d)
-
-    # If input data is already chunked
-    if fi.chunks is not None:
-        # Ensure last two dimensions of `fi` are not chunked
-        if list(fi.chunks)[-2:] != [lat1d.shape, lon1d.shape]:
-            raise Exception(
-                "rgrid2rcm: `fi` must be unchunked along the last two dimensions"
-            )
-    # ''' end of boilerplate
+    lat2d_data = lat2d.data if isinstance(lat2d, xr.DataArray) else np.asarray(lat2d)
+    lon2d_data = lon2d.data if isinstance(lon2d, xr.DataArray) else np.asarray(lon2d)
 
     # Inner Fortran wrapper call
-    fo = _rgrid2rcm(lat1d.data, lon1d.data, fi.data, lat2d.data, lon2d.data, msg)
+    fo = _rgrid2rcm(lat1d_data, lon1d_data, fi_data, lat2d_data, lon2d_data, msg)
 
     # If input was xarray.DataArray, convert output to xarray.DataArray as well
     if is_input_xr:
