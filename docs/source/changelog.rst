@@ -1,8 +1,27 @@
 Changelog
 =========
 
-Version 0.5.1 (Current)
+Version 0.5.2 (Current)
 -----------------------
+
+**Backend Performance Optimizations, Cartopy Plotting Fixes & Documentation Refresh**
+
+* **Pure-Rust Backend Floor Updates**: Updated minimum backend dependencies to
+  ``skyborn-plot>=0.2.2``, ``skyborn-spharm>=0.2.1``, and
+  ``skyborn-backend>=0.2.3`` with faster Rust kernels, zero-copy layout
+  handling, and stricter finite/shape validation across computational and
+  spherical harmonic pipelines.
+* **Plotting & Cartopy Enhancements (``skyborn.plot``)**: Fixed projected
+  contour seam splitting, cyclic-wrap CW/CCW orientation preservation, and
+  batched Rust ``arrow_contour`` / ``arrow_contour_clabel`` placement, alongside
+  accuracy and throughput improvements across ``shadow_contourf``,
+  ``scatter``, ``curly_vector``, and ``gradient_fill_between``.
+* **Documentation & Interactive Reference**: Added expandable multi-parameter
+  API reference tables across ``skyborn.*`` namespaces, interactive clickable
+  tutorial gallery plates, and refreshed circulation figures.
+
+Version 0.5.1
+-------------
 
 **Pure-Rust Backend Alignment, Python 3.15 & Modernized Packaging**
 

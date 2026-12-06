@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Changelog — Skyborn v0.5.1</title>
+  <title>Changelog — Skyborn v0.5.2</title>
   <meta name="description" content="Release history and architectural milestones for Skyborn." />
   <link rel="icon" type="image/svg+xml" href="assets/skyborn-tile-icon.svg?v=0.5.2" />
 
@@ -59,7 +59,7 @@
       <div class="rail">
         <div class="eyebrow-bar">
           <span class="eyebrow-bar__left hud-label" data-i18n="chg.eye">RELEASE HISTORY</span>
-          <span class="eyebrow-bar__right hud-label" data-i18n="chg.eyeMeta">CHANGELOG · V0.3.6 – V0.5.1</span>
+          <span class="eyebrow-bar__right hud-label" data-i18n="chg.eyeMeta">CHANGELOG · V0.3.6 – V0.5.2</span>
         </div>
 
         <div class="section-body section-body--subpage">
@@ -71,8 +71,20 @@
           <div class="changelog-list">
             <article class="changelog-item">
               <div class="changelog-item__head">
+                <span class="changelog-item__ver">Version 0.5.2</span>
+                <span class="cell-badge">CURRENT · BACKEND PERF &amp; PLOTTING FIXES</span>
+              </div>
+              <ul>
+                <li><strong>Pure-Rust Backend Floor Updates</strong>: Updated core backend dependencies to <code>skyborn-plot&gt;=0.2.2</code>, <code>skyborn-spharm&gt;=0.2.1</code>, and <code>skyborn-backend&gt;=0.2.3</code> with kernel optimizations and edge-case hardening.</li>
+                <li><strong>Plotting &amp; Cartopy Enhancements</strong>: Split Cartopy projection seams cleanly in <code>arrow_contour</code> with batched Rust arrowhead and label placement, alongside robustness and speed improvements across <code>shadow_contourf</code>, <code>scatter</code>, <code>curly_vector</code>, and <code>gradient_fill_between</code>.</li>
+                <li><strong>Documentation &amp; Interactive Reference</strong>: Added expandable multi-parameter API reference tables, clickable tutorial gallery plates, and refreshed circulation figures.</li>
+              </ul>
+            </article>
+
+            <article class="changelog-item">
+              <div class="changelog-item__head">
                 <span class="changelog-item__ver">Version 0.5.1</span>
-                <span class="cell-badge">CURRENT · PURE-RUST ALIGNMENT</span>
+                <span class="cell-badge">PURE-RUST ALIGNMENT</span>
               </div>
               <ul>
                 <li><strong>Pure-Rust Backend Dependencies &amp; Python 3.15</strong>: Aligned core dependencies with <code>skyborn-backend&gt;=0.2.1</code>, <code>skyborn-spharm&gt;=0.2.0</code>, and <code>skyborn-plot&gt;=0.2.0</code> across Linux, macOS, and Windows including Python 3.15.</li>
@@ -144,7 +156,7 @@
       <div class="footer-inner">
         <div class="footer-brand">
           <img src="assets/skyborn-tile-icon.svg?v=0.5.2" alt="Skyborn icon" width="20" height="20" />
-          <span class="hud-label" data-i18n="foot.copy">SKYBORN V0.5.1 · BSD-3-CLAUSE · SKYBORN-ORG</span>
+          <span class="hud-label" data-i18n="foot.copy">SKYBORN V0.5.2 · BSD-3-CLAUSE · SKYBORN-ORG</span>
         </div>
         <div class="footer-links hud-label">
           <a href="index.html">HOME</a>

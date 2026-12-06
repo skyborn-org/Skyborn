@@ -48,9 +48,9 @@ dependencies = [
     "scipy",
     "scikit-learn",
     "dask",
-    "skyborn-plot>=0.2.0",
-    "skyborn-spharm>=0.2.0",
-    "skyborn-backend>=0.2.1",
+    "skyborn-plot>=0.2.2",
+    "skyborn-spharm>=0.2.1",
+    "skyborn-backend>=0.2.3",
 ]
 
 [project.optional-dependencies]
