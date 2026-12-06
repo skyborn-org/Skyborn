@@ -19,7 +19,7 @@
   <!-- Top layer: Pure-Python Orchestration -->
   <rect x="24" y="54" width="912" height="106" fill="#ffffff" stroke="#0d4f8b" stroke-width="1.4"/>
   <rect x="24" y="54" width="912" height="28" fill="#0d4f8b"/>
-  <text x="38" y="72" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">SKYBORN ORCHESTRATION LAYER (HATCHLING · PYTHON 3.9+)</text>
+  <text x="38" y="72" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">SKYBORN ORCHESTRATION LAYER (HATCHLING · PYTHON 3.10+)</text>
   <text x="922" y="72" text-anchor="end" font-family="'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace" font-size="10" fill="#bae6fd">NUMPY · XARRAY · DASK · MATPLOTLIB · CARTOPY</text>
 
   <!-- 4 sub-cells inside top layer -->

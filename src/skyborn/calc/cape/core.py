@@ -27,7 +27,6 @@ inserted by log-pressure linear interpolation.
 from __future__ import annotations
 
 from importlib import import_module
-from typing import Union
 
 import numpy as np
 import xarray as xr
@@ -118,9 +117,9 @@ def _wrap_xarray_3d(pressure: xr.DataArray, values: np.ndarray) -> xr.DataArray:
 
 
 def cape_profile(
-    pressure: Union[np.ndarray, xr.DataArray],
-    temperature: Union[np.ndarray, xr.DataArray],
-    dewpoint: Union[np.ndarray, xr.DataArray],
+    pressure: np.ndarray | xr.DataArray,
+    temperature: np.ndarray | xr.DataArray,
+    dewpoint: np.ndarray | xr.DataArray,
 ):
     """Compute (cape, cin, lfc_p, el_p) for a single vertical profile.
 
@@ -145,9 +144,9 @@ def cape_profile(
 
 
 def cape_grid(
-    pressure: Union[np.ndarray, xr.DataArray],
-    temperature: Union[np.ndarray, xr.DataArray],
-    dewpoint: Union[np.ndarray, xr.DataArray],
+    pressure: np.ndarray | xr.DataArray,
+    temperature: np.ndarray | xr.DataArray,
+    dewpoint: np.ndarray | xr.DataArray,
 ):
     """Compute (cape, cin, lfc_p, el_p) for a 3D grid of vertical profiles.
 
@@ -171,9 +170,9 @@ def cape_grid(
 
 
 def parcel_profile(
-    pressure: Union[np.ndarray, xr.DataArray],
-    temperature: Union[np.ndarray, xr.DataArray],
-    dewpoint: Union[np.ndarray, xr.DataArray],
+    pressure: np.ndarray | xr.DataArray,
+    temperature: np.ndarray | xr.DataArray,
+    dewpoint: np.ndarray | xr.DataArray,
 ) -> np.ndarray:
     """Compute the surface-based parcel temperature profile (Celsius)."""
     p = np.asarray(_as_numpy(pressure), dtype=np.float64)
@@ -194,9 +193,9 @@ def parcel_profile(
 
 
 def parcel_profile_grid(
-    pressure: Union[np.ndarray, xr.DataArray],
-    temperature: Union[np.ndarray, xr.DataArray],
-    dewpoint: Union[np.ndarray, xr.DataArray],
+    pressure: np.ndarray | xr.DataArray,
+    temperature: np.ndarray | xr.DataArray,
+    dewpoint: np.ndarray | xr.DataArray,
 ) -> np.ndarray:
     """Compute parcel temperature profiles for a 3D grid (level, lat, lon)."""
     p = _as_grid_float_array(pressure, allow_f32_broadcast=True)
@@ -217,9 +216,9 @@ def parcel_profile_grid(
 
 
 def calculate_cape_cin(
-    pressure: Union[np.ndarray, xr.DataArray],
-    temperature: Union[np.ndarray, xr.DataArray],
-    dewpoint: Union[np.ndarray, xr.DataArray],
+    pressure: np.ndarray | xr.DataArray,
+    temperature: np.ndarray | xr.DataArray,
+    dewpoint: np.ndarray | xr.DataArray,
 ):
     """Compute surface-based CAPE and CIN.
 
@@ -258,9 +257,9 @@ def calculate_cape_cin(
 
 
 def calculate_parcel_profile(
-    pressure: Union[np.ndarray, xr.DataArray],
-    temperature: Union[np.ndarray, xr.DataArray],
-    dewpoint: Union[np.ndarray, xr.DataArray],
+    pressure: np.ndarray | xr.DataArray,
+    temperature: np.ndarray | xr.DataArray,
+    dewpoint: np.ndarray | xr.DataArray,
 ):
     """Compute the surface-based parcel temperature profile.
 
@@ -289,9 +288,9 @@ def calculate_parcel_profile(
 # Most unstable parcel
 # ---------------------------------------------------------------------------
 def most_unstable_parcel(
-    pressure: Union[np.ndarray, xr.DataArray],
-    temperature: Union[np.ndarray, xr.DataArray],
-    dewpoint: Union[np.ndarray, xr.DataArray],
+    pressure: np.ndarray | xr.DataArray,
+    temperature: np.ndarray | xr.DataArray,
+    dewpoint: np.ndarray | xr.DataArray,
     depth: float = 300.0,
 ):
     """Find the most unstable parcel (maximum theta-e) within the bottom layer.
@@ -320,9 +319,9 @@ def most_unstable_parcel(
 
 
 def most_unstable_parcel_grid(
-    pressure: Union[np.ndarray, xr.DataArray],
-    temperature: Union[np.ndarray, xr.DataArray],
-    dewpoint: Union[np.ndarray, xr.DataArray],
+    pressure: np.ndarray | xr.DataArray,
+    temperature: np.ndarray | xr.DataArray,
+    dewpoint: np.ndarray | xr.DataArray,
     depth: float = 300.0,
 ):
     """Most unstable parcel for every column of a 3D (level, lat, lon) grid.
@@ -350,9 +349,9 @@ def most_unstable_parcel_grid(
 
 
 def most_unstable_cape_cin(
-    pressure: Union[np.ndarray, xr.DataArray],
-    temperature: Union[np.ndarray, xr.DataArray],
-    dewpoint: Union[np.ndarray, xr.DataArray],
+    pressure: np.ndarray | xr.DataArray,
+    temperature: np.ndarray | xr.DataArray,
+    dewpoint: np.ndarray | xr.DataArray,
     depth: float = 300.0,
 ):
     """Most unstable CAPE/CIN for a single profile (parcel from the max-theta-e level)."""
@@ -375,9 +374,9 @@ def most_unstable_cape_cin(
 
 
 def most_unstable_cape_cin_grid(
-    pressure: Union[np.ndarray, xr.DataArray],
-    temperature: Union[np.ndarray, xr.DataArray],
-    dewpoint: Union[np.ndarray, xr.DataArray],
+    pressure: np.ndarray | xr.DataArray,
+    temperature: np.ndarray | xr.DataArray,
+    dewpoint: np.ndarray | xr.DataArray,
     depth: float = 300.0,
 ):
     """Most unstable CAPE/CIN for a 3D grid; returns four 2D (lat, lon) arrays."""
@@ -400,9 +399,9 @@ def most_unstable_cape_cin_grid(
 
 
 def calculate_most_unstable_parcel(
-    pressure: Union[np.ndarray, xr.DataArray],
-    temperature: Union[np.ndarray, xr.DataArray],
-    dewpoint: Union[np.ndarray, xr.DataArray],
+    pressure: np.ndarray | xr.DataArray,
+    temperature: np.ndarray | xr.DataArray,
+    dewpoint: np.ndarray | xr.DataArray,
     depth: float = 300.0,
 ):
     """Compute the most unstable parcel for 1D or 3D input.
@@ -429,9 +428,9 @@ def calculate_most_unstable_parcel(
 
 
 def calculate_most_unstable_cape_cin(
-    pressure: Union[np.ndarray, xr.DataArray],
-    temperature: Union[np.ndarray, xr.DataArray],
-    dewpoint: Union[np.ndarray, xr.DataArray],
+    pressure: np.ndarray | xr.DataArray,
+    temperature: np.ndarray | xr.DataArray,
+    dewpoint: np.ndarray | xr.DataArray,
     depth: float = 300.0,
 ):
     """Compute most unstable CAPE/CIN for 1D or 3D input.

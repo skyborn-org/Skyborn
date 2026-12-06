@@ -6,7 +6,6 @@ diagnostics compatible with the recent ``tcpyPI`` decomposition helpers.
 """
 
 import warnings
-from typing import Optional, Tuple, Union
 
 import numpy as np
 import xarray as xr
@@ -15,7 +14,7 @@ from .core import pi_log_decomposition as _pi_log_decomposition_core
 from .core import potential_intensity as _potential_intensity_core
 
 
-def _extract_scalar(value: Union[float, xr.DataArray], name: str) -> float:
+def _extract_scalar(value: float | xr.DataArray, name: str) -> float:
     """Return a Python float from a scalar input or scalar DataArray."""
     if isinstance(value, xr.DataArray):
         if value.ndim != 0:
@@ -25,7 +24,7 @@ def _extract_scalar(value: Union[float, xr.DataArray], name: str) -> float:
 
 
 def _transpose_if_needed(
-    data_array: xr.DataArray, expected_dims: Tuple[str, ...]
+    data_array: xr.DataArray, expected_dims: tuple[str, ...]
 ) -> xr.DataArray:
     """Avoid a redundant transpose when the current dimension order is already correct."""
     if data_array.dims == expected_dims:
@@ -34,12 +33,12 @@ def _transpose_if_needed(
 
 
 def _prepare_profile_inputs(
-    sst: Union[float, xr.DataArray],
-    psl: Union[float, xr.DataArray],
+    sst: float | xr.DataArray,
+    psl: float | xr.DataArray,
     pressure_levels: xr.DataArray,
     temperature: xr.DataArray,
     mixing_ratio: xr.DataArray,
-) -> Tuple[str, float, float, np.ndarray, np.ndarray, np.ndarray]:
+) -> tuple[str, float, float, np.ndarray, np.ndarray, np.ndarray]:
     """Validate profile inputs and expose raw NumPy views for the compiled interface."""
     _, _, levdim, _ = _detect_atmospheric_dimensions(temperature)
     vertical_dim = temperature.dims[levdim]
@@ -67,8 +66,8 @@ def _prepare_gridded_inputs(
     mixing_ratio: xr.DataArray,
     *,
     data_ndim: int,
-) -> Tuple[
-    str, Tuple[str, ...], np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray
+) -> tuple[
+    str, tuple[str, ...], np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray
 ]:
     """Validate 3D/4D xarray inputs and expose NumPy views in backend order."""
     if temperature.ndim != data_ndim or mixing_ratio.ndim != data_ndim:
@@ -125,7 +124,7 @@ def _prepare_gridded_inputs(
 
 def _detect_atmospheric_dimensions(
     data_array: xr.DataArray,
-) -> Tuple[Optional[int], Optional[int], int, Optional[int]]:
+) -> tuple[int | None, int | None, int, int | None]:
     """
     Auto-detect dimension indices for atmospheric data in xarray DataArray.
     Supports 1D, 3D, and 4D data.

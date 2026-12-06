@@ -24,7 +24,6 @@ Examples:
 from __future__ import annotations
 
 import warnings
-from typing import Any, Dict, List, Optional, Tuple, Union
 
 __all__ = ["geostrophic_wind", "GeostrophicWind"]
 
@@ -70,7 +69,7 @@ _LEVEL_NAMES_LOWER = (
 
 def _detect_spatial_dimensions(
     data_array: DataArray,
-) -> Tuple[Optional[int], Optional[int]]:
+) -> tuple[int | None, int | None]:
     """
     Auto-detect longitude and latitude dimension indices in xarray DataArray.
 
@@ -112,7 +111,7 @@ def _detect_spatial_dimensions(
     return xdim, ydim
 
 
-def _extract_coordinates(data_array: DataArray) -> Tuple[np.ndarray, np.ndarray]:
+def _extract_coordinates(data_array: DataArray) -> tuple[np.ndarray, np.ndarray]:
     """
     Extract longitude and latitude coordinate arrays from xarray DataArray.
 
@@ -446,7 +445,7 @@ class GeostrophicWind:
         """Latitude coordinates."""
         return self._glat
 
-    def uv_components(self) -> Tuple[DataArray, DataArray]:
+    def uv_components(self) -> tuple[DataArray, DataArray]:
         """
         Return zonal and meridional wind components.
 

@@ -9,7 +9,7 @@ streamfunction, velocity potential, and other dynamical quantities.
 from __future__ import annotations
 
 import math
-from typing import Literal, Optional, Tuple, Union
+from typing import Literal
 
 import numpy as np
 
@@ -19,7 +19,7 @@ from skyborn.spharm import spherical_harmonics as spharm_mod
 __all__ = ["VectorWind"]
 
 # Type aliases for better readability
-ArrayLike = Union[np.ndarray, np.ma.MaskedArray]
+ArrayLike = np.ndarray | np.ma.MaskedArray
 GridType = Literal["regular", "gaussian"]
 LegFunc = Literal["stored", "computed"]
 
@@ -216,7 +216,7 @@ class VectorWind:
         if u_arr.ndim == 2:
             self.u = u_arr
             self.v = v_arr
-            extra_shape: Tuple[int, ...] = ()
+            extra_shape: tuple[int, ...] = ()
             u_3d = np.ascontiguousarray(u_arr)
             v_3d = np.ascontiguousarray(v_arr)
         else:
@@ -264,7 +264,7 @@ class VectorWind:
         return np.dtype(np.float64 if output_dtype is None else output_dtype)
 
     def _restore_output_dtype(
-        self, data: np.ndarray, output_dtype: Optional[np.dtype] = None
+        self, data: np.ndarray, output_dtype: np.dtype | None = None
     ) -> np.ndarray:
         """Cast grid-space public outputs back to the input precision."""
         array = np.asarray(data)
@@ -354,9 +354,9 @@ class VectorWind:
 
     def _invalid_value_locations(
         self,
-        u_arr: Optional[np.ndarray] = None,
-        v_arr: Optional[np.ndarray] = None,
-    ) -> Tuple[list[str], list[str]]:
+        u_arr: np.ndarray | None = None,
+        v_arr: np.ndarray | None = None,
+    ) -> tuple[list[str], list[str]]:
         """Count NaN and infinite values after the fast finite check fails."""
         nan_locations: list[str] = []
         inf_locations: list[str] = []
@@ -512,14 +512,12 @@ class VectorWind:
             tuple[str, int, int, float, int], np.ndarray
         ] = {}
         self._spectral_cache: dict[
-            tuple[str, int], Union[np.ndarray, Tuple[np.ndarray, np.ndarray]]
+            tuple[str, int], np.ndarray | tuple[np.ndarray, np.ndarray]
         ] = {}
-        self._c_uv_cache: Optional[Tuple[np.ndarray, np.ndarray, Tuple[int, ...]]] = (
-            None
-        )
-        self._vector_analysis_layout_cache: Optional[
-            Tuple[np.ndarray, np.ndarray, Tuple[int, ...]]
-        ] = None
+        self._c_uv_cache: tuple[np.ndarray, np.ndarray, tuple[int, ...]] | None = None
+        self._vector_analysis_layout_cache: (
+            tuple[np.ndarray, np.ndarray, tuple[int, ...]] | None
+        ) = None
 
     def _latitude_values(self) -> np.ndarray:
         """Return latitude coordinates for this wind grid."""
@@ -546,7 +544,7 @@ class VectorWind:
         return cache[key]
 
     def _coriolis_values(
-        self, omega: Optional[float], dtype: Optional[np.dtype] = None
+        self, omega: float | None, dtype: np.dtype | None = None
     ) -> np.ndarray:
         """Return cached latitude-only Coriolis values."""
         if omega is None:
@@ -580,9 +578,9 @@ class VectorWind:
 
     def _planetary_vorticity(
         self,
-        omega: Optional[float] = None,
+        omega: float | None = None,
         materialize: bool = True,
-        dtype: Optional[np.dtype] = None,
+        dtype: np.dtype | None = None,
     ) -> np.ndarray:
         """Return planetary vorticity before public dtype restore."""
         coriolis = self._coriolis_values(omega, dtype=dtype)
@@ -600,8 +598,8 @@ class VectorWind:
 
     def _planetary_vorticity_spec(
         self,
-        truncation: Optional[int] = None,
-        omega: Optional[float] = None,
+        truncation: int | None = None,
+        omega: float | None = None,
         spectral_ndim: int = 0,
     ) -> np.ndarray:
         """Return cached planetary-vorticity spectrum, broadcast for reuse."""
@@ -629,8 +627,8 @@ class VectorWind:
         return fspec[(slice(None),) + (np.newaxis,) * spectral_ndim]
 
     def _gradient_components(
-        self, chi: ArrayLike, truncation: Optional[int] = None
-    ) -> Tuple[np.ndarray, np.ndarray]:
+        self, chi: ArrayLike, truncation: int | None = None
+    ) -> tuple[np.ndarray, np.ndarray]:
         """Return vector gradient before public dtype restore."""
         try:
             chi = chi.filled(fill_value=np.nan) if hasattr(chi, "filled") else chi
@@ -652,7 +650,7 @@ class VectorWind:
 
     def _get_spectral_cache(
         self,
-    ) -> dict[tuple[str, int], Union[np.ndarray, Tuple[np.ndarray, np.ndarray]]]:
+    ) -> dict[tuple[str, int], np.ndarray | tuple[np.ndarray, np.ndarray]]:
         """Return per-instance spectral cache, initializing lazily if needed."""
         cache = getattr(self, "_spectral_cache", None)
         if cache is None:
@@ -660,18 +658,18 @@ class VectorWind:
             self._spectral_cache = cache
         return cache
 
-    def _spectral_cache_key_trunc(self, truncation: Optional[int]) -> int:
+    def _spectral_cache_key_trunc(self, truncation: int | None) -> int:
         """Normalize truncation for spectral cache lookup."""
         return (self.s.nlat - 1) if truncation is None else int(truncation)
 
-    def _c_uv_inputs(self) -> Tuple[np.ndarray, np.ndarray, Tuple[int, ...]]:
+    def _c_uv_inputs(self) -> tuple[np.ndarray, np.ndarray, tuple[int, ...]]:
         """Return cached C-order ``(nt, nlat, nlon)`` (or 2D) wind arrays."""
         cache = getattr(self, "_c_uv_cache", None)
         if cache is not None:
             return cache
 
         if self.u.ndim == 2:
-            extra_shape: Tuple[int, ...] = ()
+            extra_shape: tuple[int, ...] = ()
             u_c = np.ascontiguousarray(self.u)
             v_c = np.ascontiguousarray(self.v)
         else:
@@ -691,7 +689,7 @@ class VectorWind:
 
     @staticmethod
     def _c_to_legacy_grid(
-        grid_c: np.ndarray, extra_shape: Tuple[int, ...], nlat: int, nlon: int
+        grid_c: np.ndarray, extra_shape: tuple[int, ...], nlat: int, nlon: int
     ) -> np.ndarray:
         """Convert C-order ``(nt, nlat, nlon)`` output back to ``(nlat, nlon, *extra)``."""
         if not extra_shape:
@@ -699,11 +697,11 @@ class VectorWind:
         return np.moveaxis(grid_c, 0, -1).reshape((nlat, nlon) + extra_shape)
 
     def _vector_analysis_spectral_c(
-        self, truncation: Optional[int] = None, component: Optional[str] = None
-    ) -> Union[
-        Tuple[np.ndarray, Tuple[int, ...]],
-        Tuple[np.ndarray, np.ndarray, Tuple[int, ...]],
-    ]:
+        self, truncation: int | None = None, component: str | None = None
+    ) -> (
+        tuple[np.ndarray, tuple[int, ...]]
+        | tuple[np.ndarray, np.ndarray, tuple[int, ...]]
+    ):
         """Return C-order spectral coefficients with per-instance caching."""
         cache = self._get_spectral_cache()
         key_trunc = self._spectral_cache_key_trunc(truncation)
@@ -754,14 +752,14 @@ class VectorWind:
 
     def _vector_analysis_layout_inputs(
         self,
-    ) -> Tuple[np.ndarray, np.ndarray, Tuple[int, ...]]:
+    ) -> tuple[np.ndarray, np.ndarray, tuple[int, ...]]:
         """Return one cached Fortran-ready flattened wind-field pair."""
         cache = getattr(self, "_vector_analysis_layout_cache", None)
         if cache is not None:
             return cache
 
         if self.u.ndim == 2:
-            extra_shape: Tuple[int, ...] = ()
+            extra_shape: tuple[int, ...] = ()
             layout_u = np.asfortranarray(np.expand_dims(self.u, 2), dtype=np.float32)
             layout_v = np.asfortranarray(np.expand_dims(self.v, 2), dtype=np.float32)
         else:
@@ -783,8 +781,8 @@ class VectorWind:
         return cache
 
     def _vector_analysis_spectral(
-        self, truncation: Optional[int] = None, component: Optional[str] = None
-    ) -> Union[np.ndarray, Tuple[np.ndarray, np.ndarray]]:
+        self, truncation: int | None = None, component: str | None = None
+    ) -> np.ndarray | tuple[np.ndarray, np.ndarray]:
         """Return cached-layout vector-analysis spectra for wind-derived diagnostics."""
         if component is None and not hasattr(
             self.s, "_analyze_vector_harmonics_flattened"
@@ -881,8 +879,8 @@ class VectorWind:
         return self._restore_output_dtype(np.hypot(self.u, self.v))
 
     def _vrtdiv_c(
-        self, truncation: Optional[int] = None
-    ) -> Tuple[np.ndarray, np.ndarray, Tuple[int, ...]]:
+        self, truncation: int | None = None
+    ) -> tuple[np.ndarray, np.ndarray, tuple[int, ...]]:
         vrtspec, divspec, extra_shape = self._vector_analysis_spectral_c(
             truncation=truncation
         )
@@ -893,7 +891,7 @@ class VectorWind:
             extra_shape,
         )
 
-    def vrtdiv(self, truncation: Optional[int] = None) -> Tuple[np.ndarray, np.ndarray]:
+    def vrtdiv(self, truncation: int | None = None) -> tuple[np.ndarray, np.ndarray]:
         """
         Calculate relative vorticity and horizontal divergence.
 
@@ -935,14 +933,14 @@ class VectorWind:
         )
 
     def _vorticity_c(
-        self, truncation: Optional[int] = None
-    ) -> Tuple[np.ndarray, Tuple[int, ...]]:
+        self, truncation: int | None = None
+    ) -> tuple[np.ndarray, tuple[int, ...]]:
         vrtspec, extra_shape = self._vector_analysis_spectral_c(
             truncation=truncation, component="vrt"
         )
         return self._restore_output_dtype(self.s.spectogrd(vrtspec)), extra_shape
 
-    def vorticity(self, truncation: Optional[int] = None) -> np.ndarray:
+    def vorticity(self, truncation: int | None = None) -> np.ndarray:
         """
         Calculate relative vorticity.
 
@@ -978,14 +976,14 @@ class VectorWind:
         return self._c_to_legacy_grid(vrt_c, extra_shape, self.s.nlat, self.s.nlon)
 
     def _divergence_c(
-        self, truncation: Optional[int] = None
-    ) -> Tuple[np.ndarray, Tuple[int, ...]]:
+        self, truncation: int | None = None
+    ) -> tuple[np.ndarray, tuple[int, ...]]:
         divspec, extra_shape = self._vector_analysis_spectral_c(
             truncation=truncation, component="div"
         )
         return self._restore_output_dtype(self.s.spectogrd(divspec)), extra_shape
 
-    def divergence(self, truncation: Optional[int] = None) -> np.ndarray:
+    def divergence(self, truncation: int | None = None) -> np.ndarray:
         """
         Calculate horizontal divergence.
 
@@ -1020,11 +1018,11 @@ class VectorWind:
         return self._c_to_legacy_grid(div_c, extra_shape, self.s.nlat, self.s.nlon)
 
     def _planetaryvorticity_c(
-        self, omega: Optional[float] = None
-    ) -> Tuple[np.ndarray, Tuple[int, ...]]:
+        self, omega: float | None = None
+    ) -> tuple[np.ndarray, tuple[int, ...]]:
         coriolis = self._coriolis_values(omega, dtype=self._output_dtype)
         if self.u.ndim == 2:
-            extra_shape: Tuple[int, ...] = ()
+            extra_shape: tuple[int, ...] = ()
             bc = np.broadcast_to(coriolis[:, np.newaxis], (self.s.nlat, self.s.nlon))
         else:
             extra_shape = tuple(self.u.shape[2:])
@@ -1034,7 +1032,7 @@ class VectorWind:
             )
         return np.array(bc, copy=True), extra_shape
 
-    def planetaryvorticity(self, omega: Optional[float] = None) -> np.ndarray:
+    def planetaryvorticity(self, omega: float | None = None) -> np.ndarray:
         """
         Calculate planetary vorticity (Coriolis parameter).
 
@@ -1062,8 +1060,8 @@ class VectorWind:
         )
 
     def _absolutevorticity_c(
-        self, omega: Optional[float] = None, truncation: Optional[int] = None
-    ) -> Tuple[np.ndarray, Tuple[int, ...]]:
+        self, omega: float | None = None, truncation: int | None = None
+    ) -> tuple[np.ndarray, tuple[int, ...]]:
         vrtspec, extra_shape = self._vector_analysis_spectral_c(
             truncation=truncation, component="vrt"
         )
@@ -1077,7 +1075,7 @@ class VectorWind:
         return self._restore_output_dtype(vrt + f), extra_shape
 
     def absolutevorticity(
-        self, omega: Optional[float] = None, truncation: Optional[int] = None
+        self, omega: float | None = None, truncation: int | None = None
     ) -> np.ndarray:
         """
         Calculate absolute vorticity (relative + planetary vorticity).
@@ -1117,8 +1115,8 @@ class VectorWind:
         return self._c_to_legacy_grid(avrt_c, extra_shape, self.s.nlat, self.s.nlon)
 
     def _sfvp_c(
-        self, truncation: Optional[int] = None
-    ) -> Tuple[np.ndarray, np.ndarray, Tuple[int, ...]]:
+        self, truncation: int | None = None
+    ) -> tuple[np.ndarray, np.ndarray, tuple[int, ...]]:
         cache = self._get_spectral_cache()
         key_trunc = self._spectral_cache_key_trunc(truncation)
         cached = cache.get(("vrtdiv", key_trunc))
@@ -1148,7 +1146,7 @@ class VectorWind:
             extra_shape,
         )
 
-    def sfvp(self, truncation: Optional[int] = None) -> Tuple[np.ndarray, np.ndarray]:
+    def sfvp(self, truncation: int | None = None) -> tuple[np.ndarray, np.ndarray]:
         """
         Calculate streamfunction and velocity potential.
 
@@ -1189,8 +1187,8 @@ class VectorWind:
         )
 
     def _streamfunction_c(
-        self, truncation: Optional[int] = None
-    ) -> Tuple[np.ndarray, Tuple[int, ...]]:
+        self, truncation: int | None = None
+    ) -> tuple[np.ndarray, tuple[int, ...]]:
         cache = self._get_spectral_cache()
         key_trunc = self._spectral_cache_key_trunc(truncation)
         cached = cache.get(("vrt", key_trunc))
@@ -1211,7 +1209,7 @@ class VectorWind:
                 psi = self.s.spectogrd(self.s._invlapspec(vrtspec, "streamfunction"))
         return self._restore_output_dtype(psi), extra_shape
 
-    def streamfunction(self, truncation: Optional[int] = None) -> np.ndarray:
+    def streamfunction(self, truncation: int | None = None) -> np.ndarray:
         """
         Calculate streamfunction.
 
@@ -1248,8 +1246,8 @@ class VectorWind:
         return self._c_to_legacy_grid(psi_c, extra_shape, self.s.nlat, self.s.nlon)
 
     def _velocitypotential_c(
-        self, truncation: Optional[int] = None
-    ) -> Tuple[np.ndarray, Tuple[int, ...]]:
+        self, truncation: int | None = None
+    ) -> tuple[np.ndarray, tuple[int, ...]]:
         cache = self._get_spectral_cache()
         key_trunc = self._spectral_cache_key_trunc(truncation)
         cached = cache.get(("div", key_trunc))
@@ -1270,7 +1268,7 @@ class VectorWind:
                 chi = self.s.spectogrd(self.s._invlapspec(divspec, "velocitypotential"))
         return self._restore_output_dtype(chi), extra_shape
 
-    def velocitypotential(self, truncation: Optional[int] = None) -> np.ndarray:
+    def velocitypotential(self, truncation: int | None = None) -> np.ndarray:
         """
         Calculate velocity potential.
 
@@ -1307,8 +1305,8 @@ class VectorWind:
         return self._c_to_legacy_grid(chi_c, extra_shape, self.s.nlat, self.s.nlon)
 
     def _helmholtz_c(
-        self, truncation: Optional[int] = None
-    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, Tuple[int, ...]]:
+        self, truncation: int | None = None
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, tuple[int, ...]]:
         vrtspec, divspec, extra_shape = self._vector_analysis_spectral_c(
             truncation=truncation
         )
@@ -1329,8 +1327,8 @@ class VectorWind:
         )
 
     def helmholtz(
-        self, truncation: Optional[int] = None
-    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        self, truncation: int | None = None
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         """
         Perform Helmholtz decomposition of vector wind.
 
@@ -1387,8 +1385,8 @@ class VectorWind:
         )
 
     def _irrotationalcomponent_c(
-        self, truncation: Optional[int] = None
-    ) -> Tuple[np.ndarray, np.ndarray, Tuple[int, ...]]:
+        self, truncation: int | None = None
+    ) -> tuple[np.ndarray, np.ndarray, tuple[int, ...]]:
         divspec, extra_shape = self._vector_analysis_spectral_c(
             truncation=truncation, component="div"
         )
@@ -1402,8 +1400,8 @@ class VectorWind:
         )
 
     def irrotationalcomponent(
-        self, truncation: Optional[int] = None
-    ) -> Tuple[np.ndarray, np.ndarray]:
+        self, truncation: int | None = None
+    ) -> tuple[np.ndarray, np.ndarray]:
         """
         Calculate irrotational (divergent) component of vector wind.
 
@@ -1452,8 +1450,8 @@ class VectorWind:
         )
 
     def _nondivergentcomponent_c(
-        self, truncation: Optional[int] = None
-    ) -> Tuple[np.ndarray, np.ndarray, Tuple[int, ...]]:
+        self, truncation: int | None = None
+    ) -> tuple[np.ndarray, np.ndarray, tuple[int, ...]]:
         vrtspec, extra_shape = self._vector_analysis_spectral_c(
             truncation=truncation, component="vrt"
         )
@@ -1467,8 +1465,8 @@ class VectorWind:
         )
 
     def nondivergentcomponent(
-        self, truncation: Optional[int] = None
-    ) -> Tuple[np.ndarray, np.ndarray]:
+        self, truncation: int | None = None
+    ) -> tuple[np.ndarray, np.ndarray]:
         """
         Calculate non-divergent (rotational) component of vector wind.
 
@@ -1514,8 +1512,8 @@ class VectorWind:
         )
 
     def gradient(
-        self, chi: ArrayLike, truncation: Optional[int] = None
-    ) -> Tuple[np.ndarray, np.ndarray]:
+        self, chi: ArrayLike, truncation: int | None = None
+    ) -> tuple[np.ndarray, np.ndarray]:
         """
         Calculate vector gradient of a scalar field on the sphere.
 
@@ -1547,9 +1545,7 @@ class VectorWind:
             self._restore_output_dtype(v_chi, output_dtype),
         )
 
-    def truncate(
-        self, field: ArrayLike, truncation: Optional[int] = None
-    ) -> np.ndarray:
+    def truncate(self, field: ArrayLike, truncation: int | None = None) -> np.ndarray:
         """
         Apply spectral truncation to a scalar field.
 
@@ -1597,8 +1593,8 @@ class VectorWind:
         return self._restore_output_dtype(self.s.spectogrd(field_spec), output_dtype)
 
     def _rossbywavesource_c(
-        self, truncation: Optional[int] = None, omega: Optional[float] = None
-    ) -> Tuple[np.ndarray, Tuple[int, ...]]:
+        self, truncation: int | None = None, omega: float | None = None
+    ) -> tuple[np.ndarray, tuple[int, ...]]:
         vrtspec, divspec, extra_shape = self._vector_analysis_spectral_c(
             truncation=truncation
         )
@@ -1628,7 +1624,7 @@ class VectorWind:
         return self._restore_output_dtype(rws), extra_shape
 
     def rossbywavesource(
-        self, truncation: Optional[int] = None, omega: Optional[float] = None
+        self, truncation: int | None = None, omega: float | None = None
     ) -> np.ndarray:
         """
         Calculate Rossby wave source.

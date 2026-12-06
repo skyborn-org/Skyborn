@@ -13,12 +13,11 @@ General interpolation formulations adapted for atmospheric datasets.
 from __future__ import annotations
 
 import math
-import typing
 import warnings
+from collections.abc import Sequence
 
 import numpy as np
 import xarray as xr
-
 from skybornbackend.interp.fortran.int2p_kernels import (
     dinterp_pressure_1d as _dinterp_pressure_1d,
 )
@@ -79,8 +78,8 @@ __all__ = [
     "interp_multidim",
 ]
 
-supported_types = typing.Union[xr.DataArray, np.ndarray]
-coordinate_types = typing.Union[xr.DataArray, np.ndarray, typing.Sequence[float]]
+supported_types = xr.DataArray | np.ndarray
+coordinate_types = xr.DataArray | np.ndarray | Sequence[float]
 _PRESSURE_INTERP_SPVL = np.float64(np.finfo(np.float64).max)
 _SPVL = np.float64(-9.96921e36)
 _RD_OVER_CP = 0.2854
@@ -1193,7 +1192,9 @@ def _post_interp_multidim(data_in, missing_val):
         vals = data_in.values
         mask = np.isnan(vals)
         if mask.any():
-            data_in = _with_dataarray_metadata(data_in, np.where(mask, missing_val, vals))
+            data_in = _with_dataarray_metadata(
+                data_in, np.where(mask, missing_val, vals)
+            )
 
     return data_in
 

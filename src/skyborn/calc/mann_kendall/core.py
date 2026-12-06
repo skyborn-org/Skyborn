@@ -56,7 +56,7 @@ from importlib import import_module
 from importlib import util as importlib_util
 from importlib.machinery import EXTENSION_SUFFIXES
 from pathlib import Path
-from typing import Any, Dict, Optional, Tuple, Union
+from typing import Any, Union
 
 import dask.array as da
 import numpy as np
@@ -164,7 +164,7 @@ def _normalize_test_name(test: str) -> str:
     )
 
 
-def _resolve_seasonal_period(test_name: str, period: Optional[int]) -> Optional[int]:
+def _resolve_seasonal_period(test_name: str, period: int | None) -> int | None:
     """Return the effective seasonal cycle length for the active test family."""
     if test_name in {"seasonal", "correlated_seasonal"}:
         return 12 if period is None else int(period)
@@ -210,7 +210,7 @@ def _kernels_ready() -> bool:
 
 def _score_variance_batch(
     data_2d: np.ndarray, modified: bool = False
-) -> Tuple[np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray]:
     """Run the compiled 2D score/variance kernel."""
     kernel = _require_kernel(_score_variance_kernel, "mk_score_var_batch")
     s_values, var_values = kernel(_as_core_input_2d(data_2d), int(modified))
@@ -235,7 +235,7 @@ def _grouped_sen_slope_batch(data_2d: np.ndarray, period: int) -> np.ndarray:
 
 def _grouped_correlated_stats_batch(
     data_2d: np.ndarray, period: int
-) -> Tuple[np.ndarray, np.ndarray, float]:
+) -> tuple[np.ndarray, np.ndarray, float]:
     """Run the compiled grouped correlated-statistics kernel."""
     kernel = _require_kernel(
         _grouped_correlated_stats_kernel, "grouped_correlated_stats_batch"
@@ -250,7 +250,7 @@ def _grouped_correlated_stats_batch(
 
 def _score_variance_slope_batch(
     data_2d: np.ndarray, modified: bool = False
-) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Run the compiled 2D combined score/variance/slope kernel."""
     kernel = _require_kernel(_score_variance_slope_kernel, "mk_score_var_sen_batch")
     s_values, var_values, slopes = kernel(_as_core_input_2d(data_2d), int(modified))
@@ -263,7 +263,7 @@ def _score_variance_slope_batch(
 
 def _yue_wang_score_variance_slope_batch(
     data_2d: np.ndarray, lag: int
-) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Run the compiled lag-aware Yue-Wang score/variance/slope kernel."""
     kernel = _require_kernel(_yue_wang_slope_kernel, "mk_yue_wang_score_var_sen_batch")
     s_values, var_values, slopes = kernel(_as_core_input_2d(data_2d), int(lag))
@@ -278,15 +278,13 @@ def _hamed_rao_score_variance_slope_batch(
     data_2d: np.ndarray,
     alpha: float,
     lag: int,
-    z_crit: Optional[float] = None,
-) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    z_crit: float | None = None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Run the compiled Hamed-Rao score/variance/slope kernel."""
     kernel = _require_kernel(
         _hamed_rao_slope_kernel, "mk_hamed_rao_score_var_sen_batch"
     )
-    critical = (
-        float(stats.norm.ppf(1 - alpha / 2)) if z_crit is None else float(z_crit)
-    )
+    critical = float(stats.norm.ppf(1 - alpha / 2)) if z_crit is None else float(z_crit)
     interval = float(critical / np.sqrt(data_2d.shape[0]))
     s_values, var_values, slopes = kernel(
         _as_core_input_2d(data_2d), interval, int(lag)
@@ -303,9 +301,9 @@ def mann_kendall_test(
     alpha: float = 0.05,
     method: str = "theilslopes",
     test: str = "original",
-    period: Optional[int] = None,
-    lag: Optional[int] = None,
-) -> Dict[str, Union[float, bool]]:
+    period: int | None = None,
+    lag: int | None = None,
+) -> dict[str, float | bool]:
     """
     Perform Mann-Kendall test for trend detection on 1D time series.
 
@@ -670,10 +668,10 @@ def _calculate_mk_variance(y: np.ndarray, n: int, modified: bool = False) -> flo
 
 def _resolve_group_axis(
     data: Any,
-    group_axis: Optional[Union[int, str]],
+    group_axis: int | str | None,
     time_axis: int,
     test_name: str,
-) -> Optional[int]:
+) -> int | None:
     """Resolve the grouping axis for grouped MK families."""
     if test_name not in _GROUPED_TESTS:
         return None
@@ -711,7 +709,7 @@ def _vectorized_grouped_mk_test(
     alpha: float = 0.05,
     method: str = "theilslopes",
     test: str = "multivariate",
-) -> Dict[str, np.ndarray]:
+) -> dict[str, np.ndarray]:
     """Vectorized grouped MK test for data shaped as (time, group, series)."""
     test_name = _normalize_test_name(test)
     if test_name not in _GROUPED_TESTS:
@@ -848,16 +846,16 @@ def _vectorized_grouped_mk_test(
 
 def mann_kendall_multidim(
     data: np.ndarray,
-    axis: Union[int, str] = 0,
+    axis: int | str = 0,
     alpha: float = 0.05,
     method: str = "theilslopes",
-    chunk_size: Optional[int] = None,
-    dim: Optional[Union[int, str]] = None,
+    chunk_size: int | None = None,
+    dim: int | str | None = None,
     test: str = "original",
-    period: Optional[int] = None,
-    lag: Optional[int] = None,
-    group_axis: Optional[Union[int, str]] = None,
-) -> Dict[str, np.ndarray]:
+    period: int | None = None,
+    lag: int | None = None,
+    group_axis: int | str | None = None,
+) -> dict[str, np.ndarray]:
     """
     Optimized numpy-based Mann-Kendall test for multidimensional arrays.
 
@@ -931,7 +929,7 @@ def mann_kendall_multidim(
     test_name = _normalize_test_name(test)
     effective_period = _resolve_seasonal_period(test_name, period)
 
-    def _resolve_axis(arr: Any, axis_param: Union[int, str]) -> int:
+    def _resolve_axis(arr: Any, axis_param: int | str) -> int:
         """Resolve axis parameter to integer index."""
         if isinstance(axis_param, str):
             # For numpy arrays, we need to check if it has dimension names
@@ -1065,9 +1063,9 @@ def _vectorized_mk_test(
     alpha: float = 0.05,
     method: str = "theilslopes",
     test: str = "original",
-    period: Optional[int] = None,
-    lag: Optional[int] = None,
-) -> Dict[str, np.ndarray]:
+    period: int | None = None,
+    lag: int | None = None,
+) -> dict[str, np.ndarray]:
     """
     Truly vectorized Mann-Kendall test for a chunk of time series.
 
@@ -1385,9 +1383,9 @@ def mann_kendall_xarray(
     method: str = "theilslopes",
     use_dask: bool = True,
     test: str = "original",
-    period: Optional[int] = None,
-    lag: Optional[int] = None,
-    group_dim: Optional[str] = None,
+    period: int | None = None,
+    lag: int | None = None,
+    group_dim: str | None = None,
 ):  # -> xr.Dataset
     """
     Mann-Kendall test for xarray DataArray with intelligent dimension handling.
@@ -1585,8 +1583,8 @@ def _dask_mann_kendall(
     alpha: float,
     method: str,
     test: str = "original",  # xr.DataArray
-    period: Optional[int] = None,
-    lag: Optional[int] = None,
+    period: int | None = None,
+    lag: int | None = None,
 ):  # -> Dict[str, np.ndarray]
     """Use dask map_blocks for Mann-Kendall computation."""
     if _normalize_test_name(test) in _GROUPED_TESTS:
@@ -1683,15 +1681,15 @@ def _dask_mann_kendall(
 # Convenience function for easy access
 def trend_analysis(
     data: Any,
-    axis: Union[int, str] = 0,
+    axis: int | str = 0,
     alpha: float = 0.05,
     method: str = "theilslopes",
-    dim: Optional[Union[int, str]] = None,
+    dim: int | str | None = None,
     test: str = "original",
-    period: Optional[int] = None,
-    lag: Optional[int] = None,
-    group_axis: Optional[Union[int, str]] = None,
-    group_dim: Optional[str] = None,
+    period: int | None = None,
+    lag: int | None = None,
+    group_axis: int | str | None = None,
+    group_dim: str | None = None,
     **kwargs,
 ) -> Any:
     """

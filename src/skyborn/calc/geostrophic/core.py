@@ -13,7 +13,6 @@ import sys
 import warnings
 from importlib import import_module
 from types import ModuleType
-from typing import Optional, Tuple, Union
 
 import numpy as np
 
@@ -108,7 +107,7 @@ def _is_longitude_cyclic(glon: np.ndarray, tolerance: float = 1.0) -> bool:
 
 def _ensure_south_to_north(
     z: np.ndarray, glat: np.ndarray, dim_order: str
-) -> Tuple[np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray]:
     """
     Ensure latitude dimension is ordered south-to-north as required by Fortran code.
 
@@ -153,7 +152,7 @@ def geostrophic_wind(
     glat: np.ndarray,
     dim_order: str,
     missing_value: float = -999.0,
-) -> Tuple[np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray]:
     """
     Calculate geostrophic wind components from geopotential height.
 
@@ -226,7 +225,7 @@ def _geostrophic_wind_multidim(
     dim_order: str,
     missing_value: float,
     iopt: int,
-) -> Tuple[np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray]:
     """
     Internal function for multi-dimensional geostrophic wind calculation.
     Uses windspharm prep_data/recover_data for dimension handling.
@@ -398,7 +397,7 @@ class GeostrophicWind:
         """Latitude coordinates."""
         return self._glat
 
-    def uv_components(self) -> Tuple[np.ndarray, np.ndarray]:
+    def uv_components(self) -> tuple[np.ndarray, np.ndarray]:
         """
         Return zonal and meridional wind components.
 

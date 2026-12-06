@@ -12,10 +12,9 @@ integration with the optimized Fortran backend.
 
 import warnings
 from dataclasses import dataclass
-from typing import Any, Dict, Optional, Tuple, Union
+from typing import Any
 
 import numpy as np
-
 from skybornbackend.calc.GPI import tropical_cyclone_potential_intensity as _gpi_module
 
 # Fortran UNDEF value constant
@@ -53,7 +52,7 @@ class _PreparedInputs:
     temperature: np.ndarray
     mixing_ratio: np.ndarray
     has_missing: bool = False
-    actual_levels: Optional[int] = None
+    actual_levels: int | None = None
 
 
 def _postprocess_results(min_pressure, max_wind):
@@ -63,7 +62,7 @@ def _postprocess_results(min_pressure, max_wind):
     return min_pressure, max_wind
 
 
-def _postprocess_scalar(value: Union[float, np.floating]) -> float:
+def _postprocess_scalar(value: float | np.floating) -> float:
     """Convert scalar UNDEF output to NaN."""
     value = float(value)
     return np.nan if (value == UNDEF or value == _UNDEF_F32_FLOAT) else value
@@ -100,7 +99,7 @@ def _sst_to_kelvin(sst: Any, sst_units: _SSTUnits) -> Any:
     raise ValueError(f"Unsupported sst_units={sst_units!r}; expected 'C' or 'K'.")
 
 
-def _compiled_float32_array(values: Any, *, order: Optional[str] = None) -> np.ndarray:
+def _compiled_float32_array(values: Any, *, order: str | None = None) -> np.ndarray:
     """Materialize a float32 array with an explicit compiled-boundary layout."""
     arr = np.asarray(values, dtype=np.float32)
 
@@ -127,7 +126,7 @@ def _diagnostic_result(
     lneff,
     lndiseq,
     lnCKCD,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Normalize compiled diagnostic outputs to Python scalars/arrays."""
     if np.asarray(min_pressure).ndim == 0:
         return {
@@ -361,7 +360,7 @@ def _prepare_profile_inputs(
     pressure_levels: np.ndarray,
     temperature: np.ndarray,
     mixing_ratio: np.ndarray,
-    actual_levels: Optional[int] = None,
+    actual_levels: int | None = None,
 ) -> _PreparedInputs:
     """Validate, reorder, and materialize single-profile inputs."""
     expected_len = len(np.asarray(pressure_levels))
@@ -414,7 +413,7 @@ def _prepare_inputs(
     pressure_levels: np.ndarray,
     temperature: np.ndarray,
     mixing_ratio: np.ndarray,
-    actual_levels: Optional[int] = None,
+    actual_levels: int | None = None,
 ) -> _PreparedInputs:
     """Dispatch to the appropriate input-normalization path."""
     if kind == "profile":
@@ -509,7 +508,7 @@ def log_decompose_pi(
     CKCD: float = 0.9,
     *,
     sst_units: _SSTUnits = "K",
-) -> Tuple[Any, Any, Any, float]:
+) -> tuple[Any, Any, Any, float]:
     """Log-decompose potential intensity into efficiency, disequilibrium, and Ck/Cd.
 
     Parameters
@@ -568,7 +567,7 @@ def pi_log_decomposition(
     CKCD: float = 0.9,
     *,
     outflow_source: str = "cape_star",
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Calculate PI plus the Wing et al. (2015) logarithmic decomposition.
 
     Parameters
@@ -614,8 +613,8 @@ def potential_intensity(
     pressure_levels: np.ndarray,
     temperature: np.ndarray,
     mixing_ratio: np.ndarray,
-    actual_levels: Optional[int] = None,
-) -> Tuple[Any, Any, int]:
+    actual_levels: int | None = None,
+) -> tuple[Any, Any, int]:
     """
     Calculate tropical cyclone potential intensity with automatic dimension detection.
 

@@ -1,15 +1,14 @@
-import typing
 import warnings
 
 import numpy as np
 import xarray as xr
 from dask.array.core import map_blocks
-
-from .errors import ChunkError, CoordinateError, DimensionError
 from skybornbackend.interp.fortran import grid2triple as _grid2triple_backend
 from skybornbackend.interp.fortran import triple2grid as _triple2grid_backend
 from skybornbackend.interp.fortran.grid2triple import grid2triple as grid2triple_fort
 from skybornbackend.interp.fortran.triple2grid import triple2grid1
+
+from .errors import ChunkError, CoordinateError, DimensionError
 
 _grid2triple_c_in = getattr(_grid2triple_backend, "grid2triple_c_in", None)
 _triple2grid1_batch = getattr(_triple2grid_backend, "triple2grid1_batch", None)
@@ -19,7 +18,7 @@ from .missing_values import (
     msg_dtype,
 )
 
-supported_types = typing.Union[xr.DataArray, np.ndarray]
+supported_types = xr.DataArray | np.ndarray
 
 # Fortran Wrappers _<funcname>()
 # These wrappers are executed within dask processes (if any), and could/should
@@ -40,9 +39,9 @@ def _grid_to_triple(x, y, z, msg_py):
     if msg_py is None:
         msg_py = _default_missing_value_for_dtype(ndtype)
 
-    msg_is_nan = (
-        ndtype in float_dtypes or ndtype in complex_dtypes
-    ) and bool(np.isnan(msg_py))
+    msg_is_nan = (ndtype in float_dtypes or ndtype in complex_dtypes) and bool(
+        np.isnan(msg_py)
+    )
 
     # Sanitize missing values on the original layout before transposing so that
     # C-order inputs stay sequential during the scan, become F-order views after
@@ -81,9 +80,9 @@ def _triple_to_grid(
     if msg_py is None:
         msg_py = _default_missing_value_for_dtype(ndtype)
 
-    msg_is_nan = (
-        ndtype in float_dtypes or ndtype in complex_dtypes
-    ) and bool(np.isnan(msg_py))
+    msg_is_nan = (ndtype in float_dtypes or ndtype in complex_dtypes) and bool(
+        np.isnan(msg_py)
+    )
 
     if msg_is_nan:
         zmsg_call = msg_fort
@@ -148,9 +147,9 @@ def _triple_to_grid_eager(
     if msg_py is None:
         msg_py = _default_missing_value_for_dtype(ndtype)
 
-    msg_is_nan = (
-        ndtype in float_dtypes or ndtype in complex_dtypes
-    ) and bool(np.isnan(msg_py))
+    msg_is_nan = (ndtype in float_dtypes or ndtype in complex_dtypes) and bool(
+        np.isnan(msg_py)
+    )
 
     if msg_is_nan:
         zmsg_call = float(msg_fort)

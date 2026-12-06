@@ -27,7 +27,8 @@ Example:
 from __future__ import annotations
 
 import warnings
-from typing import Any, Callable, List, Literal, Optional, Tuple, Union
+from collections.abc import Callable
+from typing import Any, Literal
 
 import numpy as np
 import xarray as xr
@@ -103,7 +104,7 @@ class VectorWind:
         v: DataArray,
         rsphere: float = 6.3712e6,
         legfunc: LegFunc = "stored",
-        gridtype: Optional[str] = None,
+        gridtype: str | None = None,
         precision: Literal["auto", "single", "double"] = "auto",
     ) -> None:
         """Initialize VectorWind instance with comprehensive validation."""
@@ -338,7 +339,7 @@ class VectorWind:
             long_name="wind_speed",
         )
 
-    def vrtdiv(self, truncation: Optional[int] = None) -> Tuple[DataArray, DataArray]:
+    def vrtdiv(self, truncation: int | None = None) -> tuple[DataArray, DataArray]:
         """
         Calculate relative vorticity and horizontal divergence.
 
@@ -384,7 +385,7 @@ class VectorWind:
 
         return vrt_da, div_da
 
-    def vorticity(self, truncation: Optional[int] = None) -> DataArray:
+    def vorticity(self, truncation: int | None = None) -> DataArray:
         """
         Calculate relative vorticity.
 
@@ -417,7 +418,7 @@ class VectorWind:
             long_name="relative_vorticity",
         )
 
-    def divergence(self, truncation: Optional[int] = None) -> DataArray:
+    def divergence(self, truncation: int | None = None) -> DataArray:
         """
         Calculate horizontal divergence.
 
@@ -449,7 +450,7 @@ class VectorWind:
             long_name="horizontal_divergence",
         )
 
-    def planetaryvorticity(self, omega: Optional[float] = None) -> DataArray:
+    def planetaryvorticity(self, omega: float | None = None) -> DataArray:
         """
         Calculate planetary vorticity (Coriolis parameter).
 
@@ -526,7 +527,7 @@ class VectorWind:
         )
         return avrt
 
-    def sfvp(self, truncation: Optional[int] = None) -> Tuple[DataArray, DataArray]:
+    def sfvp(self, truncation: int | None = None) -> tuple[DataArray, DataArray]:
         """
         Calculate streamfunction and velocity potential.
 
@@ -791,8 +792,8 @@ class VectorWind:
         return upsi, vpsi
 
     def gradient(
-        self, chi: DataArray, truncation: Optional[int] = None
-    ) -> Tuple[DataArray, DataArray]:
+        self, chi: DataArray, truncation: int | None = None
+    ) -> tuple[DataArray, DataArray]:
         """
         Calculate vector gradient of a scalar field on the sphere.
 
@@ -865,7 +866,7 @@ class VectorWind:
         return u_da, v_da
 
     def rossbywavesource(
-        self, truncation: Optional[int] = None, omega: Optional[float] = None
+        self, truncation: int | None = None, omega: float | None = None
     ) -> DataArray:
         """
         Calculate Rossby wave source.
@@ -942,7 +943,7 @@ class VectorWind:
             description="Generation term for Rossby wave activity",
         )
 
-    def truncate(self, field: DataArray, truncation: Optional[int] = None) -> DataArray:
+    def truncate(self, field: DataArray, truncation: int | None = None) -> DataArray:
         """
         Apply spectral truncation to a scalar field.
 
@@ -1117,7 +1118,7 @@ class ReducedVectorWind:
             long_name="wind_speed",
         )
 
-    def vrtdiv(self, truncation: Optional[int] = None) -> Tuple[DataArray, DataArray]:
+    def vrtdiv(self, truncation: int | None = None) -> tuple[DataArray, DataArray]:
         """Return relative vorticity and horizontal divergence."""
         vrt, div = self._api.vrtdiv(truncation=truncation)
         return (
@@ -1137,7 +1138,7 @@ class ReducedVectorWind:
             ),
         )
 
-    def vorticity(self, truncation: Optional[int] = None) -> DataArray:
+    def vorticity(self, truncation: int | None = None) -> DataArray:
         """Return relative vorticity."""
         return self._metadata(
             self._api.vorticity(truncation=truncation),
@@ -1147,7 +1148,7 @@ class ReducedVectorWind:
             long_name="relative_vorticity",
         )
 
-    def divergence(self, truncation: Optional[int] = None) -> DataArray:
+    def divergence(self, truncation: int | None = None) -> DataArray:
         """Return horizontal divergence."""
         return self._metadata(
             self._api.divergence(truncation=truncation),
@@ -1157,7 +1158,7 @@ class ReducedVectorWind:
             long_name="horizontal_divergence",
         )
 
-    def planetaryvorticity(self, omega: Optional[float] = None) -> DataArray:
+    def planetaryvorticity(self, omega: float | None = None) -> DataArray:
         """Return planetary vorticity."""
         return self._metadata(
             self._api.planetaryvorticity(omega=omega),
@@ -1168,7 +1169,7 @@ class ReducedVectorWind:
         )
 
     def absolutevorticity(
-        self, omega: Optional[float] = None, truncation: Optional[int] = None
+        self, omega: float | None = None, truncation: int | None = None
     ) -> DataArray:
         """Return absolute vorticity."""
         return self._metadata(
@@ -1179,7 +1180,7 @@ class ReducedVectorWind:
             long_name="absolute_vorticity",
         )
 
-    def sfvp(self, truncation: Optional[int] = None) -> Tuple[DataArray, DataArray]:
+    def sfvp(self, truncation: int | None = None) -> tuple[DataArray, DataArray]:
         """Return streamfunction and velocity potential."""
         sf, vp = self._api.sfvp(truncation=truncation)
         return (
@@ -1199,7 +1200,7 @@ class ReducedVectorWind:
             ),
         )
 
-    def streamfunction(self, truncation: Optional[int] = None) -> DataArray:
+    def streamfunction(self, truncation: int | None = None) -> DataArray:
         """Return streamfunction."""
         return self._metadata(
             self._api.streamfunction(truncation=truncation),
@@ -1209,7 +1210,7 @@ class ReducedVectorWind:
             long_name="streamfunction",
         )
 
-    def velocitypotential(self, truncation: Optional[int] = None) -> DataArray:
+    def velocitypotential(self, truncation: int | None = None) -> DataArray:
         """Return velocity potential."""
         return self._metadata(
             self._api.velocitypotential(truncation=truncation),
@@ -1220,8 +1221,8 @@ class ReducedVectorWind:
         )
 
     def helmholtz(
-        self, truncation: Optional[int] = None
-    ) -> Tuple[DataArray, DataArray, DataArray, DataArray]:
+        self, truncation: int | None = None
+    ) -> tuple[DataArray, DataArray, DataArray, DataArray]:
         """Return irrotational and non-divergent wind components."""
         uchi, vchi, upsi, vpsi = self._api.helmholtz(truncation=truncation)
         return (
@@ -1252,8 +1253,8 @@ class ReducedVectorWind:
         )
 
     def irrotationalcomponent(
-        self, truncation: Optional[int] = None
-    ) -> Tuple[DataArray, DataArray]:
+        self, truncation: int | None = None
+    ) -> tuple[DataArray, DataArray]:
         """Return irrotational wind component."""
         uchi, vchi = self._api.irrotationalcomponent(truncation=truncation)
         return (
@@ -1272,8 +1273,8 @@ class ReducedVectorWind:
         )
 
     def nondivergentcomponent(
-        self, truncation: Optional[int] = None
-    ) -> Tuple[DataArray, DataArray]:
+        self, truncation: int | None = None
+    ) -> tuple[DataArray, DataArray]:
         """Return non-divergent wind component."""
         upsi, vpsi = self._api.nondivergentcomponent(truncation=truncation)
         return (
@@ -1292,8 +1293,8 @@ class ReducedVectorWind:
         )
 
     def gradient(
-        self, chi: DataArray, truncation: Optional[int] = None
-    ) -> Tuple[DataArray, DataArray]:
+        self, chi: DataArray, truncation: int | None = None
+    ) -> tuple[DataArray, DataArray]:
         """Return vector gradient of a packed scalar field."""
         if not isinstance(chi, xr.DataArray):
             raise TypeError(
@@ -1314,7 +1315,7 @@ class ReducedVectorWind:
             ),
         )
 
-    def truncate(self, field: DataArray, truncation: Optional[int] = None) -> DataArray:
+    def truncate(self, field: DataArray, truncation: int | None = None) -> DataArray:
         """Apply spectral truncation to a packed scalar field."""
         if not isinstance(field, xr.DataArray):
             raise TypeError(
@@ -1330,7 +1331,7 @@ class ReducedVectorWind:
         return result.transpose(*self._reorder)
 
     def rossbywavesource(
-        self, truncation: Optional[int] = None, omega: Optional[float] = None
+        self, truncation: int | None = None, omega: float | None = None
     ) -> DataArray:
         """Return Rossby wave source on the packed reduced grid."""
         return self._metadata(
@@ -1366,7 +1367,7 @@ def _reverse(array: DataArray, dim: int) -> DataArray:
 
 def _find_coord_and_dim(
     array: DataArray, predicate: Callable[[Any], bool], name: str
-) -> Tuple[Any, int]:
+) -> tuple[Any, int]:
     """
     Find a dimension coordinate in DataArray that satisfies a predicate.
 
@@ -1406,7 +1407,7 @@ def _find_coord_and_dim(
     return coord, dim
 
 
-def _find_latitude_coordinate(array: DataArray) -> Tuple[Any, int]:
+def _find_latitude_coordinate(array: DataArray) -> tuple[Any, int]:
     """
     Find latitude dimension coordinate in an xarray DataArray.
 
@@ -1440,7 +1441,7 @@ def _find_latitude_coordinate(array: DataArray) -> Tuple[Any, int]:
     return _find_coord_and_dim(array, is_latitude, "latitude")
 
 
-def _find_longitude_coordinate(array: DataArray) -> Tuple[Any, int]:
+def _find_longitude_coordinate(array: DataArray) -> tuple[Any, int]:
     """
     Find longitude dimension coordinate in an xarray DataArray.
 

@@ -19,7 +19,6 @@ Modified for Skyborn package with type annotations and improved naming
 """
 
 import warnings
-from typing import Tuple, Union
 
 import numpy as np
 import xarray as xr
@@ -56,9 +55,7 @@ def _preferred_float_dtype(*values) -> np.dtype:
     return preferred if preferred is not None else np.dtype(np.float32)
 
 
-def gaussian_pdf(
-    mu: float, sigma: float, x: Union[np.ndarray, float]
-) -> Union[np.ndarray, float]:
+def gaussian_pdf(mu: float, sigma: float, x: np.ndarray | float) -> np.ndarray | float:
     """
     Calculate Gaussian probability density function.
 
@@ -117,7 +114,7 @@ def gaussian_pdf(
 
 def _fit_linear_relationship(
     x_models: np.ndarray, y_models: np.ndarray, work_dtype: np.dtype
-) -> Tuple[np.ndarray, np.ndarray, float, float, float, float]:
+) -> tuple[np.ndarray, np.ndarray, float, float, float, float]:
     """Fit the inter-model linear relationship used by the EC formulas."""
     x_models = np.asarray(x_models, dtype=work_dtype)
     y_models = np.asarray(y_models, dtype=work_dtype)
@@ -184,7 +181,7 @@ def emergent_constraint_posterior(
     constraint_grid: np.ndarray,
     target_grid: np.ndarray,
     obs_pdf: np.ndarray,
-) -> Tuple[np.ndarray, float, float]:
+) -> tuple[np.ndarray, float, float]:
     """
     Calculate posterior PDF using emergent constraint method.
 
@@ -310,7 +307,7 @@ def emergent_constraint_prior(
     target_data: xr.DataArray,
     constraint_grid: np.ndarray,
     target_grid: np.ndarray,
-) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """
     Calculate prior probability distribution for emergent constraints.
 
@@ -381,8 +378,8 @@ def emergent_constraint_prior(
 
 # Legacy function names for backward compatibility
 def calc_GAUSSIAN_PDF(
-    mu: float, sigma: float, x: Union[np.ndarray, float]
-) -> Union[np.ndarray, float]:
+    mu: float, sigma: float, x: np.ndarray | float
+) -> np.ndarray | float:
     """Legacy function name. Use gaussian_pdf() instead."""
     return gaussian_pdf(mu, sigma, x)
 
@@ -393,7 +390,7 @@ def calc_PDF_EC(
     x: np.ndarray,
     y: np.ndarray,
     PDF_x: np.ndarray,
-) -> Tuple[np.ndarray, float, float]:
+) -> tuple[np.ndarray, float, float]:
     """Legacy function name. Use emergent_constraint_posterior() instead."""
     return emergent_constraint_posterior(tmp_x, tmp_y, x, y, PDF_x)
 
@@ -405,6 +402,6 @@ def find_std_from_PDF(thres: float, y: np.ndarray, PDF: np.ndarray) -> float:
 
 def calc_PDF_EC_PRIOR(
     tmp_x: xr.DataArray, tmp_y: xr.DataArray, x: np.ndarray, y: np.ndarray
-) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Legacy function name. Use emergent_constraint_prior() instead."""
     return emergent_constraint_prior(tmp_x, tmp_y, x, y)

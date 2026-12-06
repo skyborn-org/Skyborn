@@ -1,7 +1,5 @@
 """Variant-specific batch transforms for Mann-Kendall test families."""
 
-from typing import Optional, Tuple
-
 import numpy as np
 import scipy.stats as stats
 
@@ -13,7 +11,7 @@ def _variance_without_ties(sample_size: int) -> float:
     return sample_size * (sample_size - 1) * (2 * sample_size + 5) / 18.0
 
 
-def _autocorr_lag_limit(sample_size: int, lag: Optional[int]) -> int:
+def _autocorr_lag_limit(sample_size: int, lag: int | None) -> int:
     """Resolve the number of autocorrelation lags to include."""
     if sample_size <= 1:
         return 0
@@ -38,7 +36,7 @@ def _lag1_autocorrelation_batch(data_2d: np.ndarray) -> np.ndarray:
         return acov1 / acov0
 
 
-def _pre_whiten_batch(data_2d: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+def _pre_whiten_batch(data_2d: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Pre-whiten dense 2D series and flag degenerate zero-variance columns."""
     acf1 = _lag1_autocorrelation_batch(data_2d)
     whitened = np.asarray(data_2d[1:], dtype=np.float64).copy()
@@ -47,7 +45,7 @@ def _pre_whiten_batch(data_2d: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
     return whitened, degenerate
 
 
-def _pre_whiten_series(data_1d: np.ndarray) -> Tuple[np.ndarray, bool]:
+def _pre_whiten_series(data_1d: np.ndarray) -> tuple[np.ndarray, bool]:
     """Pre-whiten one finite series and flag degenerate zero-variance input."""
     whitened, degenerate = _pre_whiten_batch(
         np.asarray(data_1d, dtype=np.float64).reshape(-1, 1)
@@ -57,7 +55,7 @@ def _pre_whiten_series(data_1d: np.ndarray) -> Tuple[np.ndarray, bool]:
 
 def _pre_whiten_score_variance_batch(
     data_2d: np.ndarray,
-) -> Tuple[np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray]:
     """Return S and variance of the whitened series without exporting the intermediate."""
     whitened, degenerate = _pre_whiten_batch(data_2d)
     stat_n = whitened.shape[0]
@@ -75,7 +73,7 @@ def _pre_whiten_score_variance_batch(
 
 def _trend_free_pre_whiten_batch(
     data_2d: np.ndarray, slopes: np.ndarray
-) -> Tuple[np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray]:
     """Apply trend-free pre-whitening and return the retrended dense series batch."""
     n = data_2d.shape[0]
     detrended = np.asarray(data_2d, dtype=np.float64).copy()
@@ -94,7 +92,7 @@ def _trend_free_pre_whiten_batch(
 
 def _trend_free_pre_whiten_score_variance_batch(
     data_2d: np.ndarray, slopes: np.ndarray
-) -> Tuple[np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray]:
     """Return S and variance after trend-free pre-whitening without exporting intermediates."""
     transformed, degenerate = _trend_free_pre_whiten_batch(data_2d, slopes)
     stat_n = transformed.shape[0]
@@ -115,7 +113,7 @@ def _hamed_rao_variance_batch(
     base_var_values: np.ndarray,
     slopes: np.ndarray,
     alpha: float,
-    lag: Optional[int] = None,
+    lag: int | None = None,
 ) -> np.ndarray:
     """Apply the Hamed-Rao variance correction to a dense 2D series batch."""
     n = data_2d.shape[0]
@@ -156,7 +154,7 @@ def _yue_wang_variance_batch(
     data_2d: np.ndarray,
     base_var_values: np.ndarray,
     slopes: np.ndarray,
-    lag: Optional[int] = None,
+    lag: int | None = None,
 ) -> np.ndarray:
     """Apply the Yue-Wang variance correction to a dense 2D series batch."""
     n = data_2d.shape[0]
@@ -212,7 +210,7 @@ def _reshape_seasonal_1d(values_1d: np.ndarray, period: int) -> np.ndarray:
 
 def _seasonal_score_variance_scalar(
     values_1d: np.ndarray, period: int
-) -> Tuple[float, float, float]:
+) -> tuple[float, float, float]:
     """Return seasonal S, variance, and tau denominator for one 1D series."""
     matrix = _reshape_seasonal_1d(values_1d, period)
     s_value = 0.0
@@ -238,7 +236,7 @@ def _seasonal_score_variance_scalar(
 
 def _seasonal_score_variance_batch(
     data_2d: np.ndarray, period: int
-) -> Tuple[np.ndarray, np.ndarray, float]:
+) -> tuple[np.ndarray, np.ndarray, float]:
     """Return seasonal S and variance for a clean 2D batch with common period."""
     if period <= 0:
         raise ValueError("period must be a positive integer.")
@@ -267,7 +265,7 @@ def _seasonal_score_variance_batch(
 
 def _seasonal_sens_slope_scalar(
     values_1d: np.ndarray, period: int
-) -> Tuple[float, float]:
+) -> tuple[float, float]:
     """Return the seasonal Sen slope and intercept for one 1D series."""
     matrix = _reshape_seasonal_1d(values_1d, period)
     slopes = []
@@ -301,7 +299,7 @@ def _grouped_time_index(n_steps: int, n_groups: int) -> np.ndarray:
 
 def _multivariate_score_variance_scalar(
     matrix_2d: np.ndarray,
-) -> Tuple[float, float, float]:
+) -> tuple[float, float, float]:
     """Return multivariate S, variance, and tau denominator for one matrix."""
     matrix = np.asarray(matrix_2d, dtype=np.float64)
     if matrix.ndim == 1:
@@ -332,7 +330,7 @@ def _multivariate_score_variance_scalar(
 
 def _multivariate_score_variance_batch(
     data_3d: np.ndarray,
-) -> Tuple[np.ndarray, np.ndarray, float]:
+) -> tuple[np.ndarray, np.ndarray, float]:
     """Return multivariate S and variance for a clean grouped batch."""
     data = np.asarray(data_3d, dtype=np.float64)
     if data.ndim != 3:
@@ -352,7 +350,7 @@ def _multivariate_score_variance_batch(
     return s_values, var_values, denom
 
 
-def _multivariate_sens_slope_scalar(matrix_2d: np.ndarray) -> Tuple[float, float]:
+def _multivariate_sens_slope_scalar(matrix_2d: np.ndarray) -> tuple[float, float]:
     """Return multivariate Sen slope and intercept for one grouped series matrix."""
     matrix = np.asarray(matrix_2d, dtype=np.float64)
     if matrix.ndim == 1:
@@ -387,7 +385,7 @@ def _multivariate_sens_slope_scalar(matrix_2d: np.ndarray) -> Tuple[float, float
 
 def _correlated_multivariate_stats_scalar(
     matrix_2d: np.ndarray,
-) -> Tuple[float, float, float]:
+) -> tuple[float, float, float]:
     """Return correlated multivariate S, variance, and tau denominator for one matrix."""
     x = np.asarray(matrix_2d, dtype=np.float64)
     if x.ndim != 2:
@@ -407,7 +405,7 @@ def _correlated_multivariate_stats_scalar(
 
 def _correlated_seasonal_stats_scalar(
     values_1d: np.ndarray, period: int
-) -> Tuple[float, float, float]:
+) -> tuple[float, float, float]:
     """Return correlated seasonal S, variance, and tau denominator for one 1D series."""
     matrix = _reshape_seasonal_1d(values_1d, period)
     return _correlated_multivariate_stats_scalar(matrix)

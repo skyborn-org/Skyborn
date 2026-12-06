@@ -1,5 +1,3 @@
-from typing import Tuple, Union
-
 import numpy as np
 import xarray as xr
 
@@ -45,7 +43,7 @@ __all__ = [
 ]
 
 
-def _ols_1d_batch(y_2d: np.ndarray, x_1d: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+def _ols_1d_batch(y_2d: np.ndarray, x_1d: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Compute vectorized closed-form OLS slopes and two-sided t-test p-values."""
     n_samples, n_pts = y_2d.shape
     if n_pts == 0:
@@ -87,8 +85,8 @@ def _ols_1d_batch(y_2d: np.ndarray, x_1d: np.ndarray) -> Tuple[np.ndarray, np.nd
 
 
 def linear_regression(
-    data: Union[np.ndarray, xr.DataArray], predictor: Union[np.ndarray, xr.DataArray]
-) -> Tuple[np.ndarray, np.ndarray]:
+    data: np.ndarray | xr.DataArray, predictor: np.ndarray | xr.DataArray
+) -> tuple[np.ndarray, np.ndarray]:
     """
     Perform linear regression between a 3D data array and a predictor sequence.
     Handles both numpy arrays and xarray DataArrays with NaN handling.
@@ -158,8 +156,8 @@ def linear_regression(
 
 
 def spatial_correlation(
-    data: Union[np.ndarray, xr.DataArray], predictor: Union[np.ndarray, xr.DataArray]
-) -> Tuple[np.ndarray, np.ndarray]:
+    data: np.ndarray | xr.DataArray, predictor: np.ndarray | xr.DataArray
+) -> tuple[np.ndarray, np.ndarray]:
     """
     Perform fast spatial correlation between a 3D data array and a predictor time series.
     Optimized for vectorized operations to avoid slow loops over lat/lon grid points.
@@ -360,8 +358,8 @@ def spatial_correlation(
 
 
 def convert_longitude_range(
-    data: Union[xr.DataArray, xr.Dataset], lon: str = "lon", center_on_180: bool = True
-) -> Union[xr.DataArray, xr.Dataset]:
+    data: xr.DataArray | xr.Dataset, lon: str = "lon", center_on_180: bool = True
+) -> xr.DataArray | xr.Dataset:
     """
     Wrap longitude coordinates of DataArray or Dataset to either -180..179 or 0..359.
 
@@ -394,7 +392,7 @@ def convert_longitude_range(
 
 
 def pearson_correlation(
-    x: Union[np.ndarray, xr.DataArray], y: Union[np.ndarray, xr.DataArray]
+    x: np.ndarray | xr.DataArray, y: np.ndarray | xr.DataArray
 ) -> float:
     """
     Calculate Pearson correlation coefficient.
@@ -415,7 +413,7 @@ def pearson_correlation(
 
 
 def spearman_correlation(
-    x: Union[np.ndarray, xr.DataArray], y: Union[np.ndarray, xr.DataArray]
+    x: np.ndarray | xr.DataArray, y: np.ndarray | xr.DataArray
 ) -> float:
     """
     Calculate Spearman rank correlation coefficient.
@@ -439,7 +437,7 @@ def spearman_correlation(
 
 
 def kendall_correlation(
-    x: Union[np.ndarray, xr.DataArray], y: Union[np.ndarray, xr.DataArray]
+    x: np.ndarray | xr.DataArray, y: np.ndarray | xr.DataArray
 ) -> float:
     """
     Calculate Kendall's tau correlation coefficient.
@@ -463,10 +461,10 @@ def kendall_correlation(
 
 
 def calculate_potential_temperature(
-    temperature: Union[np.ndarray, xr.DataArray],
-    pressure: Union[np.ndarray, xr.DataArray],
+    temperature: np.ndarray | xr.DataArray,
+    pressure: np.ndarray | xr.DataArray,
     reference_pressure: float = 1000.0,
-) -> Union[np.ndarray, xr.DataArray]:
+) -> np.ndarray | xr.DataArray:
     """
     Calculate potential temperature using fast numpy operations.
 
@@ -508,11 +506,11 @@ def calculate_potential_temperature(
 
 
 def calculate_theta_se(
-    temperature: Union[np.ndarray, xr.DataArray],
-    pressure: Union[np.ndarray, xr.DataArray],
-    mixing_ratio: Union[np.ndarray, xr.DataArray],
-    dewpoint: Union[np.ndarray, xr.DataArray],
-) -> Union[np.ndarray, xr.DataArray]:
+    temperature: np.ndarray | xr.DataArray,
+    pressure: np.ndarray | xr.DataArray,
+    mixing_ratio: np.ndarray | xr.DataArray,
+    dewpoint: np.ndarray | xr.DataArray,
+) -> np.ndarray | xr.DataArray:
     """
     Calculate Pseudo-equivalent potential temperature (theta-se)
 

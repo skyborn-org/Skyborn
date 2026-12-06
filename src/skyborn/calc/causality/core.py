@@ -28,7 +28,7 @@ from importlib import util as importlib_util
 from importlib.machinery import EXTENSION_SUFFIXES
 from pathlib import Path
 from types import ModuleType
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any
 
 import numpy as np
 from scipy import fft as scipy_fft
@@ -38,7 +38,7 @@ from statsmodels.tsa.arima_process import arma_generate_sample
 from statsmodels.tsa.stattools import grangercausalitytests
 
 
-def _load_liang_backend() -> Optional[ModuleType]:
+def _load_liang_backend() -> ModuleType | None:
     """Load the compiled Liang backend from ``skybornbackend`` or local source."""
     try:
         return import_module("skybornbackend.calc.causality._causality_core")
@@ -96,7 +96,7 @@ def _require_liang_backend() -> ModuleType:
 
 def _liang_single_backend(
     y1: np.ndarray, y2: np.ndarray, npt: int
-) -> Tuple[float, float, float, float, float]:
+) -> tuple[float, float, float, float, float]:
     """Run the compiled Liang kernel for one pair of time series."""
     backend = _require_liang_backend()
     return tuple(
@@ -119,7 +119,7 @@ def _as_contiguous_2d_f64(values) -> np.ndarray:
 
 def _liang_batch_backend(
     y1: np.ndarray, y2: np.ndarray, npt: int
-) -> Tuple[np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray]:
     """Run the compiled Liang kernel over surrogate columns."""
     backend = _require_liang_backend()
     t21, tau21 = backend.liang_batch(
@@ -276,10 +276,10 @@ def sm_ar1_sim(
 def granger_causality(
     y1: np.ndarray,
     y2: np.ndarray,
-    maxlag: Union[int, List[int]] = 1,
+    maxlag: int | list[int] = 1,
     addconst: bool = True,
     verbose: bool = True,
-) -> Dict[Any, Any]:
+) -> dict[Any, Any]:
     """Granger causality tests
 
     Four tests for the Granger non-causality of 2 time series.
@@ -479,8 +479,8 @@ class Surrogate:
         self,
         nsurr: int,
         *,
-        g: Optional[float] = None,
-        sig: Optional[float] = None,
+        g: float | None = None,
+        sig: float | None = None,
         backend: str = "auto",
     ) -> np.ndarray:
         """Return AR(1) surrogates fitted to the stored one-dimensional data."""
@@ -528,9 +528,9 @@ def liang_causality(
     npt: int = 1,
     signif_test: str = "isospec",
     nsim: int = 1000,
-    qs: List[float] = [0.005, 0.025, 0.05, 0.95, 0.975, 0.995],
+    qs: list[float] = [0.005, 0.025, 0.05, 0.95, 0.975, 0.995],
     surrogate_backend: str = "auto",
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Liang-Kleeman information flow
 
     Estimate the Liang information transfer from series y2 to series y1 with
@@ -631,7 +631,7 @@ def liang_causality(
     return res
 
 
-def _liang_python(y1: np.ndarray, y2: np.ndarray, npt: int = 1) -> Dict[str, float]:
+def _liang_python(y1: np.ndarray, y2: np.ndarray, npt: int = 1) -> dict[str, float]:
     """
     Estimate the Liang information transfer from series y2 to series y1
 
@@ -769,7 +769,7 @@ def _liang_python(y1: np.ndarray, y2: np.ndarray, npt: int = 1) -> Dict[str, flo
     return res
 
 
-def liang(y1: np.ndarray, y2: np.ndarray, npt: int = 1) -> Dict[str, float]:
+def liang(y1: np.ndarray, y2: np.ndarray, npt: int = 1) -> dict[str, float]:
     """Estimate Liang information flow using the compiled backend when available."""
     y1 = np.asarray(y1, dtype=np.float64)
     y2 = np.asarray(y2, dtype=np.float64)
@@ -792,7 +792,7 @@ def liang(y1: np.ndarray, y2: np.ndarray, npt: int = 1) -> Dict[str, float]:
 
 def _liang_batch(
     y1: np.ndarray, y2: np.ndarray, npt: int
-) -> Tuple[np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray]:
     """Calculate T21 and tau21 for a matrix of surrogate series."""
     y1 = np.asarray(y1, dtype=np.float64)
     y2 = np.asarray(y2, dtype=np.float64)
@@ -817,10 +817,10 @@ def signif_isopersist(
     y2: np.ndarray,
     method: str,
     nsim: int = 1000,
-    qs: List[float] = [0.005, 0.025, 0.05, 0.95, 0.975, 0.995],
+    qs: list[float] = [0.005, 0.025, 0.05, 0.95, 0.975, 0.995],
     surrogate_backend: str = "auto",
     **kwargs,
-) -> Dict[str, np.ndarray]:
+) -> dict[str, np.ndarray]:
     """significance test with AR(1) with same persistence
 
     Parameters
@@ -900,9 +900,9 @@ def signif_isospec(
     y2: np.ndarray,
     method: str,
     nsim: int = 1000,
-    qs: List[float] = [0.005, 0.025, 0.05, 0.95, 0.975, 0.995],
+    qs: list[float] = [0.005, 0.025, 0.05, 0.95, 0.975, 0.995],
     **kwargs,
-) -> Dict[str, np.ndarray]:
+) -> dict[str, np.ndarray]:
     """significance test with surrogates with randomized phases
 
     Parameters

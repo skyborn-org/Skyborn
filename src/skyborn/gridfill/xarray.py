@@ -24,7 +24,7 @@ Examples:
 from __future__ import annotations
 
 import warnings
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any
 
 __all__ = ["fill", "fill_multiple", "validate_grid_coverage"]
 
@@ -42,7 +42,7 @@ DataArray = xr.DataArray
 
 def _find_spatial_coordinates(
     data: DataArray,
-) -> Tuple[str, str, int, int]:
+) -> tuple[str, str, int, int]:
     """
     Find spatial coordinate dimensions in xarray DataArray.
 
@@ -190,13 +190,13 @@ def _detect_cyclic_longitude(lon_coord: xr.DataArray) -> bool:
 def fill(
     data: DataArray,
     eps: float,
-    x_dim: Optional[str] = None,
-    y_dim: Optional[str] = None,
+    x_dim: str | None = None,
+    y_dim: str | None = None,
     relax: float = 0.6,
     itermax: int = 100,
     initzonal: bool = False,
     initzonal_linear: bool = False,
-    cyclic: Optional[bool] = None,
+    cyclic: bool | None = None,
     initial_value: float = 0.0,
     verbose: bool = False,
     keep_attrs: bool = True,
@@ -456,12 +456,12 @@ def fill(
 
 
 def fill_multiple(
-    datasets: List[DataArray],
+    datasets: list[DataArray],
     eps: float,
-    x_dim: Optional[str] = None,
-    y_dim: Optional[str] = None,
+    x_dim: str | None = None,
+    y_dim: str | None = None,
     **kwargs,
-) -> List[DataArray]:
+) -> list[DataArray]:
     """
     Fill missing values in multiple DataArrays with consistent parameters.
 
@@ -504,10 +504,10 @@ def fill_multiple(
 
 def validate_grid_coverage(
     data: DataArray,
-    x_dim: Optional[str] = None,
-    y_dim: Optional[str] = None,
+    x_dim: str | None = None,
+    y_dim: str | None = None,
     min_coverage: float = 0.1,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """
     Validate grid data coverage and suitability for gridfill.
 

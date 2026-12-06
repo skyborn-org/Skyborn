@@ -21,7 +21,6 @@ fields, wrapped as xarray DataArrays when given xarray input.
 from __future__ import annotations
 
 from importlib import import_module
-from typing import Union
 
 import numpy as np
 import xarray as xr
@@ -86,9 +85,9 @@ def _wrap_xarray_result(height: xr.DataArray, values: np.ndarray) -> xr.DataArra
 
 
 def srh_profile(
-    height: Union[np.ndarray, xr.DataArray],
-    u: Union[np.ndarray, xr.DataArray],
-    v: Union[np.ndarray, xr.DataArray],
+    height: np.ndarray | xr.DataArray,
+    u: np.ndarray | xr.DataArray,
+    v: np.ndarray | xr.DataArray,
     depth: float,
     bottom: float = 0.0,
     storm_u: float = 0.0,
@@ -117,9 +116,9 @@ def srh_profile(
 
 
 def srh_grid(
-    height: Union[np.ndarray, xr.DataArray],
-    u: Union[np.ndarray, xr.DataArray],
-    v: Union[np.ndarray, xr.DataArray],
+    height: np.ndarray | xr.DataArray,
+    u: np.ndarray | xr.DataArray,
+    v: np.ndarray | xr.DataArray,
     depth: float,
     bottom: float = 0.0,
     storm_u: float = 0.0,
@@ -148,9 +147,9 @@ def srh_grid(
 
 
 def calculate_storm_relative_helicity(
-    height: Union[np.ndarray, xr.DataArray],
-    u: Union[np.ndarray, xr.DataArray],
-    v: Union[np.ndarray, xr.DataArray],
+    height: np.ndarray | xr.DataArray,
+    u: np.ndarray | xr.DataArray,
+    v: np.ndarray | xr.DataArray,
     depth: float,
     *,
     bottom: float = 0.0,

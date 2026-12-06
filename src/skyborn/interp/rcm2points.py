@@ -1,11 +1,9 @@
-import typing
-
 import numpy as np
 import xarray as xr
-
-from .errors import ChunkError, CoordinateError, DimensionError
 from skybornbackend.interp.fortran import rcm2points as _rcm2points_backend
 from skybornbackend.interp.fortran.rcm2points import drcm2points
+
+from .errors import ChunkError, CoordinateError, DimensionError
 from .missing_values import (
     complex_dtypes,
     float_dtypes,
@@ -17,7 +15,7 @@ from .missing_values import (
 _DEFAULT_DRCM2POINTS = drcm2points
 _drcm2points_corder = getattr(_rcm2points_backend, "drcm2points_corder", None)
 
-supported_types = typing.Union[xr.DataArray, np.ndarray]
+supported_types = xr.DataArray | np.ndarray
 
 
 def _default_missing_value_for_dtype(ndtype):
@@ -39,9 +37,9 @@ def _rcm2points(lat2d, lon2d, fi, lat1d, lon1d, msg_py, opt):
     if msg_py is None:
         msg_py = _default_missing_value_for_dtype(ndtype)
 
-    msg_is_nan = (
-        ndtype in float_dtypes or ndtype in complex_dtypes
-    ) and bool(np.isnan(msg_py))
+    msg_is_nan = (ndtype in float_dtypes or ndtype in complex_dtypes) and bool(
+        np.isnan(msg_py)
+    )
 
     if _drcm2points_corder is not None and drcm2points is _DEFAULT_DRCM2POINTS:
         xmsg_call = np.nan if msg_is_nan else msg_py

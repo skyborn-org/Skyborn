@@ -1,4 +1,4 @@
-from typing import Literal, Tuple
+from typing import Literal
 
 import numpy as np
 
@@ -49,7 +49,7 @@ class PreProcess:
 
     def extract_Z2(
         self, method: Literal["regular"] = "regular", frac: float = 0.5
-    ) -> Tuple[np.ndarray, np.ndarray]:
+    ) -> tuple[np.ndarray, np.ndarray]:
         """
         This function is used to split a big sample Z (dimension: nz x p, containing nz iid realisation of a random
         vector of size p) into two samples Z1 and Z2 (respectively of dimension nz1 x p and nz2 x p, with
@@ -82,7 +82,7 @@ class PreProcess:
 
     def proj_fullrank(
         self, Z1: np.ndarray, Z2: np.ndarray
-    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         """
         This function provides a projection matrix U that can be applied to y, X, Z1 and Z2 to ensure its covariance
         matrix to be full-ranked. Uses variables defined in 'self', Z1 and Z2 computed in 'extract_Z2' method.

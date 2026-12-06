@@ -44,11 +44,9 @@ Examples:
 from __future__ import absolute_import, print_function
 
 import warnings
-from typing import Dict, Optional, Tuple, Union
 
 import numpy as np
 import numpy.ma as ma
-
 from skybornbackend.calc.troposphere import tropopause_height
 
 __all__ = ["trop_wmo", "trop_wmo_profile"]
@@ -71,8 +69,8 @@ def _extract_array_filling_masked(
 
 
 def _order_dims_for_fortran(
-    grid: np.ndarray, xdim: int, ydim: int, levdim: int, timedim: Optional[int] = None
-) -> Tuple[np.ndarray, Dict]:
+    grid: np.ndarray, xdim: int, ydim: int, levdim: int, timedim: int | None = None
+) -> tuple[np.ndarray, dict]:
     """
     Reorder array dimensions for Fortran routines.
     Handles 2D, 3D, and 4D data, including time-varying cross-sections.
@@ -154,7 +152,7 @@ def _order_dims_for_fortran(
 
 
 def _restore_dims_from_fortran(
-    grid: np.ndarray, info: Dict, remove_level_dim: bool = True
+    grid: np.ndarray, info: dict, remove_level_dim: bool = True
 ) -> np.ndarray:
     """
     Restore original dimension order after Fortran processing.
@@ -198,17 +196,17 @@ def _restore_dims_from_fortran(
 
 
 def trop_wmo(
-    temperature: Union[np.ndarray, ma.MaskedArray],
-    pressure: Union[np.ndarray, ma.MaskedArray, list],
+    temperature: np.ndarray | ma.MaskedArray,
+    pressure: np.ndarray | ma.MaskedArray | list,
     xdim: int,
     ydim: int,
     levdim: int,
-    timedim: Optional[int] = None,
+    timedim: int | None = None,
     pressure_unit: str = "hPa",
     lapse_criterion: float = 2.0,
     missing_value: float = -999.0,
     check_pressure_order: bool = True,
-) -> Dict[str, np.ndarray]:
+) -> dict[str, np.ndarray]:
     """
     Calculate WMO tropopause properties for multi-dimensional atmospheric data.
 
@@ -513,12 +511,12 @@ def trop_wmo(
 
 
 def trop_wmo_profile(
-    temperature: Union[np.ndarray, ma.MaskedArray],
-    pressure: Union[np.ndarray, ma.MaskedArray, list],
+    temperature: np.ndarray | ma.MaskedArray,
+    pressure: np.ndarray | ma.MaskedArray | list,
     pressure_unit: str = "hPa",
     lapse_criterion: float = 2.0,
     missing_value: float = -999.0,
-) -> Dict[str, Union[float, int, bool]]:
+) -> dict[str, float | int | bool]:
     """
     Calculate WMO tropopause properties for a single vertical profile.
 

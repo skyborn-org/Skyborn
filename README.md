@@ -30,7 +30,7 @@
   <img src="https://raw.githubusercontent.com/skyborn-org/Skyborn/main/assets/skyborn_architecture.svg" alt="Skyborn Pure-Python and Pure-Rust Ecosystem Architecture" width="880"/>
 </p>
 
-- **Cross-Platform First-Class Support**: Linux (`manylinux2014` `x86_64`), macOS (`arm64` / `x86_64`), and Windows (`win_amd64`), across **Python 3.9+**.
+- **Cross-Platform First-Class Support**: Linux (`manylinux2014` `x86_64`), macOS (`arm64` / `x86_64`), and Windows (`win_amd64`), across **Python 3.10+**.
 - **Zero Compiler or Fortran Runtime Dependencies**: Installing `skyborn` requires no `gfortran`, `libgfortran`, `Cython`, or `Meson` toolchain.
 
 ## Installation

@@ -15,7 +15,8 @@ Main Functions:
 
 from __future__ import annotations
 
-from typing import Any, Callable, Dict, List, Tuple, Union
+from collections.abc import Callable
+from typing import Any
 
 import numpy as np
 
@@ -28,12 +29,12 @@ __all__ = [
 ]
 
 # Type aliases
-ArrayLike = Union[np.ndarray, np.ma.MaskedArray]
+ArrayLike = np.ndarray | np.ma.MaskedArray
 DimOrder = str
-RecoveryInfo = Dict[str, Any]
+RecoveryInfo = dict[str, Any]
 
 
-def _order_dims(data: np.ndarray, dim_order: DimOrder) -> Tuple[np.ndarray, DimOrder]:
+def _order_dims(data: np.ndarray, dim_order: DimOrder) -> tuple[np.ndarray, DimOrder]:
     """
     Reorder array dimensions to place lat/lon first.
 
@@ -84,7 +85,7 @@ def _order_dims(data: np.ndarray, dim_order: DimOrder) -> Tuple[np.ndarray, DimO
     return data, out_order
 
 
-def _reshape_for_spharm(data: np.ndarray) -> Tuple[np.ndarray, Tuple[int, ...]]:
+def _reshape_for_spharm(data: np.ndarray) -> tuple[np.ndarray, tuple[int, ...]]:
     """
     Reshape data for spherical harmonic analysis.
 
@@ -106,7 +107,7 @@ def _reshape_for_spharm(data: np.ndarray) -> Tuple[np.ndarray, Tuple[int, ...]]:
     return data.reshape(new_shape), data.shape
 
 
-def prep_data(data: ArrayLike, dim_order: DimOrder) -> Tuple[np.ndarray, RecoveryInfo]:
+def prep_data(data: ArrayLike, dim_order: DimOrder) -> tuple[np.ndarray, RecoveryInfo]:
     """
     Prepare data for input to VectorWind or spherical harmonic transforms.
 
@@ -260,7 +261,7 @@ list of ndarray
 """
 
 
-def get_recovery(recovery_info: RecoveryInfo) -> Callable[..., List[np.ndarray]]:
+def get_recovery(recovery_info: RecoveryInfo) -> Callable[..., list[np.ndarray]]:
     """
     Create a recovery function for multiple arrays.
 
@@ -299,7 +300,7 @@ def get_recovery(recovery_info: RecoveryInfo) -> Callable[..., List[np.ndarray]]
     >>> u_orig, v_orig, sf_orig, vp_orig = recover(u_prep, v_prep, sf, vp)
     """
 
-    def _recover_multiple(*arrays: np.ndarray) -> List[np.ndarray]:
+    def _recover_multiple(*arrays: np.ndarray) -> list[np.ndarray]:
         """Recover multiple arrays using the same recovery info."""
         return [recover_data(array, recovery_info) for array in arrays]
 
@@ -317,7 +318,7 @@ def get_recovery(recovery_info: RecoveryInfo) -> Callable[..., List[np.ndarray]]
 
 def reverse_latdim(
     u: ArrayLike, v: ArrayLike, axis: int = 0
-) -> Tuple[np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray]:
     """
     Reverse the latitude dimension of wind components.
 
@@ -377,7 +378,7 @@ def reverse_latdim(
 
 def order_latdim(
     lat_coords: ArrayLike, u: ArrayLike, v: ArrayLike, axis: int = 0
-) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """
     Ensure latitude dimension is ordered north-to-south.
 

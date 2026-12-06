@@ -31,15 +31,9 @@ Chemke, R., Ming, Y., and Yuval, J. (2022):
 from __future__ import annotations
 
 import warnings
-from typing import Optional, Tuple, Union
 
 import numpy as np
 import xarray as xr
-
-from skyborn.interp.interpolation import interp_pressure_1d
-
-from ..troposphere import trop_wmo as _trop_wmo
-from ..troposphere import trop_wmo_profile as _trop_wmo_profile
 from skybornbackend.calc.growth_rate.growth_rate_kernels import (
     dbaroc_growth_rate_1d as _dbaroc_growth_rate_1d,
 )
@@ -49,6 +43,11 @@ from skybornbackend.calc.growth_rate.growth_rate_kernels import (
 from skybornbackend.calc.growth_rate.growth_rate_kernels import (
     dbarot_growth_rate_1d as _dbarot_growth_rate_1d,
 )
+
+from skyborn.interp.interpolation import interp_pressure_1d
+
+from ..troposphere import trop_wmo as _trop_wmo
+from ..troposphere import trop_wmo_profile as _trop_wmo_profile
 
 GAS_CONSTANT_DRY = 287.04
 HEAT_CAPACITY = 1004.7
@@ -61,10 +60,10 @@ DEFAULT_HIGH_RES_WAVENUMBER_COUNT = 200
 DEFAULT_HIGH_RES_WAVENUMBER_STEP = 1.0e-7
 DEFAULT_LOW_RES_LONGITUDE = np.arange(0.0, 361.0, 1.5, dtype=np.float64)
 
-ProfileInput = Union[xr.DataArray, np.ndarray]
-LatitudeInput = Union[ProfileInput, float, int, np.floating, np.integer]
-PressureInput = Union[ProfileInput, float, int, np.floating, np.integer]
-GrowthRateOutput = Union[float, np.ndarray, xr.DataArray]
+ProfileInput = xr.DataArray | np.ndarray
+LatitudeInput = ProfileInput | float | int | np.floating | np.integer
+PressureInput = ProfileInput | float | int | np.floating | np.integer
+GrowthRateOutput = float | np.ndarray | xr.DataArray
 
 __all__ = [
     "baroc_growth_rate",
@@ -85,7 +84,7 @@ def _coerce_profile_matrix(
     values: ProfileInput,
     name: str,
     pressure_size: int,
-    pressure_dim: Optional[str],
+    pressure_dim: str | None,
 ) -> np.ndarray:
     """Normalize profile inputs to a ``(nprofile, nlev)`` float64 matrix."""
 
@@ -180,7 +179,7 @@ def _require_monotonic(values: np.ndarray, name: str) -> None:
         raise ValueError(f"`{name}` must be strictly monotonic")
 
 
-def _f_beta_from_lat_bounds(lat_bounds: Tuple[float, float]) -> Tuple[float, float]:
+def _f_beta_from_lat_bounds(lat_bounds: tuple[float, float]) -> tuple[float, float]:
     """Return Chemke-style band-mean Coriolis terms for a latitude range."""
 
     lat0, lat1 = float(lat_bounds[0]), float(lat_bounds[1])
@@ -193,8 +192,8 @@ def _f_beta_from_lat_bounds(lat_bounds: Tuple[float, float]) -> Tuple[float, flo
 
 def _prepare_wavenumber_inputs(
     wavenumber_mode: str,
-    lon: Optional[ProfileInput],
-) -> Tuple[int, int, Optional[float]]:
+    lon: ProfileInput | None,
+) -> tuple[int, int, float | None]:
     """Return normalized wavenumber-mode inputs for the compiled backend."""
 
     normalized_mode = wavenumber_mode.strip().lower().replace("_", "").replace("-", "")
@@ -230,11 +229,11 @@ def _prepare_wavenumber_inputs(
 def _reduce_latitude_band_inputs(
     u: ProfileInput,
     temperature: ProfileInput,
-    lat: Optional[LatitudeInput],
-    lat_bounds: Tuple[float, float],
+    lat: LatitudeInput | None,
+    lat_bounds: tuple[float, float],
     pressure_pa: np.ndarray,
-    pressure_dim: Optional[str],
-) -> Tuple[ProfileInput, ProfileInput, Optional[LatitudeInput]]:
+    pressure_dim: str | None,
+) -> tuple[ProfileInput, ProfileInput, LatitudeInput | None]:
     """Collapse explicit latitude axes using a cosine-weighted band mean."""
 
     lat_min, lat_max = sorted((float(lat_bounds[0]), float(lat_bounds[1])))
@@ -419,8 +418,8 @@ def _infer_tropopause_pressure_pa(
 
 def _wrap_batch_baroc_output(
     values: np.ndarray,
-    profile_coord: Optional[xr.DataArray],
-) -> Union[np.ndarray, xr.DataArray]:
+    profile_coord: xr.DataArray | None,
+) -> np.ndarray | xr.DataArray:
     """Wrap batched baroclinic growth rates back into NumPy or xarray output."""
 
     converted = np.array(values, dtype=np.float64, copy=True)
@@ -532,12 +531,12 @@ def baroc_growth_rate(
     temperature: ProfileInput,
     pressure: ProfileInput,
     *,
-    lat: Optional[LatitudeInput] = None,
-    lat_bounds: Optional[Tuple[float, float]] = None,
-    lon: Optional[ProfileInput] = None,
+    lat: LatitudeInput | None = None,
+    lat_bounds: tuple[float, float] | None = None,
+    lon: ProfileInput | None = None,
     wavenumber_mode: str = DEFAULT_WAVENUMBER_MODE,
     method: str = "log",
-    tropopause_pressure: Optional[PressureInput] = None,
+    tropopause_pressure: PressureInput | None = None,
     solver_levels: int = DEFAULT_SOLVER_LEVELS,
     smooth_window: int = DEFAULT_SMOOTH_WINDOW,
 ) -> GrowthRateOutput:

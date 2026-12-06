@@ -1,7 +1,7 @@
 """Shared compiled-core helpers for internal Mann-Kendall modules."""
 
+from collections.abc import Callable, Iterable, MutableMapping
 from pathlib import Path
-from typing import Callable, Dict, Iterable, MutableMapping, Optional
 
 import numpy as np
 
@@ -24,7 +24,7 @@ _KERNEL_ENTRY_POINTS = {
 def _load_core_module_from(
     *,
     file_path: str,
-    package_name: Optional[str],
+    package_name: str | None,
     extension_suffixes: Iterable[str],
     path_type: type[Path],
     importlib_util_module,
@@ -72,7 +72,7 @@ def _load_core_module_from(
     return None
 
 
-def _resolve_kernel_handles(core_module) -> Dict[str, object]:
+def _resolve_kernel_handles(core_module) -> dict[str, object]:
     """Return module-level kernel handles from the compiled extension."""
     return {
         variable_name: getattr(core_module, entry_name, None)
@@ -90,7 +90,7 @@ def _as_core_input_2d(data_2d: np.ndarray) -> np.ndarray:
     return np.asfortranarray(array)
 
 
-def _as_v2_float_array(data, ndim: Optional[int] = None) -> np.ndarray:
+def _as_v2_float_array(data, ndim: int | None = None) -> np.ndarray:
     """Return a native f32/f64 ndarray view without copying compatible inputs."""
     array = np.asarray(data)
     if ndim is not None and array.ndim != ndim:
