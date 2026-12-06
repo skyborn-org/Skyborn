@@ -57,9 +57,8 @@ Examples:
     >>> print(f"Attributes preserved: {filled.attrs == data.attrs}")
 
 Notes:
-    This implementation requires compiled Cython extensions for optimal
-    performance. The core computational routines are implemented in
-    `_gridfill.pyx` and compiled during package installation.
+    This implementation delegates planar Poisson relaxation to the compiled
+    ``skybornbackend.gridfill._gridfill`` backend for optimal performance.
 """
 
 from __future__ import absolute_import

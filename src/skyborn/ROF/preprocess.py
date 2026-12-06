@@ -150,18 +150,16 @@ class PreProcess:
         # method for the regularised covariance matrix estimate as introduced by Ledoit & Wolf (2004) more specifically
         # on pages 379-380
         if method == "ledoit":
-            m = np.trace(np.dot(CE, Ip)) / p  # first estimate in L&W
+            m = np.trace(CE) / p  # first estimate in L&W
             XP = CE - m * Ip
-            d2 = np.trace(np.dot(XP, XP.T)) / p  # second estimate in L&W
+            d2 = np.sum(XP * XP) / p  # second estimate in L&W
 
-            bt = np.zeros(n)
-
-            for i in range(n):
-                Xi = X[i, :].reshape((1, p))
-                Mi = np.dot(Xi.T, Xi)
-                bt[i] = np.trace(np.dot((Mi - CE), (Mi - CE).T)) / p
-
-            bb2 = (1.0 / n**2.0) * bt.sum()
+            # Sum_i tr((x_i x_i^T - CE)^2) = Sum_i ||x_i||_2^4 - n * ||CE||_F^2
+            row_sq_norms = np.einsum("ij,ij->i", X, X)
+            bt_sum = max(
+                0.0, (np.sum(row_sq_norms * row_sq_norms) - n * np.sum(CE * CE)) / p
+            )
+            bb2 = bt_sum / (n**2)
             b2 = min(bb2, d2)  # third estimate in L&W
             a2 = d2 - b2  # fourth estimate in L&W
 

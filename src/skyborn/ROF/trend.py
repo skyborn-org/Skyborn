@@ -8,6 +8,14 @@ from .utils import unproject_vectors
 __all__ = ["calculate_trend", "calculate_uncertainty", "all_trends"]
 
 
+def _trend_weights(nt: int) -> np.ndarray:
+    """Precompute linear weights mapping projected series (nt - 1,) to OLS trend."""
+    unproj_matrix = unproject_vectors(nt, np.eye(nt - 1))
+    X = np.vstack([np.ones(nt), np.arange(nt)]).T
+    trend_row = (np.linalg.inv(X.T @ X) @ X.T)[1]
+    return trend_row @ unproj_matrix
+
+
 def calculate_trend(y: np.ndarray) -> float:
     """
     Calculate the trend by unprojecting a vector to the nt subspace and the using OLS estimation
@@ -18,16 +26,8 @@ def calculate_trend(y: np.ndarray) -> float:
         value of the scaling factor of the OLS adjustment
     """
     nt = len(y) + 1
-    y_un = unproject_vectors(nt, y)  # unproject the data
-
-    X = np.vstack([np.ones(nt), np.arange(nt)]).T
-
-    # use OLS to calculate the trend
-    beta_hat = np.linalg.multi_dot(
-        [np.linalg.inv(np.linalg.multi_dot([X.T, X])), X.T, y_un]
-    )
-
-    return beta_hat[1]  # only return the trend
+    w = _trend_weights(nt)
+    return float(np.dot(y, w))  # only return the trend
 
 
 def calculate_uncertainty(
@@ -47,18 +47,13 @@ def calculate_uncertainty(
     np.array([trend_min, trend_max]): np.ndarray
         array with the minimum and maximum values from the confidence interval
     """
-    trends = np.zeros(nsamples)
-    for i in range(nsamples):
-        # generate random vector based on the mean and cov matrix
-        y_random = np.random.multivariate_normal(y, Cy)
+    w = _trend_weights(len(y) + 1)
+    samples = np.random.multivariate_normal(y, Cy, size=nsamples)
+    trends = samples @ w
 
-        # calculate the trend
-        trends[i] = calculate_trend(y_random)
-
-    trend_min = np.percentile(trends, (alpha * 100) / 2.0)
-    trend_max = np.percentile(trends, 100 - (alpha * 100) / 2.0)
-
-    return np.array([trend_min, trend_max])
+    q_low = (alpha * 100.0) / 2.0
+    q_high = 100.0 - q_low
+    return np.percentile(trends, [q_low, q_high])
 
 
 def all_trends(

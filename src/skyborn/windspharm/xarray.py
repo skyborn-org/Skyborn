@@ -137,28 +137,29 @@ class VectorWind:
                     f"Invalid grid type: '{gridtype}'. Must be 'regular' or 'gaussian'"
                 )
 
-        # Prepare data for standard API
-        apiorder, _ = get_apiorder(u.ndim, lat_dim, lon_dim)
-        apiorder = [u.dims[i] for i in apiorder]
-
-        # Store original structure for output reconstruction
+        # Keep CF (*extra_dims, lat, lon) C-order to avoid redundant transposes.
         self._reorder = u.dims
+        lat_name = u.dims[lat_dim]
+        lon_name = u.dims[lon_dim]
+        c_dims = tuple(
+            [d for d in u.dims if d not in (lat_name, lon_name)] + [lat_name, lon_name]
+        )
+        self._c_dims = c_dims
 
-        # Reorder dimensions and prepare data
-        u = u.transpose(*apiorder)
-        v = v.transpose(*apiorder)
+        if u.dims != c_dims:
+            u = u.transpose(*c_dims)
+            v = v.transpose(*c_dims)
 
         # Store shape and coordinates for reconstruction
         self._ishape = u.shape
         self._coords = [u.coords[name] for name in u.dims]
 
-        # The standard API now accepts (lat, lon, *extra_dims) directly.
         u_data = u.values
         v_data = v.values
         self._u_component_dtype = standard.VectorWind._infer_output_dtype(u_data)
         self._v_component_dtype = standard.VectorWind._infer_output_dtype(v_data)
 
-        self._api = standard.VectorWind._from_owned_input(
+        self._api = standard.VectorWind._from_c_order_input(
             u_data,
             v_data,
             gridtype=gridtype,
@@ -225,14 +226,15 @@ class VectorWind:
         DataArray
             Properly formatted DataArray with coordinates and metadata
         """
-        # Reshape to original structure
+        # Reshape to C-order (*extra_dims, lat, lon) structure
         data = data.reshape(self._ishape)
 
         # Create DataArray with coordinates
         result = xr.DataArray(data, coords=self._coords, name=name)
 
-        # Restore original dimension order
-        result = result.transpose(*self._reorder)
+        # Restore original dimension order only when input wasn't already CF-ordered
+        if getattr(self, "_c_dims", None) != self._reorder:
+            result = result.transpose(*self._reorder)
 
         # Set attributes
         for attr, value in attributes.items():
@@ -261,8 +263,13 @@ class VectorWind:
         >>> u_wind = vw.u()
         >>> print(u_wind.attrs['standard_name'])  # 'eastward_wind'
         """
+        u_c = (
+            self._api.u
+            if self._api.u.ndim == 2
+            else np.moveaxis(self._api.u, (0, 1), (-2, -1))
+        )
         return self._component_metadata(
-            self._api.u,
+            u_c,
             self._u_component_dtype,
             "u",
             units="m s**-1",
@@ -284,8 +291,13 @@ class VectorWind:
         >>> v_wind = vw.v()
         >>> print(v_wind.attrs['standard_name'])  # 'northward_wind'
         """
+        v_c = (
+            self._api.v
+            if self._api.v.ndim == 2
+            else np.moveaxis(self._api.v, (0, 1), (-2, -1))
+        )
         return self._component_metadata(
-            self._api.v,
+            v_c,
             self._v_component_dtype,
             "v",
             units="m s**-1",
@@ -307,7 +319,17 @@ class VectorWind:
         >>> wind_speed = vw.magnitude()
         >>> print(wind_speed.attrs['standard_name'])  # 'wind_speed'
         """
-        magnitude = self._api.magnitude()
+        u_c = (
+            self._api.u
+            if self._api.u.ndim == 2
+            else np.moveaxis(self._api.u, (0, 1), (-2, -1))
+        )
+        v_c = (
+            self._api.v
+            if self._api.v.ndim == 2
+            else np.moveaxis(self._api.v, (0, 1), (-2, -1))
+        )
+        magnitude = self._api._restore_output_dtype(np.hypot(u_c, v_c))
         return self._metadata(
             magnitude,
             "speed",
@@ -342,7 +364,7 @@ class VectorWind:
         >>> vrt, div = vw.vrtdiv()
         >>> vrt_t13, div_t13 = vw.vrtdiv(truncation=13)
         """
-        vrt, div = self._api.vrtdiv(truncation=truncation)
+        vrt, div, _ = self._api._vrtdiv_c(truncation=truncation)
 
         vrt_da = self._metadata(
             vrt,
@@ -386,7 +408,7 @@ class VectorWind:
         >>> vrt = vw.vorticity()
         >>> vrt_t13 = vw.vorticity(truncation=13)
         """
-        vrt = self._api.vorticity(truncation=truncation)
+        vrt, _ = self._api._vorticity_c(truncation=truncation)
         return self._metadata(
             vrt,
             "vorticity",
@@ -418,7 +440,7 @@ class VectorWind:
         >>> div = vw.divergence()
         >>> div_t13 = vw.divergence(truncation=13)
         """
-        div = self._api.divergence(truncation=truncation)
+        div, _ = self._api._divergence_c(truncation=truncation)
         return self._metadata(
             div,
             "divergence",
@@ -450,7 +472,7 @@ class VectorWind:
         >>> f = vw.planetaryvorticity()
         >>> f_custom = vw.planetaryvorticity(omega=7.2921150e-5)
         """
-        f = self._api.planetaryvorticity(omega=omega)
+        f, _ = self._api._planetaryvorticity_c(omega=omega)
         return self._metadata(
             f,
             "coriolis",
@@ -494,7 +516,7 @@ class VectorWind:
             avrt = w.absolutevorticity(omega=7.2921150, truncation=13)
 
         """
-        avrt = self._api.absolutevorticity(omega=omega, truncation=truncation)
+        avrt, _ = self._api._absolutevorticity_c(omega=omega, truncation=truncation)
         avrt = self._metadata(
             avrt,
             "absolute_vorticity",
@@ -530,7 +552,7 @@ class VectorWind:
         >>> psi, chi = vw.sfvp()
         >>> psi_t13, chi_t13 = vw.sfvp(truncation=13)
         """
-        sf, vp = self._api.sfvp(truncation=truncation)
+        sf, vp, _ = self._api._sfvp_c(truncation=truncation)
 
         sf_da = self._metadata(
             sf,
@@ -580,7 +602,7 @@ class VectorWind:
             sfT13 = w.streamfunction(truncation=13)
 
         """
-        sf = self._api.streamfunction(truncation=truncation)
+        sf, _ = self._api._streamfunction_c(truncation=truncation)
         sf = self._metadata(
             sf,
             "streamfunction",
@@ -620,7 +642,7 @@ class VectorWind:
             vpT13 = w.velocity potential(truncation=13)
 
         """
-        vp = self._api.velocitypotential(truncation=truncation)
+        vp, _ = self._api._velocitypotential_c(truncation=truncation)
         vp = self._metadata(
             vp,
             "velocity_potential",
@@ -663,7 +685,7 @@ class VectorWind:
             uchiT13, vchiT13, upsiT13, vpsiT13 = w.helmholtz(truncation=13)
 
         """
-        uchi, vchi, upsi, vpsi = self._api.helmholtz(truncation=truncation)
+        uchi, vchi, upsi, vpsi, _ = self._api._helmholtz_c(truncation=truncation)
         uchi = self._metadata(
             uchi, "u_chi", units="m s**-1", long_name="irrotational_eastward_wind"
         )
@@ -714,7 +736,7 @@ class VectorWind:
             uchiT13, vchiT13 = w.irrotationalcomponent(truncation=13)
 
         """
-        uchi, vchi = self._api.irrotationalcomponent(truncation=truncation)
+        uchi, vchi, _ = self._api._irrotationalcomponent_c(truncation=truncation)
         uchi = self._metadata(
             uchi, "u_chi", units="m s**-1", long_name="irrotational_eastward_wind"
         )
@@ -759,7 +781,7 @@ class VectorWind:
             upsiT13, vpsiT13 = w.nondivergentcomponent(truncation=13)
 
         """
-        upsi, vpsi = self._api.nondivergentcomponent(truncation=truncation)
+        upsi, vpsi, _ = self._api._nondivergentcomponent_c(truncation=truncation)
         upsi = self._metadata(
             upsi, "u_psi", units="m s**-1", long_name="non_divergent_eastward_wind"
         )
@@ -910,7 +932,7 @@ class VectorWind:
         rotational flow by steady idealized tropical heating. Journal of the
         Atmospheric Sciences, 45(7), 1228-1251.
         """
-        rws = self._api.rossbywavesource(truncation=truncation, omega=omega)
+        rws, _ = self._api._rossbywavesource_c(truncation=truncation, omega=omega)
         return self._metadata(
             rws,
             "rossby_wave_source",

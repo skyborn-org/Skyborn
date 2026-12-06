@@ -31,104 +31,76 @@ def calculate_gradient(
     Returns:
         Gradient field with the same shape as the input field
     """
-    # Check if input data dimensions match
+    field = np.asarray(field)
+    coordinates = np.asarray(coordinates, dtype=float)
+
+    # Check if input data dimensions match (also validates axis bounds via IndexError)
     if coordinates.size != field.shape[axis]:
         raise ValueError(
             f"Coordinate array size ({coordinates.size}) does not match field size ({field.shape[axis]}) on the specified axis"
         )
 
-    # If radius is provided, treat coordinates as latitude and convert to distance
+    axis = axis % field.ndim
+
+    # If radius is provided, treat coordinates as degrees and convert to meters
     if radius is not None:
-        # Convert latitude to actual distance
-        distances = coordinates * np.pi / 180.0 * radius
+        distances = coordinates * (np.pi / 180.0 * radius)
     else:
-        # Use coordinates directly
         distances = coordinates
 
     # Create output array with the same shape as input
     gradient = np.zeros_like(field, dtype=float)
 
     # Handle edge case: single point (no gradient can be computed)
-    if field.shape[axis] < 2:
-        return gradient  # Return zero gradient
+    n = field.shape[axis]
+    if n < 2:
+        return gradient
 
-    # To use numpy's advanced indexing, we need to create index arrays
     ndim = field.ndim
-    idx_ranges = [slice(None)] * ndim
 
-    # Handle the simple case where distances are uniform
-    dx = np.diff(distances)
-    if len(dx) > 0 and np.allclose(dx, dx[0]):
-        # Uniform spacing - use simple central differences
-        h = dx[0]
+    # Forward difference for left boundary
+    sl_0 = [slice(None)] * ndim
+    sl_0[axis] = 0
+    sl_1 = [slice(None)] * ndim
+    sl_1[axis] = 1
+    gradient[tuple(sl_0)] = (field[tuple(sl_1)] - field[tuple(sl_0)]) / (
+        distances[1] - distances[0]
+    )
 
-        # Central differences for interior points
-        for i in range(1, field.shape[axis] - 1):
-            idx = idx_ranges.copy()
-            idx[axis] = i
-            idx_forward = idx_ranges.copy()
-            idx_forward[axis] = i + 1
-            idx_backward = idx_ranges.copy()
-            idx_backward[axis] = i - 1
+    # Backward difference for right boundary
+    sl_m1 = [slice(None)] * ndim
+    sl_m1[axis] = -1
+    sl_m2 = [slice(None)] * ndim
+    sl_m2[axis] = -2
+    gradient[tuple(sl_m1)] = (field[tuple(sl_m1)] - field[tuple(sl_m2)]) / (
+        distances[-1] - distances[-2]
+    )
 
-            gradient[tuple(idx)] = (
-                field[tuple(idx_forward)] - field[tuple(idx_backward)]
-            ) / (2.0 * h)
+    if n > 2:
+        sl_prev = [slice(None)] * ndim
+        sl_prev[axis] = slice(0, n - 2)
+        sl_curr = [slice(None)] * ndim
+        sl_curr[axis] = slice(1, n - 1)
+        sl_next = [slice(None)] * ndim
+        sl_next[axis] = slice(2, n)
 
-        # Forward difference for left boundary
-        idx_left = idx_ranges.copy()
-        idx_left[axis] = 0
-        idx_left_plus = idx_ranges.copy()
-        idx_left_plus[axis] = 1
-        gradient[tuple(idx_left)] = (
-            field[tuple(idx_left_plus)] - field[tuple(idx_left)]
-        ) / h
-
-        # Backward difference for right boundary
-        idx_right = idx_ranges.copy()
-        idx_right[axis] = -1
-        idx_right_minus = idx_ranges.copy()
-        idx_right_minus[axis] = -2
-        gradient[tuple(idx_right)] = (
-            field[tuple(idx_right)] - field[tuple(idx_right_minus)]
-        ) / h
-
-    else:
-        # Non-uniform spacing - use variable spacing formulas
-        for i in range(field.shape[axis]):
-            idx = idx_ranges.copy()
-            idx[axis] = i
-
-            if i == 0:
-                # Forward difference for first point
-                idx_plus = idx_ranges.copy()
-                idx_plus[axis] = 1
-                gradient[tuple(idx)] = (field[tuple(idx_plus)] - field[tuple(idx)]) / (
-                    distances[1] - distances[0]
-                )
-            elif i == field.shape[axis] - 1:
-                # Backward difference for last point
-                idx_minus = idx_ranges.copy()
-                idx_minus[axis] = i - 1
-                gradient[tuple(idx)] = (field[tuple(idx)] - field[tuple(idx_minus)]) / (
-                    distances[i] - distances[i - 1]
-                )
-            else:
-                # Central difference for interior points
-                idx_forward = idx_ranges.copy()
-                idx_forward[axis] = i + 1
-                idx_backward = idx_ranges.copy()
-                idx_backward[axis] = i - 1
-
-                h1 = distances[i] - distances[i - 1]
-                h2 = distances[i + 1] - distances[i]
-
-                # Use weighted central difference for non-uniform spacing
-                gradient[tuple(idx)] = (
-                    -h2 / (h1 * (h1 + h2)) * field[tuple(idx_backward)]
-                    + (h2 - h1) / (h1 * h2) * field[tuple(idx)]
-                    + h1 / (h2 * (h1 + h2)) * field[tuple(idx_forward)]
-                )
+        dx = np.diff(distances)
+        if np.allclose(dx, dx[0]):
+            inv_2h = 1.0 / (2.0 * dx[0])
+            gradient[tuple(sl_curr)] = (
+                field[tuple(sl_next)] - field[tuple(sl_prev)]
+            ) * inv_2h
+        else:
+            bshape = [1] * ndim
+            bshape[axis] = n - 2
+            h1 = dx[:-1].reshape(bshape)
+            h2 = dx[1:].reshape(bshape)
+            h_sum = h1 + h2
+            gradient[tuple(sl_curr)] = (
+                (-h2 / (h1 * h_sum)) * field[tuple(sl_prev)]
+                + ((h2 - h1) / (h1 * h2)) * field[tuple(sl_curr)]
+                + (h1 / (h2 * h_sum)) * field[tuple(sl_next)]
+            )
 
     return gradient
 
@@ -190,49 +162,20 @@ def calculate_zonal_gradient(
     Returns:
         Zonal gradient field
     """
-    # Get latitude factor to adjust actual distance between longitudes at different latitudes
+    field = np.asarray(field)
+    longitudes = np.asarray(longitudes, dtype=float)
+    latitudes = np.asarray(latitudes, dtype=float)
+
+    if latitudes.size != field.shape[lat_axis]:
+        raise ValueError(
+            f"Latitude array size ({latitudes.size}) does not match field size ({field.shape[lat_axis]}) on the specified axis"
+        )
+
+    grad_lon = calculate_gradient(field, longitudes, axis=lon_axis, radius=radius)
+
     cos_lat = np.cos(np.radians(latitudes))
-
-    # If field is 4D (time, level, lat, lon)
-    if field.ndim == 4 and lon_axis == -1 and lat_axis == -2:
-        # Create a latitude factor array with shape suitable for broadcasting
-        cos_lat_expanded = cos_lat.reshape(1, 1, -1, 1)
-
-        # Convert longitudes to actual distances considering latitude
-        effective_distances = np.radians(longitudes) * radius * cos_lat_expanded
-
-        # Calculate gradient
-        return calculate_gradient(field, effective_distances, axis=lon_axis, radius=1.0)
-
-    # If field is 3D (time, lat, lon)
-    elif field.ndim == 3 and lon_axis == -1 and lat_axis == -2:
-        cos_lat_expanded = cos_lat.reshape(1, -1, 1)
-        effective_distances = np.radians(longitudes) * radius * cos_lat_expanded
-        return calculate_gradient(field, effective_distances, axis=lon_axis, radius=1.0)
-
-    else:
-        # For other dimension combinations, create appropriate broadcasting shape
-        broadcast_shape = [1] * field.ndim
-        broadcast_shape[lat_axis] = len(latitudes)
-        cos_lat_expanded = cos_lat.reshape(broadcast_shape)
-
-        # Create effective distance array
-        effective_longitudes = np.radians(longitudes) * radius
-
-        # Calculate gradient for each latitude
-        result = np.zeros_like(field)
-
-        # Loop through each latitude (implementation depends on specific data structure, may need adjustment)
-        for i in range(len(latitudes)):
-            idx = [slice(None)] * field.ndim
-            idx[lat_axis] = i
-
-            # Adjust longitude distance for current latitude
-            current_effective_dist = effective_longitudes * cos_lat[i]
-
-            # Calculate gradient for current latitude
-            result[tuple(idx)] = calculate_gradient(
-                field[tuple(idx)], current_effective_dist, axis=lon_axis, radius=1.0
-            )
-
-        return result
+    # Guard geographic poles (|cos(lat)| ~ 0) so finite noisy grids stay finite.
+    inv_cos = np.where(np.abs(cos_lat) > 1e-12, 1.0 / cos_lat, 0.0)
+    bshape = [1] * field.ndim
+    bshape[lat_axis] = latitudes.size
+    return grad_lon * inv_cos.reshape(bshape)
