@@ -8,6 +8,7 @@ streamfunction, velocity potential, and other dynamical quantities.
 
 from __future__ import annotations
 
+import math
 from typing import Literal, Optional, Tuple, Union
 
 import numpy as np
@@ -177,6 +178,70 @@ class VectorWind:
         self._setup_method_aliases()
         return self
 
+    @classmethod
+    def _from_c_order_input(
+        cls,
+        u_c: ArrayLike,
+        v_c: ArrayLike,
+        gridtype: GridType = "regular",
+        rsphere: float = 6.3712e6,
+        legfunc: LegFunc = "stored",
+        precision: Literal["auto", "single", "double"] = "auto",
+    ) -> "VectorWind":
+        """Create an instance from C-order ``(*extra_dims, nlat, nlon)`` arrays."""
+        self = cls.__new__(cls)
+        self._output_dtype = self._infer_output_dtype(u_c, v_c)
+        self._precision = Spharmt._validate_precision(precision)
+        u_arr = self._process_input_array(u_c, "u", copy=False)
+        v_arr = self._process_input_array(v_c, "v", copy=False)
+        if u_arr.shape != v_arr.shape:
+            raise ValueError(
+                f"Wind components must have identical shapes. "
+                f"Got u: {u_arr.shape}, v: {v_arr.shape}"
+            )
+        if u_arr.ndim < 2:
+            raise ValueError(
+                f"Wind components must be at least 2D arrays. "
+                f"Got {u_arr.ndim}D arrays with shape {u_arr.shape}."
+            )
+        nlat, nlon = u_arr.shape[-2], u_arr.shape[-1]
+        if nlat < 3 or nlon < 4:
+            raise ValueError(
+                f"Grid too small for spherical harmonic analysis. "
+                f"Got (nlat={nlat}, nlon={nlon}). "
+                f"Minimum requirements: nlat ≥ 3, nlon ≥ 4"
+            )
+        self._validate_finite_arrays(u_arr, v_arr)
+
+        if u_arr.ndim == 2:
+            self.u = u_arr
+            self.v = v_arr
+            extra_shape: Tuple[int, ...] = ()
+            u_3d = np.ascontiguousarray(u_arr)
+            v_3d = np.ascontiguousarray(v_arr)
+        else:
+            # Expose legacy (nlat, nlon, *extra_dims) views with zero copy.
+            self.u = np.moveaxis(u_arr, (-2, -1), (0, 1))
+            self.v = np.moveaxis(v_arr, (-2, -1), (0, 1))
+            extra_shape = tuple(u_arr.shape[:-2])
+            nt = math.prod(extra_shape)
+            u_3d = (
+                u_arr.reshape(nt, nlat, nlon)
+                if u_arr.flags.c_contiguous
+                else np.ascontiguousarray(u_arr).reshape(nt, nlat, nlon)
+            )
+            v_3d = (
+                v_arr.reshape(nt, nlat, nlon)
+                if v_arr.flags.c_contiguous
+                else np.ascontiguousarray(v_arr).reshape(nt, nlat, nlon)
+            )
+
+        self._initialize_spharmt(nlon, nlat, gridtype, rsphere, legfunc, precision)
+        self._setup_cached_arrays()
+        self._c_uv_cache = (u_3d, v_3d, extra_shape)
+        self._setup_method_aliases()
+        return self
+
     # ------------------------------------------------------------------
     # Input processing, dtype handling, and validation
     # ------------------------------------------------------------------
@@ -267,8 +332,12 @@ class VectorWind:
         - Shape compatibility
         - Data type compatibility
         """
-        if not np.isfinite(self.u).all() or not np.isfinite(self.v).all():
-            nan_locations, inf_locations = self._invalid_value_locations()
+        self._validate_finite_arrays(self.u, self.v)
+
+    def _validate_finite_arrays(self, u_arr: np.ndarray, v_arr: np.ndarray) -> None:
+        """Validate that both wind component arrays contain only finite values."""
+        if not np.isfinite(u_arr).all() or not np.isfinite(v_arr).all():
+            nan_locations, inf_locations = self._invalid_value_locations(u_arr, v_arr)
 
             if nan_locations:
                 raise ValueError(
@@ -283,24 +352,18 @@ class VectorWind:
                 f"Please ensure all wind data is finite."
             )
 
-        # Check for extremely large values that might cause numerical issues
-        # u_max = np.abs(self.u).max()
-        # v_max = np.abs(self.v).max()
-        # max_reasonable = 1e6  # 1000 km/s should be more than enough for any wind
-
-        # if u_max > max_reasonable or v_max > max_reasonable:
-        #     raise ValueError(
-        #         f"Input wind components contain extremely large values "
-        #         f"(max |u|={u_max:.2e}, max |v|={v_max:.2e}). "
-        #         f"Please check units and data validity."
-        #     )
-
-    def _invalid_value_locations(self) -> Tuple[list[str], list[str]]:
+    def _invalid_value_locations(
+        self,
+        u_arr: Optional[np.ndarray] = None,
+        v_arr: Optional[np.ndarray] = None,
+    ) -> Tuple[list[str], list[str]]:
         """Count NaN and infinite values after the fast finite check fails."""
         nan_locations: list[str] = []
         inf_locations: list[str] = []
+        u_vals = self.u if u_arr is None else u_arr
+        v_vals = self.v if v_arr is None else v_arr
 
-        for name, values in (("u", self.u), ("v", self.v)):
+        for name, values in (("u", u_vals), ("v", v_vals)):
             invalid = ~np.isfinite(values)
             invalid_count = int(invalid.sum())
             if not invalid_count:
@@ -408,7 +471,7 @@ class VectorWind:
         self.legfunc = legfunc
 
         try:
-            # Create spherical harmonic transform object
+            # Input finiteness is validated once at VectorWind construction time.
             self.s = Spharmt(
                 nlon=nlon,
                 nlat=nlat,
@@ -416,6 +479,7 @@ class VectorWind:
                 rsphere=rsphere,
                 legfunc=legfunc,
                 precision=precision,
+                missing_policy="ignore",
             )
         except Exception as e:
             # Provide more informative error messages
@@ -447,6 +511,12 @@ class VectorWind:
         self._planetary_vorticity_spec_cache: dict[
             tuple[str, int, int, float, int], np.ndarray
         ] = {}
+        self._spectral_cache: dict[
+            tuple[str, int], Union[np.ndarray, Tuple[np.ndarray, np.ndarray]]
+        ] = {}
+        self._c_uv_cache: Optional[Tuple[np.ndarray, np.ndarray, Tuple[int, ...]]] = (
+            None
+        )
         self._vector_analysis_layout_cache: Optional[
             Tuple[np.ndarray, np.ndarray, Tuple[int, ...]]
         ] = None
@@ -567,15 +637,120 @@ class VectorWind:
         except AttributeError:
             pass
 
-        if np.any(np.isnan(chi)):
-            raise ValueError("chi cannot contain missing values")
+        chi_arr = np.asarray(chi)
+        if not np.isfinite(chi_arr).all():
+            if np.isnan(chi_arr).any():
+                raise ValueError("chi cannot contain missing values")
+            raise ValueError("chi cannot contain infinite values")
 
         try:
-            chi_spec = self.s.grdtospec(chi, ntrunc=truncation)
+            chi_spec = self.s.grdtospec(chi_arr, ntrunc=truncation)
         except ValueError:
             raise ValueError("input field is not compatible")
 
         return self.s.getgrad(chi_spec)
+
+    def _get_spectral_cache(
+        self,
+    ) -> dict[tuple[str, int], Union[np.ndarray, Tuple[np.ndarray, np.ndarray]]]:
+        """Return per-instance spectral cache, initializing lazily if needed."""
+        cache = getattr(self, "_spectral_cache", None)
+        if cache is None:
+            cache = {}
+            self._spectral_cache = cache
+        return cache
+
+    def _spectral_cache_key_trunc(self, truncation: Optional[int]) -> int:
+        """Normalize truncation for spectral cache lookup."""
+        return (self.s.nlat - 1) if truncation is None else int(truncation)
+
+    def _c_uv_inputs(self) -> Tuple[np.ndarray, np.ndarray, Tuple[int, ...]]:
+        """Return cached C-order ``(nt, nlat, nlon)`` (or 2D) wind arrays."""
+        cache = getattr(self, "_c_uv_cache", None)
+        if cache is not None:
+            return cache
+
+        if self.u.ndim == 2:
+            extra_shape: Tuple[int, ...] = ()
+            u_c = np.ascontiguousarray(self.u)
+            v_c = np.ascontiguousarray(self.v)
+        else:
+            extra_shape = tuple(self.u.shape[2:])
+            nt = math.prod(extra_shape)
+            nlat, nlon = self.u.shape[0], self.u.shape[1]
+            u_c = np.ascontiguousarray(
+                np.moveaxis(self.u.reshape(nlat, nlon, nt), -1, 0)
+            )
+            v_c = np.ascontiguousarray(
+                np.moveaxis(self.v.reshape(nlat, nlon, nt), -1, 0)
+            )
+
+        cache = (u_c, v_c, extra_shape)
+        self._c_uv_cache = cache
+        return cache
+
+    @staticmethod
+    def _c_to_legacy_grid(
+        grid_c: np.ndarray, extra_shape: Tuple[int, ...], nlat: int, nlon: int
+    ) -> np.ndarray:
+        """Convert C-order ``(nt, nlat, nlon)`` output back to ``(nlat, nlon, *extra)``."""
+        if not extra_shape:
+            return grid_c
+        return np.moveaxis(grid_c, 0, -1).reshape((nlat, nlon) + extra_shape)
+
+    def _vector_analysis_spectral_c(
+        self, truncation: Optional[int] = None, component: Optional[str] = None
+    ) -> Union[
+        Tuple[np.ndarray, Tuple[int, ...]],
+        Tuple[np.ndarray, np.ndarray, Tuple[int, ...]],
+    ]:
+        """Return C-order spectral coefficients with per-instance caching."""
+        cache = self._get_spectral_cache()
+        key_trunc = self._spectral_cache_key_trunc(truncation)
+
+        if component is None:
+            cached = cache.get(("vrtdiv", key_trunc))
+            if cached is not None:
+                _, _, extra_shape = self._c_uv_inputs()
+                vrtspec, divspec = cached  # type: ignore[misc]
+                return vrtspec, divspec, extra_shape
+
+            vrt_cached = cache.get(("vrt", key_trunc))
+            div_cached = cache.get(("div", key_trunc))
+            if vrt_cached is not None and div_cached is not None:
+                _, _, extra_shape = self._c_uv_inputs()
+                cache[("vrtdiv", key_trunc)] = (vrt_cached, div_cached)  # type: ignore[assignment]
+                return vrt_cached, div_cached, extra_shape  # type: ignore[return-value]
+
+            u_c, v_c, extra_shape = self._c_uv_inputs()
+            vrtspec, divspec = self.s.getvrtdivspec(u_c, v_c, ntrunc=truncation)
+            cache[("vrtdiv", key_trunc)] = (vrtspec, divspec)
+            cache[("vrt", key_trunc)] = vrtspec
+            cache[("div", key_trunc)] = divspec
+            return vrtspec, divspec, extra_shape
+
+        if component in ("vrt", "div"):
+            cached_comp = cache.get((component, key_trunc))
+            if cached_comp is not None:
+                _, _, extra_shape = self._c_uv_inputs()
+                return cached_comp, extra_shape  # type: ignore[return-value]
+
+            full = cache.get(("vrtdiv", key_trunc))
+            if full is not None:
+                _, _, extra_shape = self._c_uv_inputs()
+                spec = full[0] if component == "vrt" else full[1]  # type: ignore[index]
+                cache[(component, key_trunc)] = spec
+                return spec, extra_shape
+
+            u_c, v_c, extra_shape = self._c_uv_inputs()
+            if component == "vrt":
+                spec = self.s.getvrtspec(u_c, v_c, ntrunc=truncation)
+            else:
+                spec = self.s.getdivspec(u_c, v_c, ntrunc=truncation)
+            cache[(component, key_trunc)] = spec
+            return spec, extra_shape
+
+        raise ValueError(f"unsupported component: {component!r}")
 
     def _vector_analysis_layout_inputs(
         self,
@@ -705,6 +880,19 @@ class VectorWind:
         """
         return self._restore_output_dtype(np.hypot(self.u, self.v))
 
+    def _vrtdiv_c(
+        self, truncation: Optional[int] = None
+    ) -> Tuple[np.ndarray, np.ndarray, Tuple[int, ...]]:
+        vrtspec, divspec, extra_shape = self._vector_analysis_spectral_c(
+            truncation=truncation
+        )
+        vrt, div = self.s._spectogrd_pair(vrtspec, divspec)
+        return (
+            self._restore_output_dtype(vrt),
+            self._restore_output_dtype(div),
+            extra_shape,
+        )
+
     def vrtdiv(self, truncation: Optional[int] = None) -> Tuple[np.ndarray, np.ndarray]:
         """
         Calculate relative vorticity and horizontal divergence.
@@ -732,12 +920,27 @@ class VectorWind:
         >>> vrt, div = vw.vrtdiv()
         >>> vrt_t13, div_t13 = vw.vrtdiv(truncation=13)
         """
-        vrtspec, divspec = self._vector_analysis_spectral(truncation=truncation)
-        vrt, div = self.s._spectogrd_pair(vrtspec, divspec)
+        if not hasattr(self.s, "_core"):
+            vrtspec, divspec = self._vector_analysis_spectral(truncation=truncation)
+            vrt, div = self.s._spectogrd_pair(vrtspec, divspec)
+            return (
+                self._restore_output_dtype(vrt),
+                self._restore_output_dtype(div),
+            )
+        vrt_c, div_c, extra_shape = self._vrtdiv_c(truncation=truncation)
+        nlat, nlon = self.s.nlat, self.s.nlon
         return (
-            self._restore_output_dtype(vrt),
-            self._restore_output_dtype(div),
+            self._c_to_legacy_grid(vrt_c, extra_shape, nlat, nlon),
+            self._c_to_legacy_grid(div_c, extra_shape, nlat, nlon),
         )
+
+    def _vorticity_c(
+        self, truncation: Optional[int] = None
+    ) -> Tuple[np.ndarray, Tuple[int, ...]]:
+        vrtspec, extra_shape = self._vector_analysis_spectral_c(
+            truncation=truncation, component="vrt"
+        )
+        return self._restore_output_dtype(self.s.spectogrd(vrtspec)), extra_shape
 
     def vorticity(self, truncation: Optional[int] = None) -> np.ndarray:
         """
@@ -763,11 +966,24 @@ class VectorWind:
         >>> vrt = vw.vorticity()
         >>> vrt_t13 = vw.vorticity(truncation=13)
         """
-        return self._restore_output_dtype(
-            self.s.spectogrd(
-                self._vector_analysis_spectral(truncation=truncation, component="vrt")
+        if not hasattr(self.s, "_core"):
+            return self._restore_output_dtype(
+                self.s.spectogrd(
+                    self._vector_analysis_spectral(
+                        truncation=truncation, component="vrt"
+                    )
+                )
             )
+        vrt_c, extra_shape = self._vorticity_c(truncation=truncation)
+        return self._c_to_legacy_grid(vrt_c, extra_shape, self.s.nlat, self.s.nlon)
+
+    def _divergence_c(
+        self, truncation: Optional[int] = None
+    ) -> Tuple[np.ndarray, Tuple[int, ...]]:
+        divspec, extra_shape = self._vector_analysis_spectral_c(
+            truncation=truncation, component="div"
         )
+        return self._restore_output_dtype(self.s.spectogrd(divspec)), extra_shape
 
     def divergence(self, truncation: Optional[int] = None) -> np.ndarray:
         """
@@ -792,11 +1008,31 @@ class VectorWind:
         >>> div = vw.divergence()
         >>> div_t13 = vw.divergence(truncation=13)
         """
-        return self._restore_output_dtype(
-            self.s.spectogrd(
-                self._vector_analysis_spectral(truncation=truncation, component="div")
+        if not hasattr(self.s, "_core"):
+            return self._restore_output_dtype(
+                self.s.spectogrd(
+                    self._vector_analysis_spectral(
+                        truncation=truncation, component="div"
+                    )
+                )
             )
-        )
+        div_c, extra_shape = self._divergence_c(truncation=truncation)
+        return self._c_to_legacy_grid(div_c, extra_shape, self.s.nlat, self.s.nlon)
+
+    def _planetaryvorticity_c(
+        self, omega: Optional[float] = None
+    ) -> Tuple[np.ndarray, Tuple[int, ...]]:
+        coriolis = self._coriolis_values(omega, dtype=self._output_dtype)
+        if self.u.ndim == 2:
+            extra_shape: Tuple[int, ...] = ()
+            bc = np.broadcast_to(coriolis[:, np.newaxis], (self.s.nlat, self.s.nlon))
+        else:
+            extra_shape = tuple(self.u.shape[2:])
+            nt = math.prod(extra_shape)
+            bc = np.broadcast_to(
+                coriolis[np.newaxis, :, np.newaxis], (nt, self.s.nlat, self.s.nlon)
+            )
+        return np.array(bc, copy=True), extra_shape
 
     def planetaryvorticity(self, omega: Optional[float] = None) -> np.ndarray:
         """
@@ -824,6 +1060,21 @@ class VectorWind:
         return self._planetary_vorticity(
             omega=omega, materialize=True, dtype=self._output_dtype
         )
+
+    def _absolutevorticity_c(
+        self, omega: Optional[float] = None, truncation: Optional[int] = None
+    ) -> Tuple[np.ndarray, Tuple[int, ...]]:
+        vrtspec, extra_shape = self._vector_analysis_spectral_c(
+            truncation=truncation, component="vrt"
+        )
+        vrt = self.s.spectogrd(vrtspec)
+        coriolis = self._coriolis_values(omega, dtype=self._output_dtype)
+        f = (
+            coriolis[:, np.newaxis]
+            if not extra_shape
+            else coriolis[np.newaxis, :, np.newaxis]
+        )
+        return self._restore_output_dtype(vrt + f), extra_shape
 
     def absolutevorticity(
         self, omega: Optional[float] = None, truncation: Optional[int] = None
@@ -853,11 +1104,48 @@ class VectorWind:
         >>> abs_vrt = vw.absolutevorticity()
         >>> abs_vrt_t13 = vw.absolutevorticity(omega=7.2921150e-5, truncation=13)
         """
-        vrt = self.s.spectogrd(
-            self._vector_analysis_spectral(truncation=truncation, component="vrt")
+        if not hasattr(self.s, "_core"):
+            vrt = self.s.spectogrd(
+                self._vector_analysis_spectral(truncation=truncation, component="vrt")
+            )
+            return self._restore_output_dtype(
+                vrt + self._planetary_vorticity(omega=omega, materialize=False)
+            )
+        avrt_c, extra_shape = self._absolutevorticity_c(
+            omega=omega, truncation=truncation
         )
-        return self._restore_output_dtype(
-            vrt + self._planetary_vorticity(omega=omega, materialize=False)
+        return self._c_to_legacy_grid(avrt_c, extra_shape, self.s.nlat, self.s.nlon)
+
+    def _sfvp_c(
+        self, truncation: Optional[int] = None
+    ) -> Tuple[np.ndarray, np.ndarray, Tuple[int, ...]]:
+        cache = self._get_spectral_cache()
+        key_trunc = self._spectral_cache_key_trunc(truncation)
+        cached = cache.get(("vrtdiv", key_trunc))
+        if cached is not None:
+            vrtspec, divspec = cached  # type: ignore[misc]
+            _, _, extra_shape = self._c_uv_inputs()
+            psi, chi = self.s._spectogrd_pair(
+                self.s._invlapspec(vrtspec, "sfvp"),
+                self.s._invlapspec(divspec, "sfvp"),
+            )
+        else:
+            getpsichi_fn = getattr(self.s, "getpsichi", None)
+            if getpsichi_fn is not None:
+                u_c, v_c, extra_shape = self._c_uv_inputs()
+                psi, chi = getpsichi_fn(u_c, v_c, ntrunc=truncation)
+            else:
+                vrtspec, divspec, extra_shape = self._vector_analysis_spectral_c(
+                    truncation=truncation
+                )
+                psi, chi = self.s._spectogrd_pair(
+                    self.s._invlapspec(vrtspec, "sfvp"),
+                    self.s._invlapspec(divspec, "sfvp"),
+                )
+        return (
+            self._restore_output_dtype(psi),
+            self._restore_output_dtype(chi),
+            extra_shape,
         )
 
     def sfvp(self, truncation: Optional[int] = None) -> Tuple[np.ndarray, np.ndarray]:
@@ -886,12 +1174,42 @@ class VectorWind:
         >>> psi, chi = vw.sfvp()
         >>> psi_t13, chi_t13 = vw.sfvp(truncation=13)
         """
-        vrtspec, divspec = self._vector_analysis_spectral(truncation=truncation)
-        psi, chi = self.s._spectogrd_pair(
-            self.s._invlapspec(vrtspec, "sfvp"),
-            self.s._invlapspec(divspec, "sfvp"),
+        if not hasattr(self.s, "_core"):
+            vrtspec, divspec = self._vector_analysis_spectral(truncation=truncation)
+            psi, chi = self.s._spectogrd_pair(
+                self.s._invlapspec(vrtspec, "sfvp"),
+                self.s._invlapspec(divspec, "sfvp"),
+            )
+            return self._restore_output_dtype(psi), self._restore_output_dtype(chi)
+        psi_c, chi_c, extra_shape = self._sfvp_c(truncation=truncation)
+        nlat, nlon = self.s.nlat, self.s.nlon
+        return (
+            self._c_to_legacy_grid(psi_c, extra_shape, nlat, nlon),
+            self._c_to_legacy_grid(chi_c, extra_shape, nlat, nlon),
         )
-        return self._restore_output_dtype(psi), self._restore_output_dtype(chi)
+
+    def _streamfunction_c(
+        self, truncation: Optional[int] = None
+    ) -> Tuple[np.ndarray, Tuple[int, ...]]:
+        cache = self._get_spectral_cache()
+        key_trunc = self._spectral_cache_key_trunc(truncation)
+        cached = cache.get(("vrt", key_trunc))
+        if cached is None and ("vrtdiv", key_trunc) in cache:
+            cached = cache[("vrtdiv", key_trunc)][0]  # type: ignore[index]
+        if cached is not None:
+            _, _, extra_shape = self._c_uv_inputs()
+            psi = self.s.spectogrd(self.s._invlapspec(cached, "streamfunction"))
+        else:
+            getpsi_fn = getattr(self.s, "getpsi", None)
+            if getpsi_fn is not None:
+                u_c, v_c, extra_shape = self._c_uv_inputs()
+                psi = getpsi_fn(u_c, v_c, ntrunc=truncation)
+            else:
+                vrtspec, extra_shape = self._vector_analysis_spectral_c(
+                    truncation=truncation, component="vrt"
+                )
+                psi = self.s.spectogrd(self.s._invlapspec(vrtspec, "streamfunction"))
+        return self._restore_output_dtype(psi), extra_shape
 
     def streamfunction(self, truncation: Optional[int] = None) -> np.ndarray:
         """
@@ -916,13 +1234,41 @@ class VectorWind:
         >>> psi = vw.streamfunction()
         >>> psi_t13 = vw.streamfunction(truncation=13)
         """
-        psi = self.s.spectogrd(
-            self.s._invlapspec(
-                self._vector_analysis_spectral(truncation=truncation, component="vrt"),
-                "streamfunction",
+        if not hasattr(self.s, "_core"):
+            psi = self.s.spectogrd(
+                self.s._invlapspec(
+                    self._vector_analysis_spectral(
+                        truncation=truncation, component="vrt"
+                    ),
+                    "streamfunction",
+                )
             )
-        )
-        return self._restore_output_dtype(psi)
+            return self._restore_output_dtype(psi)
+        psi_c, extra_shape = self._streamfunction_c(truncation=truncation)
+        return self._c_to_legacy_grid(psi_c, extra_shape, self.s.nlat, self.s.nlon)
+
+    def _velocitypotential_c(
+        self, truncation: Optional[int] = None
+    ) -> Tuple[np.ndarray, Tuple[int, ...]]:
+        cache = self._get_spectral_cache()
+        key_trunc = self._spectral_cache_key_trunc(truncation)
+        cached = cache.get(("div", key_trunc))
+        if cached is None and ("vrtdiv", key_trunc) in cache:
+            cached = cache[("vrtdiv", key_trunc)][1]  # type: ignore[index]
+        if cached is not None:
+            _, _, extra_shape = self._c_uv_inputs()
+            chi = self.s.spectogrd(self.s._invlapspec(cached, "velocitypotential"))
+        else:
+            getchi_fn = getattr(self.s, "getchi", None)
+            if getchi_fn is not None:
+                u_c, v_c, extra_shape = self._c_uv_inputs()
+                chi = getchi_fn(u_c, v_c, ntrunc=truncation)
+            else:
+                divspec, extra_shape = self._vector_analysis_spectral_c(
+                    truncation=truncation, component="div"
+                )
+                chi = self.s.spectogrd(self.s._invlapspec(divspec, "velocitypotential"))
+        return self._restore_output_dtype(chi), extra_shape
 
     def velocitypotential(self, truncation: Optional[int] = None) -> np.ndarray:
         """
@@ -947,13 +1293,40 @@ class VectorWind:
         >>> chi = vw.velocitypotential()
         >>> chi_t13 = vw.velocitypotential(truncation=13)
         """
-        chi = self.s.spectogrd(
-            self.s._invlapspec(
-                self._vector_analysis_spectral(truncation=truncation, component="div"),
-                "velocitypotential",
+        if not hasattr(self.s, "_core"):
+            chi = self.s.spectogrd(
+                self.s._invlapspec(
+                    self._vector_analysis_spectral(
+                        truncation=truncation, component="div"
+                    ),
+                    "velocitypotential",
+                )
             )
+            return self._restore_output_dtype(chi)
+        chi_c, extra_shape = self._velocitypotential_c(truncation=truncation)
+        return self._c_to_legacy_grid(chi_c, extra_shape, self.s.nlat, self.s.nlon)
+
+    def _helmholtz_c(
+        self, truncation: Optional[int] = None
+    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, Tuple[int, ...]]:
+        vrtspec, divspec, extra_shape = self._vector_analysis_spectral_c(
+            truncation=truncation
         )
-        return self._restore_output_dtype(chi)
+        psispec = self.s._invlapspec(vrtspec, "helmholtz")
+        chispec = self.s._invlapspec(divspec, "helmholtz")
+        getgrad_pair = getattr(self.s, "getgrad_pair", None)
+        if getgrad_pair is not None:
+            (v_psi, u_psi), (u_chi, v_chi) = getgrad_pair(psispec, chispec)
+        else:
+            v_psi, u_psi = self.s.getgrad(psispec)
+            u_chi, v_chi = self.s.getgrad(chispec)
+        return (
+            self._restore_output_dtype(u_chi),
+            self._restore_output_dtype(v_chi),
+            self._restore_output_dtype(-u_psi),
+            self._restore_output_dtype(v_psi),
+            extra_shape,
+        )
 
     def helmholtz(
         self, truncation: Optional[int] = None
@@ -990,16 +1363,42 @@ class VectorWind:
         >>> u_chi, v_chi, u_psi, v_psi = vw.helmholtz()
         >>> u_chi_t13, v_chi_t13, u_psi_t13, v_psi_t13 = vw.helmholtz(truncation=13)
         """
-        vrtspec, divspec = self._vector_analysis_spectral(truncation=truncation)
-        psispec = self.s._invlapspec(vrtspec, "helmholtz")
-        chispec = self.s._invlapspec(divspec, "helmholtz")
-        v_psi, u_psi = self.s.getgrad(psispec)
-        u_chi, v_chi = self.s.getgrad(chispec)
+        if not hasattr(self.s, "_core"):
+            vrtspec, divspec = self._vector_analysis_spectral(truncation=truncation)
+            psispec = self.s._invlapspec(vrtspec, "helmholtz")
+            chispec = self.s._invlapspec(divspec, "helmholtz")
+            v_psi, u_psi = self.s.getgrad(psispec)
+            u_chi, v_chi = self.s.getgrad(chispec)
+            return (
+                self._restore_output_dtype(u_chi),
+                self._restore_output_dtype(v_chi),
+                self._restore_output_dtype(-u_psi),
+                self._restore_output_dtype(v_psi),
+            )
+        u_chi, v_chi, u_psi, v_psi, extra_shape = self._helmholtz_c(
+            truncation=truncation
+        )
+        nlat, nlon = self.s.nlat, self.s.nlon
+        return (
+            self._c_to_legacy_grid(u_chi, extra_shape, nlat, nlon),
+            self._c_to_legacy_grid(v_chi, extra_shape, nlat, nlon),
+            self._c_to_legacy_grid(u_psi, extra_shape, nlat, nlon),
+            self._c_to_legacy_grid(v_psi, extra_shape, nlat, nlon),
+        )
+
+    def _irrotationalcomponent_c(
+        self, truncation: Optional[int] = None
+    ) -> Tuple[np.ndarray, np.ndarray, Tuple[int, ...]]:
+        divspec, extra_shape = self._vector_analysis_spectral_c(
+            truncation=truncation, component="div"
+        )
+        u_chi, v_chi = self.s.getgrad(
+            self.s._invlapspec(divspec, "irrotationalcomponent")
+        )
         return (
             self._restore_output_dtype(u_chi),
             self._restore_output_dtype(v_chi),
-            self._restore_output_dtype(-u_psi),
-            self._restore_output_dtype(v_psi),
+            extra_shape,
         )
 
     def irrotationalcomponent(
@@ -1035,13 +1434,37 @@ class VectorWind:
         >>> u_chi, v_chi = vw.irrotationalcomponent()
         >>> u_chi_t13, v_chi_t13 = vw.irrotationalcomponent(truncation=13)
         """
-        u_chi, v_chi = self.s.getgrad(
-            self.s._invlapspec(
-                self._vector_analysis_spectral(truncation=truncation, component="div"),
-                "irrotationalcomponent",
+        if not hasattr(self.s, "_core"):
+            u_chi, v_chi = self.s.getgrad(
+                self.s._invlapspec(
+                    self._vector_analysis_spectral(
+                        truncation=truncation, component="div"
+                    ),
+                    "irrotationalcomponent",
+                )
             )
+            return self._restore_output_dtype(u_chi), self._restore_output_dtype(v_chi)
+        u_chi, v_chi, extra_shape = self._irrotationalcomponent_c(truncation=truncation)
+        nlat, nlon = self.s.nlat, self.s.nlon
+        return (
+            self._c_to_legacy_grid(u_chi, extra_shape, nlat, nlon),
+            self._c_to_legacy_grid(v_chi, extra_shape, nlat, nlon),
         )
-        return self._restore_output_dtype(u_chi), self._restore_output_dtype(v_chi)
+
+    def _nondivergentcomponent_c(
+        self, truncation: Optional[int] = None
+    ) -> Tuple[np.ndarray, np.ndarray, Tuple[int, ...]]:
+        vrtspec, extra_shape = self._vector_analysis_spectral_c(
+            truncation=truncation, component="vrt"
+        )
+        v_psi, u_psi = self.s.getgrad(
+            self.s._invlapspec(vrtspec, "nondivergentcomponent")
+        )
+        return (
+            self._restore_output_dtype(-u_psi),
+            self._restore_output_dtype(v_psi),
+            extra_shape,
+        )
 
     def nondivergentcomponent(
         self, truncation: Optional[int] = None
@@ -1076,12 +1499,19 @@ class VectorWind:
         >>> u_psi, v_psi = vw.nondivergentcomponent()
         >>> u_psi_t13, v_psi_t13 = vw.nondivergentcomponent(truncation=13)
         """
-        psispec = self.s._invlapspec(
-            self._vector_analysis_spectral(truncation=truncation, component="vrt"),
-            "nondivergentcomponent",
+        if not hasattr(self.s, "_core"):
+            psispec = self.s._invlapspec(
+                self._vector_analysis_spectral(truncation=truncation, component="vrt"),
+                "nondivergentcomponent",
+            )
+            v_psi, u_psi = self.s.getgrad(psispec)
+            return self._restore_output_dtype(-u_psi), self._restore_output_dtype(v_psi)
+        u_psi, v_psi, extra_shape = self._nondivergentcomponent_c(truncation=truncation)
+        nlat, nlon = self.s.nlat, self.s.nlon
+        return (
+            self._c_to_legacy_grid(u_psi, extra_shape, nlat, nlon),
+            self._c_to_legacy_grid(v_psi, extra_shape, nlat, nlon),
         )
-        v_psi, u_psi = self.s.getgrad(psispec)
-        return self._restore_output_dtype(-u_psi), self._restore_output_dtype(v_psi)
 
     def gradient(
         self, chi: ArrayLike, truncation: Optional[int] = None
@@ -1151,17 +1581,51 @@ class VectorWind:
         except AttributeError:
             pass
 
-        if np.any(np.isnan(field)):
-            raise ValueError("field cannot contain missing values")
+        field_arr = np.asarray(field)
+        if not np.isfinite(field_arr).all():
+            if np.isnan(field_arr).any():
+                raise ValueError("field cannot contain missing values")
+            raise ValueError("field cannot contain infinite values")
 
-        output_dtype = self._infer_output_dtype(field)
+        output_dtype = self._infer_output_dtype(field_arr)
 
         try:
-            field_spec = self.s.grdtospec(field, ntrunc=truncation)
+            field_spec = self.s.grdtospec(field_arr, ntrunc=truncation)
         except ValueError:
             raise ValueError("field is not compatible")
 
         return self._restore_output_dtype(self.s.spectogrd(field_spec), output_dtype)
+
+    def _rossbywavesource_c(
+        self, truncation: Optional[int] = None, omega: Optional[float] = None
+    ) -> Tuple[np.ndarray, Tuple[int, ...]]:
+        vrtspec, divspec, extra_shape = self._vector_analysis_spectral_c(
+            truncation=truncation
+        )
+        vrt, div = self.s._spectogrd_pair(vrtspec, divspec)
+        coriolis = self._coriolis_values(omega, dtype=self._output_dtype)
+        f = (
+            coriolis[:, np.newaxis]
+            if not extra_shape
+            else coriolis[np.newaxis, :, np.newaxis]
+        )
+        eta = vrt + f
+
+        chispec = self.s._invlapspec(divspec, "rossbywavesource")
+        fspec = self._planetary_vorticity_spec(
+            truncation=truncation, omega=omega, spectral_ndim=0
+        )
+        etaspec = vrtspec + (fspec[np.newaxis, :] if extra_shape else fspec)
+
+        getgrad_pair = getattr(self.s, "getgrad_pair", None)
+        if getgrad_pair is not None:
+            (uchi, vchi), (etax, etay) = getgrad_pair(chispec, etaspec)
+        else:
+            uchi, vchi = self.s.getgrad(chispec)
+            etax, etay = self.s.getgrad(etaspec)
+
+        rws = -eta * div - (uchi * etax + vchi * etay)
+        return self._restore_output_dtype(rws), extra_shape
 
     def rossbywavesource(
         self, truncation: Optional[int] = None, omega: Optional[float] = None
@@ -1223,27 +1687,21 @@ class VectorWind:
         rotational flow by steady idealized tropical heating. Journal of the
         Atmospheric Sciences, 45(7), 1228-1251.
         """
-        # Reuse the first vector analysis for both grid-space and spectral terms.
-        vrtspec, divspec = self._vector_analysis_spectral(truncation=truncation)
-        vrt, div = self.s._spectogrd_pair(vrtspec, divspec)
-        eta = vrt + self._planetary_vorticity(omega=omega, materialize=False)
+        if not hasattr(self.s, "_core"):
+            vrtspec, divspec = self._vector_analysis_spectral(truncation=truncation)
+            vrt, div = self.s._spectogrd_pair(vrtspec, divspec)
+            eta = vrt + self._planetary_vorticity(omega=omega, materialize=False)
+            uchi, vchi = self.s.getgrad(self.s._invlapspec(divspec, "rossbywavesource"))
+            etaspec = vrtspec + self._planetary_vorticity_spec(
+                truncation=truncation,
+                omega=omega,
+                spectral_ndim=max(vrtspec.ndim - 1, 0),
+            )
+            etax, etay = self.s.getgrad(etaspec)
+            rws = -eta * div - (uchi * etax + vchi * etay)
+            return self._restore_output_dtype(rws)
 
-        # Reconstruct the divergent wind from the already-available divergence
-        # spectrum instead of triggering a second vector analysis.
-        uchi, vchi = self.s.getgrad(self.s._invlapspec(divspec, "rossbywavesource"))
-
-        # Reuse relative-vorticity spectra plus a cached planetary-vorticity
-        # spectrum so absolute-vorticity gradients do not trigger a full-field
-        # scalar analysis of eta on every call.
-        etaspec = vrtspec + self._planetary_vorticity_spec(
-            truncation=truncation,
-            omega=omega,
-            spectral_ndim=max(vrtspec.ndim - 1, 0),
+        rws_c, extra_shape = self._rossbywavesource_c(
+            truncation=truncation, omega=omega
         )
-        etax, etay = self.s.getgrad(etaspec)
-
-        # Combine components to form Rossby wave source
-        # S = -eta * div - (uchi * etax + vchi * etay)
-        rws = -eta * div - (uchi * etax + vchi * etay)
-
-        return self._restore_output_dtype(rws)
+        return self._c_to_legacy_grid(rws_c, extra_shape, self.s.nlat, self.s.nlon)

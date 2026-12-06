@@ -34,6 +34,8 @@ import xarray as xr
 
 from . import gridfill
 
+_DEFAULT_CORE_FILL = gridfill.fill
+
 # Type aliases for better readability
 DataArray = xr.DataArray
 
@@ -372,7 +374,19 @@ def fill(
     # Handle different types of missing values
     if hasattr(data_values, "mask"):
         # Already a masked array
-        masked_data = data_values
+        filled_values, converged = gridfill.fill(
+            data_values,
+            xdim=x_dim_idx,
+            ydim=y_dim_idx,
+            eps=eps,
+            relax=relax,
+            itermax=itermax,
+            initzonal=initzonal,
+            initzonal_linear=initzonal_linear,
+            cyclic=cyclic,
+            initial_value=initial_value,
+            verbose=verbose,
+        )
     else:
         # Create mask from NaN values
         mask = np.isnan(data_values)
@@ -380,22 +394,36 @@ def fill(
             # No missing values to fill
             warnings.warn("No missing values found in input data")
             return data if not keep_attrs else data.copy()
-        masked_data = ma.array(data_values, mask=mask)
-
-    # Call the core gridfill function
-    filled_values, converged = gridfill.fill(
-        masked_data,
-        xdim=x_dim_idx,
-        ydim=y_dim_idx,
-        eps=eps,
-        relax=relax,
-        itermax=itermax,
-        initzonal=initzonal,
-        initzonal_linear=initzonal_linear,
-        cyclic=cyclic,
-        initial_value=initial_value,
-        verbose=verbose,
-    )
+        if gridfill.fill is _DEFAULT_CORE_FILL:
+            filled_values, converged = gridfill._fill_with_mask_corder(
+                data_values,
+                mask,
+                xdim=x_dim_idx,
+                ydim=y_dim_idx,
+                eps=eps,
+                relax=relax,
+                itermax=itermax,
+                initzonal=initzonal,
+                initzonal_linear=initzonal_linear,
+                cyclic=cyclic,
+                initial_value=initial_value,
+                verbose=verbose,
+            )
+        else:
+            masked_data = ma.array(data_values, mask=mask)
+            filled_values, converged = gridfill.fill(
+                masked_data,
+                xdim=x_dim_idx,
+                ydim=y_dim_idx,
+                eps=eps,
+                relax=relax,
+                itermax=itermax,
+                initzonal=initzonal,
+                initzonal_linear=initzonal_linear,
+                cyclic=cyclic,
+                initial_value=initial_value,
+                verbose=verbose,
+            )
 
     # Check convergence and issue warnings
     not_converged = np.logical_not(converged)

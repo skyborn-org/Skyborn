@@ -52,7 +52,14 @@ from typing import Any, Dict, Optional, Tuple, Union
 import numpy as np
 import numpy.ma as ma
 
-from skybornbackend.gridfill._gridfill import poisson_fill_grids as _poisson_fill_grids
+from skybornbackend.gridfill._gridfill import (
+    poisson_fill_corder as _poisson_fill_corder,
+)
+from skybornbackend.gridfill._gridfill import (
+    poisson_fill_grids as _poisson_fill_grids,
+)
+
+_DEFAULT_POISSON_FILL_GRIDS = _poisson_fill_grids
 
 __all__ = ["fill"]
 
@@ -189,6 +196,99 @@ def _recover_data(grid: np.ndarray, info: Dict) -> np.ndarray:
     return grid
 
 
+def _print_convergence_verbose(
+    converged: np.ndarray, niter: np.ndarray, resmax: np.ndarray
+) -> None:
+    """Print per-slice convergence diagnostics."""
+    for i, c in enumerate(converged):
+        converged_string = "converged" if c else "did not converge"
+        print(
+            "[{:d}] relaxation {:s} ({:d} iterations "
+            "with maximum residual {:.3e})".format(
+                i, converged_string, int(niter[i]), resmax[i]
+            )
+        )
+
+
+def _fill_with_mask_corder(
+    raw_data: np.ndarray,
+    mask: np.ndarray,
+    xdim: int,
+    ydim: int,
+    eps: float,
+    relax: float = 0.6,
+    itermax: int = 100,
+    initzonal: bool = False,
+    initzonal_linear: bool = False,
+    cyclic: bool = False,
+    initial_value: float = 0.0,
+    verbose: bool = False,
+) -> Tuple[np.ndarray, np.ndarray]:
+    """Zero-copy-layout C-order Poisson fill via ``poisson_fill_corder``."""
+    data_arr = np.asarray(raw_data)
+    ndim = data_arr.ndim
+    if xdim < 0 or xdim >= ndim or ydim < 0 or ydim >= ndim or xdim == ydim:
+        raise ValueError(
+            "xdim and ydim must be the numbers of "
+            "the array dimensions corresponding to the "
+            "x-coordinate and y-coordinate respectively"
+        )
+
+    mask_bool = np.asarray(mask, dtype=bool)
+    if mask_bool.shape != data_arr.shape:
+        mask_bool = np.broadcast_to(mask_bool, data_arr.shape)
+
+    init_mode = (
+        "zonal_mean"
+        if initzonal
+        else ("zonal_linear" if initzonal_linear else "constant")
+    )
+
+    if xdim == ndim - 1 and ydim == ndim - 2:
+        work = np.array(data_arr, dtype=np.float64, order="C", copy=True)
+        work[mask_bool] = initial_value
+        masks_c = np.ascontiguousarray(mask_bool, dtype=np.int32)
+        niter, resmax = _poisson_fill_corder(
+            work,
+            masks=masks_c,
+            relaxc=relax,
+            tolerance=eps,
+            itermax=itermax,
+            cyclic=bool(cyclic),
+            init_mode=init_mode,
+            initial_value=initial_value,
+        )
+        filled = work
+    else:
+        other_axes = [i for i in range(ndim) if i not in (ydim, xdim)]
+        perm = other_axes + [ydim, xdim]
+        work = np.array(
+            np.transpose(data_arr, perm), dtype=np.float64, order="C", copy=True
+        )
+        mask_t = np.transpose(mask_bool, perm)
+        work[mask_t] = initial_value
+        masks_c = np.ascontiguousarray(mask_t, dtype=np.int32)
+        niter, resmax = _poisson_fill_corder(
+            work,
+            masks=masks_c,
+            relaxc=relax,
+            tolerance=eps,
+            itermax=itermax,
+            cyclic=bool(cyclic),
+            init_mode=init_mode,
+            initial_value=initial_value,
+        )
+        inv_perm = [0] * ndim
+        for dst, src in enumerate(perm):
+            inv_perm[src] = dst
+        filled = np.transpose(work, inv_perm)
+
+    converged = np.logical_not(resmax > eps)
+    if verbose:
+        _print_convergence_verbose(converged, niter, resmax)
+    return filled, converged
+
+
 def fill(
     grids: ma.MaskedArray,
     xdim: int,
@@ -309,10 +409,28 @@ def fill(
     --------
     skyborn.gridfill.xarray.fill : Fill xarray DataArrays with automatic coordinate detection
     """
-    # re-shape to 3-D leaving the grid dimensions at the front:
+    if not hasattr(grids, "mask") or not hasattr(grids, "filled"):
+        raise TypeError("grids must be a masked array")
+
+    if _poisson_fill_grids is _DEFAULT_POISSON_FILL_GRIDS:
+        return _fill_with_mask_corder(
+            grids.data,
+            np.ma.getmaskarray(grids),
+            xdim,
+            ydim,
+            eps,
+            relax=relax,
+            itermax=itermax,
+            initzonal=initzonal,
+            initzonal_linear=initzonal_linear,
+            cyclic=cyclic,
+            initial_value=initial_value,
+            verbose=verbose,
+        )
+
+    # Fallback path preserved for callers/tests monkeypatching `_poisson_fill_grids`.
     grids, info = _prep_data(grids, xdim, ydim)
 
-    # fill missing values:
     fill_value = 1.0e20
     try:
         masks = grids.mask.astype(np.int32)
@@ -320,7 +438,6 @@ def fill(
     except AttributeError:
         raise TypeError("grids must be a masked array")
 
-    # Call the computation subroutine:
     niter, resmax = _poisson_fill_grids(
         grids,
         masks,
@@ -335,17 +452,6 @@ def fill(
     grids = _recover_data(grids, info)
     converged = np.logical_not(resmax > eps)
 
-    # optional performance information:
     if verbose:
-        for i, c in enumerate(converged):
-            if c:
-                converged_string = "converged"
-            else:
-                converged_string = "did not converge"
-            print(
-                "[{:d}] relaxation {:s} ({:d} iterations "
-                "with maximum residual {:.3e})".format(
-                    i, converged_string, int(niter[i]), resmax[i]
-                )
-            )
+        _print_convergence_verbose(converged, niter, resmax)
     return grids, converged
