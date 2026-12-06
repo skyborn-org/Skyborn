@@ -36,6 +36,37 @@ from . import core as interface
 # Type aliases
 DataArray = xr.DataArray
 
+_LON_NAMES_LOWER = (
+    "lon",
+    "longitude",
+    "x",
+    "xlon",
+    "lons",
+    "long",
+)
+_LAT_NAMES_LOWER = (
+    "lat",
+    "latitude",
+    "y",
+    "ylat",
+    "lats",
+    "lati",
+)
+_TIME_NAMES_LOWER = ("time", "t", "year", "month", "yr", "mn", "season")
+_LEVEL_NAMES_LOWER = (
+    "level",
+    "lev",
+    "plev",
+    "pressure",
+    "pressure_level",
+    "z",
+    "pres",
+    "plevel",
+    "height",
+    "altitude",
+    "isobaric",
+)
+
 
 def _detect_spatial_dimensions(
     data_array: DataArray,
@@ -61,29 +92,14 @@ def _detect_spatial_dimensions(
         If both longitude and latitude dimensions cannot be identified
     """
     dims = data_array.dims
-
-    # Common dimension name patterns
-    lon_names = {
-        "lon",
-        "longitude",
-        "x",
-        "X",
-        "LON",
-        "XLON",
-        "LONS",
-        "LONG",
-        "LONGITUDE",
-    }
-    lat_names = {"lat", "latitude", "y", "Y", "LAT", "YLAT", "LATS", "LATI", "LATITUDE"}
-
     xdim = ydim = None
 
     for i, dim_name in enumerate(dims):
         dim_lower = dim_name.lower()
 
-        if any(name.lower() in dim_lower for name in lon_names):
+        if any(name in dim_lower for name in _LON_NAMES_LOWER):
             xdim = i
-        elif any(name.lower() in dim_lower for name in lat_names):
+        elif any(name in dim_lower for name in _LAT_NAMES_LOWER):
             ydim = i
 
     # Both longitude and latitude are required for geostrophic wind calculation
@@ -123,24 +139,11 @@ def _extract_coordinates(data_array: DataArray) -> Tuple[np.ndarray, np.ndarray]
     # Find longitude and latitude coordinate names
     lon_coord = lat_coord = None
 
-    lon_names = {
-        "lon",
-        "longitude",
-        "x",
-        "X",
-        "LON",
-        "XLON",
-        "LONS",
-        "LONG",
-        "LONGITUDE",
-    }
-    lat_names = {"lat", "latitude", "y", "Y", "LAT", "YLAT", "LATS", "LATI", "LATITUDE"}
-
     for coord_name in coords:
         coord_lower = coord_name.lower()
-        if any(name.lower() in coord_lower for name in lon_names):
+        if any(name in coord_lower for name in _LON_NAMES_LOWER):
             lon_coord = coord_name
-        elif any(name.lower() in coord_lower for name in lat_names):
+        elif any(name in coord_lower for name in _LAT_NAMES_LOWER):
             lat_coord = coord_name
 
     if lon_coord is None or lat_coord is None:
@@ -181,32 +184,13 @@ def _create_dim_order_string(data_array: DataArray, xdim: int, ydim: int) -> str
     dim_order[xdim] = "x"
     dim_order[ydim] = "y"
 
-    # Common patterns for other dimensions
-    time_names = {"time", "t", "T", "year", "month", "yr", "mn", "season"}
-    level_names = {
-        "level",
-        "lev",
-        "plev",
-        "pressure",
-        "pressure_level",
-        "z",
-        "Z",
-        "LEV",
-        "PRES",
-        "LEVEL",
-        "PLEVEL",
-        "height",
-        "altitude",
-        "isobaric",
-    }
-
     # Fill in other dimensions
     for i, dim_name in enumerate(dims):
         if dim_order[i] == "":  # Not yet assigned
             dim_lower = dim_name.lower()
-            if any(name.lower() in dim_lower for name in time_names):
+            if any(name in dim_lower for name in _TIME_NAMES_LOWER):
                 dim_order[i] = "t"
-            elif any(name.lower() in dim_lower for name in level_names):
+            elif any(name in dim_lower for name in _LEVEL_NAMES_LOWER):
                 dim_order[i] = "z"
             else:
                 # Default to 't' for unrecognized dimensions

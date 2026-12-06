@@ -24,6 +24,18 @@ TRIPLE_POINT_TEMPERATURE = 273.15  # K
 REFERENCE_PRESSURE = 100000.0  # Pa
 PRESSURE_600_HPA = 60000.0  # Pa
 
+# Exact Ambaum (2020) / MetPy thermodynamic constants for unitless NumPy evaluation.
+_SAT_PRESSURE_0C = 611.2
+_TRIPLE_T0 = 273.16
+_CP_L = 4219.400000000001
+_CP_V = 1860.078011865639
+_RV = 461.52311572606084
+_LV0 = 2500840.0
+_EPSILON = 0.6219569100577033
+_CP_LIQUID_VAPOR_DIFF = _CP_L - _CP_V
+_HEAT_POWER = _CP_LIQUID_VAPOR_DIFF / _RV
+_LV0_OVER_RV_T0 = _LV0 / (_RV * _TRIPLE_T0)
+
 
 def _drop_scalar_coord(da: xr.DataArray, coord_name: str) -> xr.DataArray:
     """Remove scalar coordinate left by ``.sel(...)``."""
@@ -62,42 +74,44 @@ def _temperature_to_kelvin(da: xr.DataArray) -> xr.DataArray:
 
 def _mixing_ratio_from_specific_humidity(q: xr.DataArray) -> xr.DataArray:
     """Convert specific humidity [kg/kg] to water-vapor mixing ratio [kg/kg]."""
-    mpcalc = _get_metpy_calc()
-    w = mpcalc.mixing_ratio_from_specific_humidity(q)
-    if hasattr(w, "metpy"):
-        w = w.metpy.dequantify()
-    return w
+    units_attr = str(q.attrs.get("units", "kg/kg")).strip().lower()
+    if units_attr in {"g/kg", "g kg-1", "g kg^-1"}:
+        q_kg = q * 1e-3
+    else:
+        q_kg = q
+    return q_kg / (1.0 - q_kg)
 
 
 def _saturation_vapor_pressure(temperature: xr.DataArray) -> xr.DataArray:
-    """Calculate saturation vapor pressure over liquid water [Pa]."""
-    mpcalc = _get_metpy_calc()
-    t = _with_default_units(temperature, "K").metpy.quantify()
-    return mpcalc.saturation_vapor_pressure(t).metpy.dequantify()
+    """Calculate saturation vapor pressure over liquid water [Pa] (Ambaum 2020)."""
+    t_k = _temperature_to_kelvin(temperature)
+    latent_heat = _LV0 - _CP_LIQUID_VAPOR_DIFF * (t_k - _TRIPLE_T0)
+    exp_term = _LV0_OVER_RV_T0 - latent_heat / (_RV * t_k)
+    return _SAT_PRESSURE_0C * (_TRIPLE_T0 / t_k) ** _HEAT_POWER * np.exp(exp_term)
 
 
 def _moist_entropy(
     pressure: float,
     temperature: xr.DataArray,
     mixing_ratio: xr.DataArray,
+    *,
+    saturation_pressure: xr.DataArray | None = None,
 ) -> xr.DataArray:
     """Calculate moist entropy [J kg^-1 K^-1]."""
-    mpcalc = _get_metpy_calc()
-    from metpy.units import units
-
-    p = pressure * units.Pa
-    t = _with_default_units(temperature, "K").metpy.quantify()
-    w = _with_default_units(mixing_ratio, "kg/kg").metpy.quantify()
-
-    vapor_pressure = mpcalc.vapor_pressure(p, w).metpy.dequantify()
-    saturation_pressure = _saturation_vapor_pressure(temperature)
-    relative_humidity = (vapor_pressure / saturation_pressure).clip(min=1e-10)
+    t_k = _temperature_to_kelvin(temperature)
+    vapor_pressure = pressure * mixing_ratio / (_EPSILON + mixing_ratio)
+    sat_pressure = (
+        _saturation_vapor_pressure(t_k)
+        if saturation_pressure is None
+        else saturation_pressure
+    )
+    relative_humidity = (vapor_pressure / sat_pressure).clip(min=1e-10)
     dry_air_pressure = pressure - vapor_pressure
 
     return (
-        DRY_AIR_CP * np.log(temperature / TRIPLE_POINT_TEMPERATURE)
+        DRY_AIR_CP * np.log(t_k / TRIPLE_POINT_TEMPERATURE)
         - DRY_AIR_GAS_CONSTANT * np.log(dry_air_pressure / REFERENCE_PRESSURE)
-        + LATENT_HEAT_VAPORIZATION * mixing_ratio / temperature
+        + LATENT_HEAT_VAPORIZATION * mixing_ratio / t_k
         - WATER_VAPOR_GAS_CONSTANT * mixing_ratio * np.log(relative_humidity)
     )
 
@@ -105,22 +119,23 @@ def _moist_entropy(
 def _saturation_entropy(
     pressure: float,
     temperature: xr.DataArray,
+    *,
+    saturation_pressure: xr.DataArray | None = None,
 ) -> xr.DataArray:
     """Calculate saturation moist entropy [J kg^-1 K^-1]."""
-    mpcalc = _get_metpy_calc()
-    from metpy.units import units
-
-    p = pressure * units.Pa
-    t = _with_default_units(temperature, "K").metpy.quantify()
-
-    saturation_pressure = _saturation_vapor_pressure(temperature)
-    saturation_mixing_ratio = mpcalc.saturation_mixing_ratio(p, t).metpy.dequantify()
-    dry_air_pressure = pressure - saturation_pressure
+    t_k = _temperature_to_kelvin(temperature)
+    sat_pressure = (
+        _saturation_vapor_pressure(t_k)
+        if saturation_pressure is None
+        else saturation_pressure
+    )
+    saturation_mixing_ratio = _EPSILON * sat_pressure / (pressure - sat_pressure)
+    dry_air_pressure = pressure - sat_pressure
 
     return (
-        DRY_AIR_CP * np.log(temperature / TRIPLE_POINT_TEMPERATURE)
+        DRY_AIR_CP * np.log(t_k / TRIPLE_POINT_TEMPERATURE)
         - DRY_AIR_GAS_CONSTANT * np.log(dry_air_pressure / REFERENCE_PRESSURE)
-        + LATENT_HEAT_VAPORIZATION * saturation_mixing_ratio / temperature
+        + LATENT_HEAT_VAPORIZATION * saturation_mixing_ratio / t_k
     )
 
 
@@ -221,8 +236,13 @@ def entropy_deficit(
     q600 = _drop_scalar_coord(ds[q_var].sel({level_coord: 600}), level_coord)
     mixing_ratio_600 = _mixing_ratio_from_specific_humidity(q600)
 
-    moist_entropy_600 = _moist_entropy(PRESSURE_600_HPA, t600, mixing_ratio_600)
-    saturation_entropy_600 = _saturation_entropy(PRESSURE_600_HPA, t600)
+    sat_pressure_600 = _saturation_vapor_pressure(t600)
+    moist_entropy_600 = _moist_entropy(
+        PRESSURE_600_HPA, t600, mixing_ratio_600, saturation_pressure=sat_pressure_600
+    )
+    saturation_entropy_600 = _saturation_entropy(
+        PRESSURE_600_HPA, t600, saturation_pressure=sat_pressure_600
+    )
     chi = (saturation_entropy_600 - moist_entropy_600) / air_sea_disequilibrium
 
     chi = chi.where(np.isfinite(chi) & (chi > 0))

@@ -20,6 +20,8 @@ from skybornbackend.calc.GPI import tropical_cyclone_potential_intensity as _gpi
 
 # Fortran UNDEF value constant
 UNDEF = -9.99e33
+_UNDEF_F32 = np.float32(UNDEF)
+_UNDEF_F32_FLOAT = float(_UNDEF_F32)
 _OUTFLOW_SOURCE_FLAGS = {"cape_star": 0, "cape_env": 1}
 _TEMPERATURE_KIND_BY_NDIM = {1: "profile", 3: "3D", 4: "4D"}
 _SSTUnits = str
@@ -56,15 +58,15 @@ class _PreparedInputs:
 
 def _postprocess_results(min_pressure, max_wind):
     """Convert UNDEF values to NaN in results."""
-    min_pressure = np.where(np.isclose(min_pressure, UNDEF), np.nan, min_pressure)
-    max_wind = np.where(np.isclose(max_wind, UNDEF), np.nan, max_wind)
+    min_pressure = np.where(min_pressure == UNDEF, np.nan, min_pressure)
+    max_wind = np.where(max_wind == UNDEF, np.nan, max_wind)
     return min_pressure, max_wind
 
 
 def _postprocess_scalar(value: Union[float, np.floating]) -> float:
     """Convert scalar UNDEF output to NaN."""
     value = float(value)
-    return np.nan if np.isclose(value, UNDEF) else value
+    return np.nan if (value == UNDEF or value == _UNDEF_F32_FLOAT) else value
 
 
 def _detect_temperature_kind(temperature: Any) -> str:
@@ -141,11 +143,11 @@ def _diagnostic_result(
         }
 
     min_pressure, max_wind = _postprocess_results(min_pressure, max_wind)
-    outflow_temp = np.where(np.isclose(outflow_temp, UNDEF), np.nan, outflow_temp)
-    outflow_level = np.where(np.isclose(outflow_level, UNDEF), np.nan, outflow_level)
-    lnpi = np.where(np.isclose(lnpi, UNDEF), np.nan, lnpi)
-    lneff = np.where(np.isclose(lneff, UNDEF), np.nan, lneff)
-    lndiseq = np.where(np.isclose(lndiseq, UNDEF), np.nan, lndiseq)
+    outflow_temp = np.where(outflow_temp == UNDEF, np.nan, outflow_temp)
+    outflow_level = np.where(outflow_level == UNDEF, np.nan, outflow_level)
+    lnpi = np.where(lnpi == UNDEF, np.nan, lnpi)
+    lneff = np.where(lneff == UNDEF, np.nan, lneff)
+    lndiseq = np.where(lndiseq == UNDEF, np.nan, lndiseq)
 
     return {
         "max_wind": max_wind,
@@ -172,10 +174,26 @@ def _validate_input_arrays(*arrays, names=None):
     for arr, name in zip(arrays, names):
         arr = np.asarray(arr, dtype=np.float32)
 
-        # Check for various types of missing values
-        has_undef = np.any(arr == UNDEF)
-        has_nan = np.any(np.isnan(arr))
-        has_inf = np.any(np.isinf(arr))
+        if arr.size == 0:
+            has_undef = False
+            has_nan = False
+            has_inf = False
+        else:
+            # Use single-pass min/max reductions to skip boolean mask allocations on clean inputs.
+            vmin = float(arr.min())
+            if np.isnan(vmin):
+                nan_mask = np.isnan(arr)
+                has_nan = True
+                has_undef = bool(np.any(arr == _UNDEF_F32))
+                has_inf = bool(np.any(np.isinf(arr)))
+                arr = np.where(nan_mask, _UNDEF_F32, arr)
+            else:
+                has_nan = False
+                vmax = float(arr.max())
+                has_inf = (vmin == -np.inf) or (vmax == np.inf)
+                has_undef = (vmin <= _UNDEF_F32_FLOAT) and bool(
+                    np.any(arr == _UNDEF_F32)
+                )
 
         if has_undef or has_nan:
             has_missing = True
@@ -188,10 +206,6 @@ def _validate_input_arrays(*arrays, names=None):
             warnings.warn(
                 f"Infinite values detected in {name}. Results may be unreliable."
             )
-
-        # Convert NaN to UNDEF for consistent Fortran handling
-        if has_nan:
-            arr = np.where(np.isnan(arr), UNDEF, arr)
 
         validated.append(arr)
 
@@ -321,16 +335,22 @@ def _prepare_gridded_inputs(
     )
     _validate_dimensions(sst, psl, pressure_levels, temperature, mixing_ratio, kind)
 
-    # Multi-dimensional inputs from xarray/netCDF are usually C contiguous.
-    # f2py would need Fortran-layout copies for these signatures anyway, so we
-    # materialize the layout explicitly once at the Python boundary.
+    # Preserve all-Fortran inputs zero-copy; otherwise align to C-order float32
+    # so skyborn-backend dispatches directly to zero-copy *_c_uninit kernels.
+    all_fortran = (
+        sst.flags.f_contiguous
+        and psl.flags.f_contiguous
+        and temperature.flags.f_contiguous
+        and mixing_ratio.flags.f_contiguous
+    )
+    target_order = "F" if all_fortran else "C"
     return _PreparedInputs(
         kind=kind,
-        sst=_compiled_float32_array(sst, order="F"),
-        psl=_compiled_float32_array(psl, order="F"),
+        sst=_compiled_float32_array(sst, order=target_order),
+        psl=_compiled_float32_array(psl, order=target_order),
         pressure_levels=_compiled_float32_array(pressure_levels),
-        temperature=_compiled_float32_array(temperature, order="F"),
-        mixing_ratio=_compiled_float32_array(mixing_ratio, order="F"),
+        temperature=_compiled_float32_array(temperature, order=target_order),
+        mixing_ratio=_compiled_float32_array(mixing_ratio, order=target_order),
         has_missing=has_missing,
     )
 

@@ -53,6 +53,22 @@ from skybornbackend.calc.troposphere import tropopause_height
 
 __all__ = ["trop_wmo", "trop_wmo_profile"]
 
+_DEFAULT_TROP_2D = tropopause_height.tropopause_grid_2d
+_DEFAULT_TROP_3D = tropopause_height.tropopause_grid_3d
+_DEFAULT_TROP_4D = tropopause_height.tropopause_grid_4d
+
+
+def _extract_array_filling_masked(
+    values, missing_value: float, dtype=None
+) -> np.ndarray:
+    """Convert array-like or MaskedArray inputs to a plain ndarray without extra copies."""
+    if ma.isMaskedArray(values):
+        arr = ma.asarray(values, dtype=dtype) if dtype is not None else values
+        if ma.is_masked(arr):
+            return np.asarray(ma.filled(arr, missing_value))
+        return np.asarray(arr.data)
+    return np.asarray(values, dtype=dtype) if dtype is not None else np.asarray(values)
+
 
 def _order_dims_for_fortran(
     grid: np.ndarray, xdim: int, ydim: int, levdim: int, timedim: Optional[int] = None
@@ -270,9 +286,29 @@ def trop_wmo(
     - The underlying algorithm follows the WMO (1957) tropopause definition.
     """
 
-    # Convert inputs to arrays
-    pressure = ma.asarray(pressure, dtype=np.float32)
-    temperature = ma.asarray(temperature, dtype=np.float32)
+    c_order_fn = getattr(tropopause_height, "tropopause_grid_c_order", None)
+    unpatched_legacy = (
+        tropopause_height.tropopause_grid_2d is _DEFAULT_TROP_2D
+        and tropopause_height.tropopause_grid_3d is _DEFAULT_TROP_3D
+        and tropopause_height.tropopause_grid_4d is _DEFAULT_TROP_4D
+    )
+    use_c_order = c_order_fn is not None and unpatched_legacy
+
+    # Convert inputs to plain arrays, filling masked values only when needed
+    if use_c_order:
+        pressure = _extract_array_filling_masked(pressure, missing_value)
+        if pressure.dtype not in (np.float32, np.float64):
+            pressure = np.asarray(pressure, dtype=np.float64)
+        temperature = _extract_array_filling_masked(temperature, missing_value)
+        if temperature.dtype not in (np.float32, np.float64):
+            temperature = np.asarray(temperature, dtype=np.float64)
+    else:
+        pressure = _extract_array_filling_masked(
+            pressure, missing_value, dtype=np.float32
+        )
+        temperature = _extract_array_filling_masked(
+            temperature, missing_value, dtype=np.float32
+        )
 
     # Check if pressure length matches temperature level dimension
     temp_level_size = temperature.shape[levdim]
@@ -317,11 +353,37 @@ def trop_wmo(
             "timedim so time-varying cross-sections can be ordered correctly"
         )
 
-    # Handle masked arrays
-    if ma.is_masked(pressure):
-        pressure = ma.filled(pressure, missing_value)
-    if ma.is_masked(temperature):
-        temperature = ma.filled(temperature, missing_value)
+    if use_c_order and 2 <= ndim <= 4:
+        if ndim == 2 and ydim < 0 and xdim < 0:
+            raise ValueError("2D data must have either lat or lon dimension")
+
+        pressure_ordered = pressure
+        temperature_ordered = temperature
+        if check_pressure_order and not np.all(
+            pressure_ordered[:-1] <= pressure_ordered[1:]
+        ):
+            sort_indices = np.argsort(pressure_ordered)
+            pressure_ordered = pressure_ordered[sort_indices]
+            temperature_ordered = np.take(
+                temperature_ordered, sort_indices, axis=levdim
+            )
+
+        punit = 0 if pressure_unit.lower() == "hpa" else 1
+        ptrop_hpa, htrop_m, itrop, lapse_rate, success = c_order_fn(
+            temperature_ordered,
+            pressure_ordered,
+            lev_axis=levdim,
+            tmsg=missing_value,
+            lapsec=lapse_criterion,
+            punit=punit,
+        )
+        return {
+            "pressure": ptrop_hpa,
+            "height": htrop_m,
+            "level_index": itrop,
+            "lapse_rate": lapse_rate,
+            "success": success,
+        }
 
     # Reorder dimensions to (lat, lon, level, [time])
     # 1D pressure doesn't need reordering, use temperature dimensions for ordering
@@ -512,9 +574,11 @@ def trop_wmo_profile(
     - Uses dedicated Fortran routine for single profile analysis.
     - For gridded data, use trop_wmo() instead.
     """
-    # Validate inputs
-    pressure = ma.asarray(pressure, dtype=np.float32)
-    temperature = ma.asarray(temperature, dtype=np.float32)
+    # Validate inputs without unnecessary MaskedArray wrappers on plain arrays
+    pressure = _extract_array_filling_masked(pressure, missing_value, dtype=np.float32)
+    temperature = _extract_array_filling_masked(
+        temperature, missing_value, dtype=np.float32
+    )
 
     if pressure.ndim != 1 or temperature.ndim != 1:
         raise ValueError("Profile inputs must be 1D arrays")
@@ -527,12 +591,6 @@ def trop_wmo_profile(
 
     nlev = len(pressure)
     nlevm = nlev + 1
-
-    # Handle masked arrays
-    if ma.is_masked(pressure):
-        pressure = ma.filled(pressure, missing_value)
-    if ma.is_masked(temperature):
-        temperature = ma.filled(temperature, missing_value)
 
     # Set pressure unit flag (0 for hPa, 1 for Pa)
     punit = 0 if pressure_unit.lower() == "hpa" else 1
