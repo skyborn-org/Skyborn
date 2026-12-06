@@ -26,19 +26,23 @@ from skyborn.calc.GPI.core import (
 )
 
 
-def _realistic_3d_inputs(nlat=10, nlon=20, num_levels=4):
-    """Create a physically plausible 3D sample that converges reliably."""
-    pressure_levels = np.array([1000.0, 850.0, 700.0, 500.0])
-    sst = np.random.rand(nlat, nlon) * 5.0 + 298.0
-    psl = np.random.rand(nlat, nlon) * 1500.0 + 100000.0
+def _realistic_3d_inputs(nlat=10, nlon=20, num_levels=4, seed=42):
+    """Create a deterministic, physically plausible 3D tropical sample."""
+    rng = np.random.default_rng(seed)
+    pressure_levels = np.array([1000.0, 850.0, 700.0, 500.0])[:num_levels]
+    sst = rng.uniform(298.0, 302.0, (nlat, nlon))
+    psl = rng.uniform(100500.0, 101500.0, (nlat, nlon))
 
-    temp = np.empty((num_levels, nlat, nlon), dtype=float)
-    mixr = np.empty((num_levels, nlat, nlon), dtype=float)
-    base_temp = np.array([300.0, 288.0, 275.0, 255.0])
-    base_mixr = np.array([0.016, 0.010, 0.006, 0.0025])
-    for i in range(num_levels):
-        temp[i] = base_temp[i] + np.random.rand(nlat, nlon) * 2.0
-        mixr[i] = base_mixr[i] + np.random.rand(nlat, nlon) * 0.001
+    temp_offsets = np.array([0.0, -12.0, -25.0, -45.0])[:num_levels]
+    base_mixr = np.array([0.015, 0.0095, 0.005, 0.0014])[:num_levels]
+    temp = (
+        sst[np.newaxis, :, :]
+        + temp_offsets[:, np.newaxis, np.newaxis]
+        + rng.uniform(-0.5, 0.5, (num_levels, nlat, nlon))
+    )
+    mixr = base_mixr[:, np.newaxis, np.newaxis] * rng.uniform(
+        0.9, 1.05, (num_levels, nlat, nlon)
+    )
 
     return sst, psl, pressure_levels, temp, mixr
 
@@ -588,12 +592,9 @@ class TestPotentialIntensity3D:
     def test_normal_3d_calculation(self):
         """Test normal 3D calculation without missing values."""
         nlat, nlon = 10, 20
-        num_levels = 4
-        sst = np.random.rand(nlat, nlon) * 10 + 290  # 290-300 K
-        psl = np.random.rand(nlat, nlon) * 1000 + 100000  # Around 1000 hPa
-        pressure_levels = np.array([1000.0, 850.0, 700.0, 500.0])
-        temp = np.random.rand(num_levels, nlat, nlon) * 50 + 250
-        mixr = np.random.rand(num_levels, nlat, nlon) * 0.02
+        sst, psl, pressure_levels, temp, mixr = _realistic_3d_inputs(
+            nlat, nlon, seed=101
+        )
 
         min_p, max_w, err = potential_intensity(sst, psl, pressure_levels, temp, mixr)
 
@@ -606,13 +607,10 @@ class TestPotentialIntensity3D:
     def test_3d_with_missing_values(self):
         """Test 3D calculation with missing values."""
         nlat, nlon = 10, 20
-        num_levels = 4
-        sst = np.random.rand(nlat, nlon) * 10 + 290
+        sst, psl, pressure_levels, temp, mixr = _realistic_3d_inputs(
+            nlat, nlon, seed=102
+        )
         sst[0, 0] = np.nan  # Add missing value
-        psl = np.random.rand(nlat, nlon) * 1000 + 100000
-        pressure_levels = np.array([1000.0, 850.0, 700.0, 500.0])
-        temp = np.random.rand(num_levels, nlat, nlon) * 50 + 250
-        mixr = np.random.rand(num_levels, nlat, nlon) * 0.02
 
         min_p, max_w, err = potential_intensity(sst, psl, pressure_levels, temp, mixr)
 
@@ -626,12 +624,12 @@ class TestPotentialIntensity3D:
     def test_3d_with_reversed_pressure(self):
         """Test 3D calculation with reversed pressure levels."""
         nlat, nlon = 10, 20
-        num_levels = 4
-        sst = np.random.rand(nlat, nlon) * 10 + 290
-        psl = np.random.rand(nlat, nlon) * 1000 + 100000
-        pressure_levels = np.array([500.0, 700.0, 850.0, 1000.0])  # Reversed
-        temp = np.random.rand(num_levels, nlat, nlon) * 50 + 250
-        mixr = np.random.rand(num_levels, nlat, nlon) * 0.02
+        sst, psl, pressure_levels, temp, mixr = _realistic_3d_inputs(
+            nlat, nlon, seed=103
+        )
+        pressure_levels = pressure_levels[::-1]  # Reversed
+        temp = temp[::-1]
+        mixr = mixr[::-1]
 
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")
@@ -650,19 +648,23 @@ class TestPotentialIntensity4D:
     """Test 4D potential_intensity calculations."""
 
     @staticmethod
-    def _realistic_4d_inputs(ntimes=5, nlat=10, nlon=20, num_levels=4):
-        """Create a physically plausible 4D sample that converges reliably."""
-        pressure_levels = np.array([1000.0, 850.0, 700.0, 500.0])
-        sst = np.random.rand(ntimes, nlat, nlon) * 5.0 + 298.0
-        psl = np.random.rand(ntimes, nlat, nlon) * 1500.0 + 100000.0
+    def _realistic_4d_inputs(ntimes=5, nlat=10, nlon=20, num_levels=4, seed=201):
+        """Create a deterministic, physically plausible 4D tropical sample."""
+        rng = np.random.default_rng(seed)
+        pressure_levels = np.array([1000.0, 850.0, 700.0, 500.0])[:num_levels]
+        sst = rng.uniform(298.0, 302.0, (ntimes, nlat, nlon))
+        psl = rng.uniform(100500.0, 101500.0, (ntimes, nlat, nlon))
 
-        temp = np.empty((ntimes, num_levels, nlat, nlon), dtype=float)
-        mixr = np.empty_like(temp)
-        base_temp = np.array([300.0, 288.0, 275.0, 255.0])
-        base_mixr = np.array([0.016, 0.010, 0.006, 0.0025])
-        for i in range(num_levels):
-            temp[:, i] = base_temp[i] + np.random.rand(ntimes, nlat, nlon) * 2.0
-            mixr[:, i] = base_mixr[i] + np.random.rand(ntimes, nlat, nlon) * 0.001
+        temp_offsets = np.array([0.0, -12.0, -25.0, -45.0])[:num_levels]
+        base_mixr = np.array([0.015, 0.0095, 0.005, 0.0014])[:num_levels]
+        temp = (
+            sst[:, np.newaxis, :, :]
+            + temp_offsets[np.newaxis, :, np.newaxis, np.newaxis]
+            + rng.uniform(-0.5, 0.5, (ntimes, num_levels, nlat, nlon))
+        )
+        mixr = base_mixr[np.newaxis, :, np.newaxis, np.newaxis] * rng.uniform(
+            0.9, 1.05, (ntimes, num_levels, nlat, nlon)
+        )
 
         return sst, psl, pressure_levels, temp, mixr
 
@@ -670,7 +672,7 @@ class TestPotentialIntensity4D:
         """Test normal 4D calculation without missing values."""
         ntimes, nlat, nlon = 5, 10, 20
         sst, psl, pressure_levels, temp, mixr = self._realistic_4d_inputs(
-            ntimes, nlat, nlon
+            ntimes, nlat, nlon, seed=201
         )
 
         min_p, max_w, err = potential_intensity(sst, psl, pressure_levels, temp, mixr)
@@ -685,7 +687,7 @@ class TestPotentialIntensity4D:
         """Test 4D calculation with missing values."""
         ntimes, nlat, nlon = 5, 10, 20
         sst, psl, pressure_levels, temp, mixr = self._realistic_4d_inputs(
-            ntimes, nlat, nlon
+            ntimes, nlat, nlon, seed=202
         )
         sst[0, 0, 0] = np.nan  # Add missing value
         temp[1, :, 5, 5] = UNDEF  # Add UNDEF values
@@ -938,17 +940,9 @@ class TestPotentialIntensityConvenienceFunction:
     def test_4d_data_log_decomposition(self):
         """Explicit decomposition helper should expose diagnostics for 4D input."""
         ntimes, nlat, nlon = 2, 4, 5
-        num_levels = 4
-        sst = np.random.rand(ntimes, nlat, nlon) * 5.0 + 298.0
-        psl = np.random.rand(ntimes, nlat, nlon) * 1500.0 + 100000.0
-        pressure_levels = np.array([1000.0, 850.0, 700.0, 500.0])
-        temp = np.empty((ntimes, num_levels, nlat, nlon), dtype=float)
-        mixr = np.empty_like(temp)
-        base_temp = np.array([300.0, 288.0, 275.0, 255.0])
-        base_mixr = np.array([0.016, 0.010, 0.006, 0.0025])
-        for i in range(num_levels):
-            temp[:, i] = base_temp[i] + np.random.rand(ntimes, nlat, nlon) * 2.0
-            mixr[:, i] = base_mixr[i] + np.random.rand(ntimes, nlat, nlon) * 0.001
+        sst, psl, pressure_levels, temp, mixr = (
+            TestPotentialIntensity4D._realistic_4d_inputs(ntimes, nlat, nlon, seed=203)
+        )
         result = pi_log_decomposition(sst, psl, pressure_levels, temp, mixr)
         assert result["max_wind"].shape == (ntimes, nlat, nlon)
         assert result["t0"].shape == (ntimes, nlat, nlon)
@@ -986,21 +980,28 @@ class TestIntegration:
         # Create realistic input data
         nlat, nlon = 50, 100
         num_levels = 10
-        sst = np.random.rand(nlat, nlon) * 5 + 298  # 298-303 K
-        psl = np.random.rand(nlat, nlon) * 2000 + 100000  # 1000-1020 hPa
-        pressure_levels = np.array([1000, 925, 850, 700, 600, 500, 400, 300, 200, 100])
+        rng = np.random.default_rng(301)
+        sst = rng.uniform(298.0, 303.0, (nlat, nlon))  # 298-303 K
+        psl = rng.uniform(100500.0, 101800.0, (nlat, nlon))  # 1005-1018 hPa
+        pressure_levels = np.array(
+            [1000, 925, 850, 700, 600, 500, 400, 300, 200, 100], dtype=float
+        )
 
-        # Create temperature profile with realistic lapse rate
-        temp = np.zeros((num_levels, nlat, nlon))
-        for i, p in enumerate(pressure_levels):
-            temp[i] = 288 - 0.0065 * (8000 * (1 - p / 1000))  # Simple lapse rate
-            temp[i] += np.random.rand(nlat, nlon) * 5  # Add variation
-
-        # Create mixing ratio that decreases with height
-        mixr = np.zeros((num_levels, nlat, nlon))
-        for i, p in enumerate(pressure_levels):
-            mixr[i] = 0.015 * (p / 1000) ** 2  # Decreases with height
-            mixr[i] += np.random.rand(nlat, nlon) * 0.002
+        # Create temperature and moisture profiles with realistic tropical stratification
+        temp_offsets = np.array(
+            [0.0, -4.5, -9.5, -19.5, -27.0, -35.5, -46.0, -60.0, -80.0, -104.0]
+        )
+        base_mixr = np.array(
+            [0.015, 0.012, 0.0095, 0.0055, 0.0035, 0.0018, 0.0008, 0.0002, 4e-5, 3e-6]
+        )
+        temp = (
+            sst[np.newaxis, :, :]
+            + temp_offsets[:, np.newaxis, np.newaxis]
+            + rng.uniform(-1.0, 1.0, (num_levels, nlat, nlon))
+        )
+        mixr = base_mixr[:, np.newaxis, np.newaxis] * rng.uniform(
+            0.85, 1.05, (num_levels, nlat, nlon)
+        )
 
         # Add some missing values
         sst[0:5, 0:10] = np.nan
@@ -1033,26 +1034,34 @@ class TestIntegration:
         ntimes = 12
         nlat, nlon = 30, 60
         num_levels = 8
+        rng = np.random.default_rng(302)
 
-        sst = np.random.rand(ntimes, nlat, nlon) * 5 + 298
-        psl = np.random.rand(ntimes, nlat, nlon) * 2000 + 100000
-        pressure_levels = np.array([1000, 850, 700, 500, 400, 300, 200, 100])
+        sst = rng.uniform(298.0, 303.0, (ntimes, nlat, nlon))
+        psl = rng.uniform(100500.0, 101800.0, (ntimes, nlat, nlon))
+        pressure_levels = np.array(
+            [1000, 850, 700, 500, 400, 300, 200, 100], dtype=float
+        )
 
-        temp = np.zeros((ntimes, num_levels, nlat, nlon))
-        mixr = np.zeros((ntimes, num_levels, nlat, nlon))
-
-        for t in range(ntimes):
-            for i, p in enumerate(pressure_levels):
-                temp[t, i] = 288 - 0.0065 * (8000 * (1 - p / 1000))
-                temp[t, i] += np.random.rand(nlat, nlon) * 5
-                mixr[t, i] = 0.015 * (p / 1000) ** 2
-                mixr[t, i] += np.random.rand(nlat, nlon) * 0.002
+        temp_offsets = np.array([0.0, -9.5, -19.5, -35.5, -46.0, -60.0, -80.0, -104.0])
+        base_mixr = np.array(
+            [0.015, 0.0095, 0.0055, 0.0018, 0.0008, 0.0002, 4e-5, 3e-6]
+        )
+        temp = (
+            sst[:, np.newaxis, :, :]
+            + temp_offsets[np.newaxis, :, np.newaxis, np.newaxis]
+            + rng.uniform(-1.0, 1.0, (ntimes, num_levels, nlat, nlon))
+        )
+        mixr = base_mixr[np.newaxis, :, np.newaxis, np.newaxis] * rng.uniform(
+            0.85, 1.05, (ntimes, num_levels, nlat, nlon)
+        )
 
         min_p, max_w, err = potential_intensity(sst, psl, pressure_levels, temp, mixr)
 
         assert min_p.shape == (ntimes, nlat, nlon)
         assert max_w.shape == (ntimes, nlat, nlon)
         assert err == 1
+        assert not np.any(np.isnan(min_p))
+        assert not np.any(np.isnan(max_w))
 
 
 if __name__ == "__main__":
