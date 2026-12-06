@@ -1873,6 +1873,36 @@ class TestWindSpharmTargetedCoverage:
                 axis=2,
             )
 
+    def test_getgrad_pair_flat_four_tuple_unpacking(self, monkeypatch):
+        """helmholtz and rossbywavesource should unpack flat 4-tuples from getgrad_pair."""
+        nlat, nlon = 8, 16
+        rng = np.random.default_rng(13579)
+        u = rng.standard_normal((nlat, nlon), dtype=np.float32)
+        v = rng.standard_normal((nlat, nlon), dtype=np.float32)
+
+        vw_ref = VectorWind(u, v)
+        monkeypatch.setattr(vw_ref.s, "getgrad_pair", None, raising=False)
+        ref_helmholtz = vw_ref.helmholtz()
+        ref_rws = vw_ref.rossbywavesource()
+
+        vw_pair = VectorWind(u, v)
+        calls = []
+
+        def fake_getgrad_pair(spec_a, spec_b):
+            calls.append((spec_a.shape, spec_b.shape))
+            au, av = vw_pair.s.getgrad(spec_a)
+            bu, bv = vw_pair.s.getgrad(spec_b)
+            return au, av, bu, bv
+
+        monkeypatch.setattr(vw_pair.s, "getgrad_pair", fake_getgrad_pair, raising=False)
+        pair_helmholtz = vw_pair.helmholtz()
+        pair_rws = vw_pair.rossbywavesource()
+
+        assert len(calls) == 2
+        for got, expected in zip(pair_helmholtz, ref_helmholtz):
+            np.testing.assert_allclose(got, expected, rtol=1e-6, atol=1e-6)
+        np.testing.assert_allclose(pair_rws, ref_rws, rtol=1e-6, atol=1e-6)
+
     def test_examples_module_smoke(self):
         """Cover lightweight shipped examples utilities."""
         path = Path(example_data_path("uwnd_mean.nc"))

@@ -1316,7 +1316,7 @@ class VectorWind:
         chispec = self.s._invlapspec(divspec, "helmholtz")
         getgrad_pair = getattr(self.s, "getgrad_pair", None)
         if getgrad_pair is not None:
-            (v_psi, u_psi), (u_chi, v_chi) = getgrad_pair(psispec, chispec)
+            v_psi, u_psi, u_chi, v_chi = getgrad_pair(psispec, chispec)
         else:
             v_psi, u_psi = self.s.getgrad(psispec)
             u_chi, v_chi = self.s.getgrad(chispec)
@@ -1619,7 +1619,7 @@ class VectorWind:
 
         getgrad_pair = getattr(self.s, "getgrad_pair", None)
         if getgrad_pair is not None:
-            (uchi, vchi), (etax, etay) = getgrad_pair(chispec, etaspec)
+            uchi, vchi, etax, etay = getgrad_pair(chispec, etaspec)
         else:
             uchi, vchi = self.s.getgrad(chispec)
             etax, etay = self.s.getgrad(etaspec)
