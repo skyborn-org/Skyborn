@@ -113,6 +113,7 @@ jobs:
               "tutorials/mann_kendall_tutorial.html",
               "tutorials/gridfill_tutorial.html",
               "tutorials/skyborn_plot_gallery.html",
+              "tutorials/ecs_emergent_constraints.html",
           ]
           for rel in required:
               assert (docs / rel).exists(), f"Missing required static docs file: {rel}"

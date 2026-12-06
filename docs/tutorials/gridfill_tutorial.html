@@ -225,8 +225,8 @@ axes[0].set_global()
 s_cyc, l_cyc = add_cyclic_point(spd_orig.values, coord=lon)
 im_a = axes[0].contourf(l_cyc, lat, s_cyc, levels=spd_levels, cmap=cmaps.MPL_YlGnBu, extend=&quot;max&quot;, transform=ccrs.PlateCarree(), zorder=2)
 cv_a = curly_vector(axes[0], lon, lat, u850.values, v850.values, transform=ccrs.PlateCarree(),
-                    density=0.9, linewidth=0.65, color=&quot;#111827&quot;, arrowstyle=&quot;-&gt;&quot;, ref_magnitude=15.0, ref_length_px=45.0, zorder=3)
-curly_vector_key(axes[0], cv_a, U=15.0, units=&quot;m s$^{-1}$&quot;, loc=&quot;lower left&quot;, show_description=False, width=0.16, height=0.08, frameon=True,
+                    density=0.74, linewidth=0.84, color=&quot;#111827&quot;, arrowstyle=&quot;-&gt;&quot;, arrowsize=1.15, integration_direction=&quot;both&quot;, ref_magnitude=15.0, ref_length=0.064, min_frac_length=0.12, zorder=3)
+curly_vector_key(axes[0], cv_a, U=15.0, units=&quot;m s$^{-1}$&quot;, loc=&quot;lower left&quot;, show_description=False, width=0.19, height=0.085, frameon=True, arrow_props={&quot;arrowstyle&quot;: &quot;-&gt;&quot;, &quot;linewidth&quot;: 1.0, &quot;color&quot;: &quot;#111827&quot;},
                  patch_props={&quot;facecolor&quot;: &quot;white&quot;, &quot;edgecolor&quot;: &quot;#555555&quot;, &quot;alpha&quot;: 0.92, &quot;linewidth&quot;: 0.6})
 axes[0].set_title(&quot;a   Original ERA5 850 hPa wind (Jul 2019)&quot;, loc=&quot;left&quot;, fontsize=9.8, pad=6)
 
@@ -246,8 +246,8 @@ axes[2].set_global()
 sf_cyc, _ = add_cyclic_point(spd_fill.values, coord=lon)
 im_c = axes[2].contourf(l_cyc, lat, sf_cyc, levels=spd_levels, cmap=cmaps.MPL_YlGnBu, extend=&quot;max&quot;, transform=ccrs.PlateCarree(), zorder=2)
 cv_c = curly_vector(axes[2], lon, lat, u_filled.values, v_filled.values, transform=ccrs.PlateCarree(),
-                    density=0.9, linewidth=0.65, color=&quot;#111827&quot;, arrowstyle=&quot;-&gt;&quot;, ref_magnitude=15.0, ref_length_px=45.0, zorder=3)
-curly_vector_key(axes[2], cv_c, U=15.0, units=&quot;m s$^{-1}$&quot;, loc=&quot;lower left&quot;, show_description=False, width=0.16, height=0.08, frameon=True,
+                    density=0.74, linewidth=0.84, color=&quot;#111827&quot;, arrowstyle=&quot;-&gt;&quot;, arrowsize=1.15, integration_direction=&quot;both&quot;, ref_magnitude=15.0, ref_length=0.064, min_frac_length=0.12, zorder=3)
+curly_vector_key(axes[2], cv_c, U=15.0, units=&quot;m s$^{-1}$&quot;, loc=&quot;lower left&quot;, show_description=False, width=0.19, height=0.085, frameon=True, arrow_props={&quot;arrowstyle&quot;: &quot;-&gt;&quot;, &quot;linewidth&quot;: 1.0, &quot;color&quot;: &quot;#111827&quot;},
                  patch_props={&quot;facecolor&quot;: &quot;white&quot;, &quot;edgecolor&quot;: &quot;#555555&quot;, &quot;alpha&quot;: 0.92, &quot;linewidth&quot;: 0.6})
 axes[2].set_title(&quot;c   Poisson gridfill reconstruction&quot;, loc=&quot;left&quot;, fontsize=9.8, pad=6)
 
@@ -268,8 +268,7 @@ cb_d.set_label(&quot;Wind speed error (m s$^{-1}$)&quot;, fontsize=8.8)
 cb_d.ax.tick_params(labelsize=8.0)
 
 save_figure(fig, &quot;gridfill_uv_reconstruction.png&quot;)
-plt.show()
-</code></pre>
+plt.show()</code></pre>
   <figure class="nb-fig"><img src="../assets/figures/gridfill_uv_reconstruction.png" alt="gridfill_uv_reconstruction.png" loading="lazy" /></figure>
 </div>
 <div class="nb-md">

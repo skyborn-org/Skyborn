@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Emergent Constraints Tutorial — Skyborn v0.5.1</title>
+  <link rel="icon" type="image/svg+xml" href="../assets/skyborn-tile-icon.svg?v=0.5.2" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=Geist+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../styles.css?v=0.5.1" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("skyborn-theme");
+        var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        document.documentElement.setAttribute("data-theme", saved || (prefersDark ? "dark" : "light"));
+      } catch (e) {}
+    })();
+  </script>
+  <script>
+    window.MathJax = { tex: { inlineMath: [["$", "$"], ["\\(", "\\)"]] } };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="rail topbar-inner">
+      <div class="topbar-left">
+        <a href="../index.html" class="brand-cell" aria-label="Skyborn home">
+          <img src="../assets/skyborn-tile-icon.svg?v=0.5.2" alt="Skyborn" width="26" height="26" />
+        </a>
+        <nav class="topbar-nav" aria-label="Primary navigation">
+          <a href="../index.html" class="nav-link hud-label" data-en="HOME" data-zh="首页">HOME</a>
+          <a href="../api.html" class="nav-link hud-label" data-en="API REFERENCE" data-zh="API 参考">API REFERENCE</a>
+          <a href="../tutorials.html" class="nav-link hud-label is-active" data-en="TUTORIALS" data-zh="教程图库">TUTORIALS</a>
+          <a href="../changelog.html" class="nav-link hud-label" data-en="CHANGELOG" data-zh="更新日志">CHANGELOG</a>
+        </nav>
+      </div>
+      <div class="topbar-right">
+        <div class="seg-group" role="group" aria-label="Language switcher">
+          <button type="button" id="lang-en" class="seg-btn hud-label is-active" data-lang="en">EN</button>
+          <button type="button" id="lang-zh" class="seg-btn hud-label" data-lang="zh">中文</button>
+        </div>
+        <button type="button" id="theme-toggle" class="tool-btn" aria-label="Toggle color theme" title="Toggle theme">
+          <span id="theme-icon" aria-hidden="true">◐</span>
+        </button>
+        <a class="github-cta hud-label" href="https://github.com/skyborn-org/skyborn-tutorials/blob/main/02_trends_and_attribution/ecs_emergent_constraints_analysis.ipynb" target="_blank" rel="noopener noreferrer">
+          <span>NOTEBOOK</span>
+          <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section id="nb-top" class="section-band section-band--hero" data-anchor-label="EMERGENT CONSTRAINTS" data-anchor-label-zh="涌现约束教程">
+      <div class="rail">
+        <div class="eyebrow-bar">
+          <span class="eyebrow-bar__left hud-label">06 / EMERGENT CONSTRAINTS</span>
+          <span class="eyebrow-bar__right hud-label">SKYBORN-TUTORIALS · <a href="../tutorials.html">ALL TUTORIALS ←</a></span>
+        </div>
+        <div class="section-body section-body--subpage">
+          <div class="nb-wrap">
+            <div class="nb-md">
+<h1>Observational Emergent Constraints on Equilibrium Climate Sensitivity</h1>
+<p>This tutorial applies probabilistic emergent constraint theory via <code>skyborn.calc.emergent_constraints</code> to constrain CMIP6 Equilibrium Climate Sensitivity (ECS) and end-of-century SSP warming using real multi-model diagnostics from Hausfather et al. (<em>Nature</em>, 2022) in <code>data/hot_model_ECS.xlsx</code>.</p>
+<h2>What You Will Learn</h2>
+<ol>
+<li>Load real CMIP6 <code>ECS150</code>, TCR-screening flags, and historical global-mean surface temperature (GMST) trajectories (<code>1975–2014</code>)</li>
+<li>Compute Bayesian prior and posterior ECS probability density functions with <code>gaussian_pdf</code>, <code>emergent_constraint_prior</code>, and <code>emergent_constraint_posterior</code></li>
+<li>Visualize constrained PDFs and SSP warming envelopes using <code>skyborn.plot.createFigure</code> and <code>skyborn.plot.gradient_fill_between</code></li>
+<li>Quantify projection spread reduction across <code>SSP1-2.6</code>, <code>SSP2-4.5</code>, <code>SSP3-7.0</code>, and <code>SSP5-8.5</code> against IPCC AR6 assessed ranges</li>
+</ol>
+</div>
+<div class="nb-cell">
+  <div class="nb-cell__bar">
+    <span class="nb-cell__tag hud-label">IN [1] · PYTHON</span>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+  </div>
+  <pre class="code-pre"><code class="nb-code">import sys
+sys.dont_write_bytecode = True
+
+import warnings
+warnings.filterwarnings(&quot;ignore&quot;)
+
+from pathlib import Path
+import numpy as np
+import pandas as pd
+import xarray as xr
+from scipy import stats
+import matplotlib.pyplot as plt
+
+from skyborn.calc.emergent_constraints import (
+    emergent_constraint_posterior,
+    emergent_constraint_prior,
+    gaussian_pdf,
+)
+from skyborn.plot import createFigure, gradient_fill_between
+
+plt.rcParams.update({
+    &quot;font.family&quot;: &quot;sans-serif&quot;,
+    &quot;font.sans-serif&quot;: [&quot;Arial&quot;, &quot;Helvetica&quot;, &quot;Liberation Sans&quot;, &quot;DejaVu Sans&quot;],
+    &quot;font.size&quot;: 8.8,
+    &quot;font.weight&quot;: &quot;normal&quot;,
+    &quot;axes.titlesize&quot;: 9.8,
+    &quot;axes.titleweight&quot;: &quot;normal&quot;,
+    &quot;axes.labelsize&quot;: 8.8,
+    &quot;axes.labelweight&quot;: &quot;normal&quot;,
+    &quot;axes.linewidth&quot;: 0.65,
+    &quot;xtick.labelsize&quot;: 8.0,
+    &quot;ytick.labelsize&quot;: 8.0,
+    &quot;xtick.major.width&quot;: 0.6,
+    &quot;ytick.major.width&quot;: 0.6,
+    &quot;xtick.major.size&quot;: 3.0,
+    &quot;ytick.major.size&quot;: 3.0,
+    &quot;xtick.direction&quot;: &quot;out&quot;,
+    &quot;ytick.direction&quot;: &quot;out&quot;,
+    &quot;legend.fontsize&quot;: 7.8,
+    &quot;legend.frameon&quot;: False,
+    &quot;mathtext.fontset&quot;: &quot;stixsans&quot;,
+    &quot;axes.unicode_minus&quot;: True,
+    &quot;savefig.dpi&quot;: 300,
+    &quot;savefig.bbox&quot;: &quot;tight&quot;,
+    &quot;savefig.facecolor&quot;: &quot;white&quot;,
+})
+
+DATA_FILE = Path(&quot;data/hot_model_ECS.xlsx&quot;)
+FIG_DIR = Path(&quot;figures&quot;)
+FIG_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def despine(ax):
+    ax.spines[&quot;top&quot;].set_visible(False)
+    ax.spines[&quot;right&quot;].set_visible(False)
+    ax.spines[&quot;left&quot;].set_linewidth(0.7)
+    ax.spines[&quot;bottom&quot;].set_linewidth(0.7)</code></pre>
+</div>
+<div class="nb-md">
+<h2>1. Load CMIP6 Historical Warming &amp; Equilibrium Climate Sensitivity</h2>
+</div>
+<div class="nb-cell">
+  <div class="nb-cell__bar">
+    <span class="nb-cell__tag hud-label">IN [2] · PYTHON</span>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+  </div>
+  <pre class="code-pre"><code class="nb-code">df_ec = pd.read_excel(DATA_FILE, sheet_name=&quot;ECSTCR&quot;, skiprows=2).dropna(subset=[&quot;Model Name&quot;])
+df_ec = df_ec[~df_ec[&quot;Model Name&quot;].astype(str).str.startswith((&quot;Count&quot;, &quot;#&quot;, &quot;fraction&quot;))]
+df_ec = df_ec.drop_duplicates(&quot;Model Name&quot;).set_index(&quot;Model Name&quot;)
+
+df_hist = pd.read_excel(DATA_FILE, sheet_name=&quot;Historical&quot;).rename(columns={&quot;Unnamed: 0&quot;: &quot;year&quot;}).set_index(&quot;year&quot;)
+common_models = [m for m in df_hist.columns if m in df_ec.index]
+ecs_series = pd.to_numeric(df_ec.loc[common_models, &quot;ECS150&quot;], errors=&quot;coerce&quot;).dropna()
+models = ecs_series.index.tolist()
+tcr_screen = df_ec.loc[models, &quot;TCR Screen (likely) 1.4-2.2º&quot;].astype(str).str.strip() == &quot;Y&quot;
+
+years_tr = np.arange(1975, 2015, dtype=float)
+hist_trends = pd.Series(
+    {m: np.polyfit(years_tr, df_hist.loc[1975:2014, m].values.astype(float), 1)[0] * 10.0 for m in models}
+)
+
+print(f&quot;Loaded CMIP6 models: {len(models)} total ({int(tcr_screen.sum())} TCR-screened, {int((~tcr_screen).sum())} unscreened / high-ECS)&quot;)
+print(f&quot;Historical trend range: {hist_trends.min():.3f} to {hist_trends.max():.3f} degC decade^-1&quot;)</code></pre>
+  <pre class="nb-out"><code>Loaded CMIP6 models: 36 total (23 TCR-screened, 13 unscreened / high-ECS)
+Historical trend range: 0.127 to 0.419 degC decade^-1</code></pre>
+</div>
+<div class="nb-md">
+<h2>2. Bayesian Emergent Constraint Inference (<code>skyborn.calc.emergent_constraints</code>)</h2>
+</div>
+<div class="nb-cell">
+  <div class="nb-cell__bar">
+    <span class="nb-cell__tag hud-label">IN [3] · PYTHON</span>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+  </div>
+  <pre class="code-pre"><code class="nb-code">obs_mean, obs_std = 0.19, 0.025  # IPCC AR6 historical warming rate (degC decade^-1)
+x_grid = np.linspace(0.06, 0.44, 400)
+y_grid = np.linspace(0.5, 7.0, 500)
+
+obs_pdf = gaussian_pdf(obs_mean, obs_std, x_grid)
+x_da = xr.DataArray(hist_trends.values, dims=(&quot;model&quot;,), coords={&quot;model&quot;: models})
+y_da = xr.DataArray(ecs_series.values, dims=(&quot;model&quot;,), coords={&quot;model&quot;: models})
+
+_, sigma_pred, reg_line = emergent_constraint_prior(x_da, y_da, x_grid, y_grid)
+post_pdf, post_std, post_mean = emergent_constraint_posterior(x_da, y_da, x_grid, y_grid, obs_pdf)
+
+prior_mean = float(ecs_series.mean())
+prior_std = float(ecs_series.std(ddof=1))
+prior_pdf_1d = gaussian_pdf(prior_mean, prior_std, y_grid)
+
+r_val, p_val = stats.pearsonr(hist_trends.values, ecs_series.values)
+var_red_pct = 100.0 * (1.0 - (post_std / prior_std) ** 2)
+
+print(f&quot;n={len(models)} | r={r_val:.3f}, R2={r_val**2:.3f}, p={p_val:.2e}&quot;)
+print(f&quot;Unconstrained ECS: {prior_mean:.2f} +/- {prior_std:.2f} degC&quot;)
+print(f&quot;Constrained ECS:   {post_mean:.2f} +/- {post_std:.2f} degC (variance reduction {var_red_pct:.1f}%)&quot;)</code></pre>
+  <pre class="nb-out"><code>n=36 | r=0.680, R2=0.463, p=5.01e-06
+Unconstrained ECS: 3.80 +/- 1.17 degC
+Constrained ECS:   3.26 +/- 0.92 degC (variance reduction 37.6%)</code></pre>
+</div>
+<div class="nb-md">
+<h2>3. Emergent Relationship, Constrained PDF &amp; Warming Pathways</h2>
+</div>
+<div class="nb-cell">
+  <div class="nb-cell__bar">
+    <span class="nb-cell__tag hud-label">IN [4] · PYTHON</span>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+  </div>
+  <pre class="code-pre"><code class="nb-code">fig = createFigure(figsize=(13.4, 4.15), dpi=300)
+gs = fig.add_gridspec(1, 3, width_ratios=[1.05, 1.0, 1.15], wspace=0.28, left=0.055, right=0.98, top=0.87, bottom=0.16)
+
+# Panel a: CMIP6 emergent relationship
+ax1 = fig.add_subplot(gs[0, 0])
+despine(ax1)
+ax1.grid(True, linestyle=&quot;:&quot;, linewidth=0.4, color=&quot;#d4d4d8&quot;, alpha=0.8, zorder=0)
+ax1.axvspan(obs_mean - obs_std, obs_mean + obs_std, color=&quot;#e2e8f0&quot;, alpha=0.75, zorder=1, label=r&quot;Observed rate ($0.19 \pm 0.025$)&quot;)
+ax1.axvline(obs_mean, color=&quot;#475569&quot;, linestyle=&quot;--&quot;, linewidth=0.95, zorder=2)
+
+ax1.fill_between(x_grid, reg_line - sigma_pred, reg_line + sigma_pred, color=&quot;#0d4f8b&quot;, alpha=0.12, linewidth=0, zorder=2)
+ax1.plot(x_grid, reg_line, color=&quot;#0d4f8b&quot;, linewidth=1.6, zorder=4, label=&quot;OLS emergent fit&quot;)
+
+mask_scr = tcr_screen.values
+for cond, col, lbl in [
+    (mask_scr, &quot;#0d9488&quot;, f&quot;TCR-screened (n={int(mask_scr.sum())})&quot;),
+    (~mask_scr, &quot;#c0392b&quot;, f&quot;Unscreened / high-ECS (n={int((~mask_scr).sum())})&quot;),
+]:
+    ax1.scatter(hist_trends.values[cond], ecs_series.values[cond], s=36, facecolor=col, edgecolor=&quot;white&quot;, linewidth=0.65, alpha=0.92, zorder=6, label=lbl)
+
+callouts = {
+    &quot;UKESM1-0-LL&quot;: (-78, 12),
+    &quot;CESM2&quot;: (7, 6),
+    &quot;MIROC6&quot;: (7, -9),
+}
+for mname, (dx, dy) in callouts.items():
+    if mname in hist_trends.index:
+        ax1.annotate(
+            mname,
+            xy=(hist_trends[mname], ecs_series[mname]),
+            xytext=(dx, dy),
+            textcoords=&quot;offset points&quot;,
+            fontsize=7.0,
+            color=&quot;#334155&quot;,
+            arrowprops={&quot;arrowstyle&quot;: &quot;-&quot;, &quot;color&quot;: &quot;#94a3b8&quot;, &quot;lw&quot;: 0.55},
+            zorder=8,
+        )
+
+ax1.text(
+    0.04, 0.94,
+    f&quot;$r = {r_val:.2f}$ ($R^2 = {r_val**2:.2f}$)\n$p &lt; 0.01$ ($n = {len(models)}$)&quot;,
+    transform=ax1.transAxes, va=&quot;top&quot;, ha=&quot;left&quot;, fontsize=8.0, color=&quot;#0f172a&quot;,
+    bbox={&quot;facecolor&quot;: &quot;white&quot;, &quot;edgecolor&quot;: &quot;#cbd5e1&quot;, &quot;linewidth&quot;: 0.5, &quot;pad&quot;: 3.0, &quot;alpha&quot;: 0.92},
+)
+ax1.set_xlim(0.08, 0.43)
+ax1.set_ylim(1.2, 6.2)
+ax1.set_xlabel(r&quot;1975–2014 warming rate ($^{\circ}$C decade$^{-1}$)&quot;)
+ax1.set_ylabel(r&quot;Equilibrium climate sensitivity ($^{\circ}$C)&quot;)
+ax1.legend(loc=&quot;lower right&quot;, fontsize=7.1, handlelength=1.4, labelspacing=0.35)
+ax1.set_title(&quot;a   CMIP6 emergent relationship&quot;, loc=&quot;left&quot;, pad=8)
+
+# Panel b: Prior vs Constrained Posterior PDF with gradient_fill_between
+ax2 = fig.add_subplot(gs[0, 1])
+despine(ax2)
+ax2.grid(True, linestyle=&quot;:&quot;, linewidth=0.4, color=&quot;#d4d4d8&quot;, alpha=0.8, zorder=0)
+ax2.axvspan(2.5, 4.0, color=&quot;#f1f5f9&quot;, alpha=0.95, zorder=1, label=r&quot;IPCC AR6 likely (2.5–4.0 $^{\circ}$C)&quot;)
+ax2.axvline(3.0, color=&quot;#64748b&quot;, linestyle=&quot;:&quot;, linewidth=1.0, zorder=2, label=r&quot;AR6 best est. (3.0 $^{\circ}$C)&quot;)
+
+gradient_fill_between(ax2, y_grid, prior_pdf_1d, 0.0, cmap=&quot;Greys&quot;, alpha=0.28, edge_mode=&quot;y2&quot;, zorder=2)
+ax2.plot(y_grid, prior_pdf_1d, color=&quot;#64748b&quot;, linestyle=&quot;--&quot;, linewidth=1.35, zorder=3,
+         label=rf&quot;Unconstrained: ${prior_mean:.2f} \pm {prior_std:.2f}\ ^{{\circ}}\mathrm{{C}}$&quot;)
+
+gradient_fill_between(ax2, y_grid, post_pdf, 0.0, cmap=&quot;Blues&quot;, alpha=0.58, edge_mode=&quot;y2&quot;, zorder=4)
+ax2.plot(y_grid, post_pdf, color=&quot;#0d4f8b&quot;, linewidth=1.8, zorder=5,
+         label=rf&quot;Constrained: ${post_mean:.2f} \pm {post_std:.2f}\ ^{{\circ}}\mathrm{{C}}$&quot;)
+ax2.axvline(post_mean, color=&quot;#0d4f8b&quot;, linestyle=&quot;-&quot;, linewidth=0.9, alpha=0.75, zorder=4)
+
+ax2.text(
+    0.96, 0.62,
+    f&quot;Variance\nreduction:\n$-${var_red_pct:.0f}%&quot;,
+    transform=ax2.transAxes, ha=&quot;right&quot;, va=&quot;top&quot;, fontsize=8.0, color=&quot;#0d4f8b&quot;,
+    bbox={&quot;facecolor&quot;: &quot;white&quot;, &quot;edgecolor&quot;: &quot;#cbd5e1&quot;, &quot;linewidth&quot;: 0.5, &quot;pad&quot;: 3.0, &quot;alpha&quot;: 0.92},
+)
+ax2.set_xlim(0.8, 6.6)
+ax2.set_ylim(0.0, max(float(post_pdf.max()) * 1.32, 0.72))
+ax2.set_xlabel(r&quot;Equilibrium climate sensitivity ($^{\circ}$C)&quot;)
+ax2.set_ylabel(&quot;Probability density&quot;)
+ax2.legend(loc=&quot;upper right&quot;, fontsize=7.0, handlelength=1.5, labelspacing=0.32)
+ax2.set_title(&quot;b   Prior vs. constrained ECS PDF&quot;, loc=&quot;left&quot;, pad=8)
+
+# Panel c: Historical + SSP2-4.5 &amp; SSP5-8.5 GMST anomalies
+ax3 = fig.add_subplot(gs[0, 2])
+despine(ax3)
+ax3.grid(True, linestyle=&quot;:&quot;, linewidth=0.4, color=&quot;#d4d4d8&quot;, alpha=0.8, zorder=0)
+
+df_ar6 = pd.read_excel(DATA_FILE, sheet_name=&quot;AR6 Assessed Warming&quot;).rename(columns={&quot;Unnamed: 0&quot;: &quot;year&quot;}).set_index(&quot;year&quot;)
+yrs_h = df_hist.index.values.astype(float)
+yrs_f = np.arange(2015, 2101, dtype=float)
+
+h_mean = df_hist[models].astype(float).mean(axis=1).values
+ax3.plot(yrs_h[yrs_h &gt;= 1950], h_mean[yrs_h &gt;= 1950], color=&quot;#334155&quot;, linewidth=1.2, zorder=3, label=&quot;Historical (1950–2014)&quot;)
+
+for sh, sc_label, col_raw, col_scr in [
+    (&quot;SSP585&quot;, &quot;SSP5-8.5&quot;, &quot;#c0392b&quot;, &quot;#7f1d1d&quot;),
+    (&quot;SSP245&quot;, &quot;SSP2-4.5&quot;, &quot;#d97706&quot;, &quot;#0d4f8b&quot;),
+]:
+    d_ssp = pd.read_excel(DATA_FILE, sheet_name=sh).rename(columns={&quot;Unnamed: 0&quot;: &quot;year&quot;}).set_index(&quot;year&quot;).loc[2015:2100]
+    cols_all = [m for m in models if m in d_ssp.columns and d_ssp[m].notna().all()]
+    cols_scr = [m for m in cols_all if tcr_screen.loc[m]]
+    raw_mat = d_ssp[cols_all].values.astype(float)
+    scr_mat = d_ssp[cols_scr].values.astype(float)
+    raw_med = np.median(raw_mat, axis=1)
+    raw_p5, raw_p95 = np.percentile(raw_mat, [5, 95], axis=1)
+    scr_med = np.median(scr_mat, axis=1)
+    scr_p5, scr_p95 = np.percentile(scr_mat, [5, 95], axis=1)
+
+    ax3.fill_between(yrs_f, raw_p5, raw_p95, color=col_raw, alpha=0.14, linewidth=0, zorder=1)
+    ax3.plot(yrs_f, raw_med, color=col_raw, linestyle=&quot;--&quot;, linewidth=1.15, zorder=3, label=f&quot;{sc_label} all CMIP6&quot;)
+    gradient_fill_between(ax3, yrs_f, scr_p5, scr_p95, cmap=&quot;Blues&quot; if sh == &quot;SSP245&quot; else &quot;Reds&quot;, alpha=0.22, edge_mode=&quot;auto&quot;, zorder=2)
+    ax3.plot(yrs_f, scr_med, color=col_scr, linestyle=&quot;-&quot;, linewidth=1.55, zorder=4, label=f&quot;{sc_label} TCR-screened&quot;)
+
+ax3.axvline(2014.5, color=&quot;#94a3b8&quot;, linestyle=&quot;:&quot;, linewidth=0.8, zorder=2)
+ax3.set_xlim(1950, 2102)
+ax3.set_ylim(-0.2, 7.6)
+ax3.set_xlabel(&quot;Year&quot;)
+ax3.set_ylabel(r&quot;GMST anomaly vs. 1850–1900 ($^{\circ}$C)&quot;)
+ax3.legend(loc=&quot;upper left&quot;, fontsize=6.7, handlelength=1.4, labelspacing=0.28)
+ax3.set_title(&quot;c   CMIP6 vs. constrained warming paths&quot;, loc=&quot;left&quot;, pad=8)
+
+fig.savefig(FIG_DIR / &quot;ecs_emergent_constraint_nature.png&quot;, dpi=300, bbox_inches=&quot;tight&quot;, facecolor=&quot;white&quot;)
+plt.show()</code></pre>
+<figure class="nb-fig"><img src="../assets/figures/ecs_emergent_constraint_nature.png" alt="ecs_emergent_constraint_nature.png" loading="lazy" /></figure>
+</div>
+<div class="nb-md">
+<h2>4. End-of-Century SSP Warming &amp; Spread Reduction (2081–2100)</h2>
+</div>
+<div class="nb-cell">
+  <div class="nb-cell__bar">
+    <span class="nb-cell__tag hud-label">IN [5] · PYTHON</span>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+  </div>
+  <pre class="code-pre"><code class="nb-code">fig2 = createFigure(figsize=(11.2, 4.2), dpi=300)
+gs2 = fig2.add_gridspec(1, 2, width_ratios=[1.45, 1.0], wspace=0.26, left=0.11, right=0.97, top=0.86, bottom=0.16)
+
+ax_l = fig2.add_subplot(gs2[0, 0])
+despine(ax_l)
+ax_l.grid(True, axis=&quot;x&quot;, linestyle=&quot;:&quot;, linewidth=0.45, color=&quot;#d4d4d8&quot;, alpha=0.85, zorder=0)
+
+scenarios = [
+    (&quot;SSP126&quot;, &quot;SSP1-2.6&quot;, &quot;SSP1-2.6&quot;),
+    (&quot;SSP245&quot;, &quot;SSP2-4.5&quot;, &quot;SSP2-4.5&quot;),
+    (&quot;SSP370&quot;, &quot;SSP3-7.0&quot;, &quot;SSP3-7.0&quot;),
+    (&quot;SSP585&quot;, &quot;SSP5-8.5&quot;, &quot;SSP5-8.5&quot;),
+]
+
+spread_red = []
+y_positions = np.arange(len(scenarios))[::-1]
+for yi, (sh, label, ar6_prefix) in zip(y_positions, scenarios):
+    d_ssp = pd.read_excel(DATA_FILE, sheet_name=sh).rename(columns={&quot;Unnamed: 0&quot;: &quot;year&quot;}).set_index(&quot;year&quot;).loc[2081:2100]
+    cols_all = [m for m in models if m in d_ssp.columns and d_ssp[m].notna().all()]
+    cols_scr = [m for m in cols_all if tcr_screen.loc[m]]
+    w_all = d_ssp[cols_all].mean(axis=0).values
+    w_scr = d_ssp[cols_scr].mean(axis=0).values
+
+    raw_5, raw_50, raw_95 = np.percentile(w_all, [5, 50, 95])
+    scr_5, scr_50, scr_95 = np.percentile(w_scr, [5, 50, 95])
+    ar6_50 = float(df_ar6.loc[2081:2100, f&quot;{ar6_prefix} 50th Percentile&quot;].mean())
+    ar6_5 = float(df_ar6.loc[2081:2100, f&quot;{ar6_prefix} 5th Percentile&quot;].mean())
+    ar6_95 = float(df_ar6.loc[2081:2100, f&quot;{ar6_prefix} 95th Percentile&quot;].mean())
+
+    red = 100.0 * (1.0 - (scr_95 - scr_5) / (raw_95 - raw_5))
+    spread_red.append((label, red, raw_95 - raw_5, scr_95 - scr_5))
+    print(f&quot;{label}: raw 5-95% span {raw_95 - raw_5:.2f} degC -&gt; screened {scr_95 - scr_5:.2f} degC ({red:+.1f}% spread reduction)&quot;)
+
+    ax_l.plot([raw_5, raw_95], [yi + 0.18, yi + 0.18], color=&quot;#c0392b&quot;, lw=2.6, solid_capstyle=&quot;round&quot;, alpha=0.65,
+              label=&quot;Unconstrained CMIP6 (5–95%)&quot; if yi == y_positions[0] else None)
+    ax_l.scatter([raw_50], [yi + 0.18], color=&quot;#c0392b&quot;, edgecolor=&quot;white&quot;, s=46, lw=0.7, zorder=5)
+
+    ax_l.plot([scr_5, scr_95], [yi, yi], color=&quot;#0d4f8b&quot;, lw=3.0, solid_capstyle=&quot;round&quot;,
+              label=&quot;TCR-screened CMIP6 (5–95%)&quot; if yi == y_positions[0] else None)
+    ax_l.scatter([scr_50], [yi], color=&quot;#0d4f8b&quot;, edgecolor=&quot;white&quot;, s=50, lw=0.7, zorder=6)
+
+    ax_l.plot([ar6_5, ar6_95], [yi - 0.18, yi - 0.18], color=&quot;#0d9488&quot;, lw=3.0, solid_capstyle=&quot;round&quot;,
+              label=&quot;IPCC AR6 assessed (5–95%)&quot; if yi == y_positions[0] else None)
+    ax_l.scatter([ar6_50], [yi - 0.18], color=&quot;#0d9488&quot;, edgecolor=&quot;white&quot;, marker=&quot;D&quot;, s=40, lw=0.7, zorder=6)
+
+ax_l.set_yticks(y_positions)
+ax_l.set_yticklabels([s[1] for s in scenarios], fontsize=8.8)
+ax_l.set_xlim(0.8, 7.6)
+ax_l.set_ylim(-0.55, 3.70)
+ax_l.set_xlabel(r&quot;2081–2100 warming vs. 1850–1900 ($^{\circ}$C)&quot;)
+ax_l.legend(
+    loc=&quot;upper right&quot;,
+    frameon=True,
+    facecolor=&quot;white&quot;,
+    edgecolor=&quot;#e2e8f0&quot;,
+    framealpha=0.95,
+    fontsize=7.5,
+    handlelength=1.7,
+    labelspacing=0.38,
+)
+ax_l.set_title(&quot;a   End-of-century warming (5–95% range &amp; median)&quot;, loc=&quot;left&quot;, pad=8)
+
+ax_r = fig2.add_subplot(gs2[0, 1])
+despine(ax_r)
+ax_r.grid(True, axis=&quot;x&quot;, linestyle=&quot;:&quot;, linewidth=0.45, color=&quot;#d4d4d8&quot;, alpha=0.85, zorder=0)
+
+x_pos = np.arange(len(spread_red))[::-1]
+for xi, (lbl, red_pct, span_raw, span_scr) in zip(x_pos, spread_red):
+    ax_r.barh(xi + 0.16, span_raw, height=0.28, color=&quot;#cbd5e1&quot;, edgecolor=&quot;#64748b&quot;, lw=0.6,
+              label=&quot;Unconstrained 5–95% span&quot; if xi == x_pos[0] else None, zorder=2)
+    ax_r.barh(xi - 0.16, span_scr, height=0.28, color=&quot;#0d4f8b&quot;, alpha=0.88, edgecolor=&quot;#083058&quot;, lw=0.6,
+              label=&quot;Screened 5–95% span&quot; if xi == x_pos[0] else None, zorder=3)
+    ax_r.text(span_raw + 0.10, xi + 0.02, f&quot;$-${red_pct:.0f}%&quot;, va=&quot;center&quot;, ha=&quot;left&quot;, fontsize=8.0, color=&quot;#0d4f8b&quot;)
+
+ax_r.set_yticks(x_pos)
+ax_r.set_yticklabels([s[0] for s in spread_red], fontsize=8.5)
+ax_r.set_xlim(0, 4.65)
+ax_r.set_ylim(-0.55, 3.70)
+ax_r.set_xlabel(r&quot;Projection 5–95% spread ($^{\circ}$C)&quot;)
+ax_r.legend(
+    loc=&quot;upper right&quot;,
+    frameon=True,
+    facecolor=&quot;white&quot;,
+    edgecolor=&quot;#e2e8f0&quot;,
+    framealpha=0.95,
+    fontsize=7.5,
+    labelspacing=0.38,
+)
+ax_r.set_title(&quot;b   Projection spread reduction across SSPs&quot;, loc=&quot;left&quot;, pad=8)
+
+fig2.savefig(FIG_DIR / &quot;ecs_ssp_constraint_comparison.png&quot;, dpi=300, bbox_inches=&quot;tight&quot;, facecolor=&quot;white&quot;)
+plt.show()</code></pre>
+  <pre class="nb-out"><code>SSP1-2.6: raw 5-95% span 1.47 degC -&gt; screened 1.44 degC (+2.5% spread reduction)
+SSP2-4.5: raw 5-95% span 2.02 degC -&gt; screened 1.50 degC (+25.9% spread reduction)
+SSP3-7.0: raw 5-95% span 2.82 degC -&gt; screened 1.60 degC (+43.4% spread reduction)
+SSP5-8.5: raw 5-95% span 3.05 degC -&gt; screened 2.02 degC (+33.8% spread reduction)</code></pre>
+<figure class="nb-fig"><img src="../assets/figures/ecs_ssp_constraint_comparison.png" alt="ecs_ssp_constraint_comparison.png" loading="lazy" /></figure>
+</div>
+<div class="nb-md">
+<h2>Summary</h2>
+<ul>
+<li><strong>Emergent relationship</strong>: Historical warming (<code>1975–2014</code>) correlates strongly with CMIP6 <code>ECS150</code> across all <code>36</code> models ($r = 0.68$, $R^2 = 0.46$, $p &lt; 0.01$).</li>
+<li><strong>Bayesian posterior ECS</strong>: <code>skyborn.calc.emergent_constraints</code> narrows the ensemble ECS distribution from <code>3.80 ± 1.17 °C</code> to <code>3.26 ± 0.92 °C</code> (<code>37.6%</code> variance reduction), closely aligning with the IPCC AR6 best estimate (<code>3.0 °C</code>, likely range <code>2.5–4.0 °C</code>).</li>
+<li><strong>End-of-century projections</strong>: Screening high-ECS models reduces the <code>2081–2100</code> <code>5–95%</code> GMST projection span by <code>26–43%</code> under <code>SSP2-4.5</code>, <code>SSP3-7.0</code>, and <code>SSP5-8.5</code>.</li>
+</ul>
+</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="rail">
+      <div class="rail-ticks" aria-hidden="true"><span class="tick tick--left"></span><span class="tick tick--right"></span></div>
+      <div class="footer-inner">
+        <div class="footer-brand">
+          <img src="../assets/skyborn-tile-icon.svg?v=0.5.2" alt="Skyborn icon" width="20" height="20" />
+          <span class="hud-label" data-i18n="foot.copy">SKYBORN V0.5.1 · BSD-3-CLAUSE · SKYBORN-ORG</span>
+        </div>
+        <div class="footer-links hud-label">
+          <a href="../index.html">HOME</a>
+          <a href="../tutorials.html" data-i18n="foot.tut">TUTORIALS</a>
+          <a href="../api.html" data-i18n="foot.api">API</a>
+          <a href="https://github.com/skyborn-org/skyborn-tutorials/blob/main/02_trends_and_attribution/ecs_emergent_constraints_analysis.ipynb" target="_blank" rel="noopener noreferrer">SOURCE IPYNB ↗</a>
+          <a href="#nb-top" data-i18n="foot.top">TOP ↑</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <div id="ruler-labels" class="ruler-labels" aria-label="Section shortcuts"></div>
+  <div id="scroll-ruler" class="scroll-ruler" role="scrollbar" aria-label="Page scroll ruler" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+    <div id="ruler-track" class="ruler-track">
+      <div id="ruler-viewport-band" class="ruler-viewport-band"></div>
+      <div id="ruler-tape" class="ruler-tape"></div>
+      <div id="ruler-scrub-bar" class="ruler-scrub-bar" aria-hidden="true"></div>
+      <div id="ruler-needle" class="ruler-needle"><div id="ruler-odometer" class="ruler-odometer" aria-hidden="true"></div></div>
+    </div>
+  </div>
+
+  <script src="../app.js?v=0.5.1"></script>
+</body>
+</html>

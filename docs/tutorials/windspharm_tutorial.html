@@ -219,18 +219,20 @@ im = ax.contourf(
 cv = curly_vector(
     ax, lon, lat, u_200_jan.values, v_200_jan.values,
     transform=ccrs.PlateCarree(),
-    density=1.1,
-    linewidth=0.75,
+    density=0.80,
+    linewidth=0.92,
     color=&quot;#111827&quot;,
-    arrowsize=0.95,
+    arrowsize=1.20,
     arrowstyle=&quot;-&gt;&quot;,
+    integration_direction=&quot;both&quot;,
     ref_magnitude=40.0,
-    ref_length_px=52.0,
+    ref_length=0.068,
+    min_frac_length=0.14,
     zorder=3,
 )
 curly_vector_key(
     ax, cv, U=40.0, units=&quot;m s$^{-1}$&quot;, loc=&quot;lower left&quot;, show_description=False,
-    width=0.15, height=0.075, frameon=True,
+    width=0.20, height=0.082, frameon=True, arrow_props={&quot;arrowstyle&quot;: &quot;-&gt;&quot;, &quot;linewidth&quot;: 1.0, &quot;color&quot;: &quot;#111827&quot;},
     patch_props={&quot;facecolor&quot;: &quot;white&quot;, &quot;edgecolor&quot;: &quot;#555555&quot;, &quot;alpha&quot;: 0.92, &quot;linewidth&quot;: 0.6},
 )
 cax = add_equal_axes(ax, loc=&quot;bottom&quot;, pad=0.045, width=0.032)
@@ -240,8 +242,7 @@ cb.ax.tick_params(labelsize=8.2)
 ax.set_title(&quot;ERA5 January 2019 200 hPa wind speed and curved vectors&quot;, loc=&quot;left&quot;, fontsize=10.5, pad=8)
 
 save_figure(fig, &quot;windspharm_jet_200hpa_curly.png&quot;)
-plt.show()
-</code></pre>
+plt.show()</code></pre>
   <figure class="nb-fig"><img src="../assets/figures/windspharm_jet_200hpa_curly.png" alt="windspharm_jet_200hpa_curly.png" loading="lazy" /></figure>
 </div>
 <div class="nb-md">
@@ -340,12 +341,12 @@ im2 = ax2.contourf(
 )
 cv_chi = curly_vector(
     ax2, lon, lat, u_chi_jan.values, v_chi_jan.values,
-    transform=ccrs.PlateCarree(), density=0.95, linewidth=0.75, color=&quot;#111827&quot;,
-    arrowsize=0.95, arrowstyle=&quot;-&gt;&quot;, ref_magnitude=4.0, ref_length_px=48.0, zorder=3,
+    transform=ccrs.PlateCarree(), density=0.76, linewidth=0.86, color=&quot;#111827&quot;,
+    arrowsize=1.15, arrowstyle=&quot;-&gt;&quot;, integration_direction=&quot;both&quot;, ref_magnitude=4.0, ref_length=0.065, min_frac_length=0.12, zorder=3,
 )
 curly_vector_key(
     ax2, cv_chi, U=4.0, units=&quot;m s$^{-1}$&quot;, loc=&quot;lower left&quot;, show_description=False,
-    width=0.15, height=0.075, frameon=True,
+    width=0.19, height=0.082, frameon=True, arrow_props={&quot;arrowstyle&quot;: &quot;-&gt;&quot;, &quot;linewidth&quot;: 1.0, &quot;color&quot;: &quot;#111827&quot;},
     patch_props={&quot;facecolor&quot;: &quot;white&quot;, &quot;edgecolor&quot;: &quot;#555555&quot;, &quot;alpha&quot;: 0.92, &quot;linewidth&quot;: 0.6},
 )
 cax2 = add_equal_axes(ax2, loc=&quot;bottom&quot;, pad=0.05, width=0.032)
@@ -355,8 +356,7 @@ cb2.ax.tick_params(labelsize=8.0)
 ax2.set_title(r&quot;b   200 hPa velocity potential $\chi$ &amp; divergent wind&quot;, loc=&quot;left&quot;, fontsize=9.8, pad=6)
 
 save_figure(fig, &quot;windspharm_sfvp_analysis.png&quot;)
-plt.show()
-</code></pre>
+plt.show()</code></pre>
   <figure class="nb-fig"><img src="../assets/figures/windspharm_sfvp_analysis.png" alt="windspharm_sfvp_analysis.png" loading="lazy" /></figure>
 </div>
 <div class="nb-md">
@@ -407,12 +407,12 @@ for ax, fld, uu, vv, levs, cmap_obj, clabel, ref_u, title, ext in panels:
     if uu is not None:
         cv = curly_vector(
             ax, lon, lat, uu, vv,
-            transform=ccrs.PlateCarree(), density=0.95, linewidth=0.7, color=&quot;#111827&quot;,
-            arrowsize=0.9, arrowstyle=&quot;-&gt;&quot;, ref_magnitude=ref_u, ref_length_px=48.0, zorder=3,
+            transform=ccrs.PlateCarree(), density=0.74, linewidth=0.84, color=&quot;#111827&quot;,
+            arrowsize=1.15, arrowstyle=&quot;-&gt;&quot;, integration_direction=&quot;both&quot;, ref_magnitude=ref_u, ref_length=0.065, min_frac_length=0.12, zorder=3,
         )
         curly_vector_key(
             ax, cv, U=ref_u, units=&quot;m s$^{-1}$&quot;, loc=&quot;lower left&quot;, show_description=False,
-            width=0.16, height=0.08, frameon=True,
+            width=0.19, height=0.085, frameon=True, arrow_props={&quot;arrowstyle&quot;: &quot;-&gt;&quot;, &quot;linewidth&quot;: 1.0, &quot;color&quot;: &quot;#111827&quot;},
             patch_props={&quot;facecolor&quot;: &quot;white&quot;, &quot;edgecolor&quot;: &quot;#555555&quot;, &quot;alpha&quot;: 0.92, &quot;linewidth&quot;: 0.6},
         )
     ax.set_title(title, loc=&quot;left&quot;, fontsize=9.8, pad=6)
@@ -429,8 +429,7 @@ for idx in (2, 3):
     cb.ax.tick_params(labelsize=7.8)
 
 save_figure(fig, &quot;windspharm_helmholtz.png&quot;)
-plt.show()
-</code></pre>
+plt.show()</code></pre>
   <pre class="nb-out"><code>Max total/rot/div speed: 24.69 / 22.97 / 9.56 m s^-1
 Reconstruction residual max |u - (u_rot+u_div)|: 4.68e+00 m s^-1</code></pre>
 <figure class="nb-fig"><img src="../assets/figures/windspharm_helmholtz.png" alt="windspharm_helmholtz.png" loading="lazy" /></figure>

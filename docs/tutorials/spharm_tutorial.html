@@ -299,13 +299,15 @@ cv = curly_vector(
     viwve.values[::4, ::4],
     viwvn.values[::4, ::4],
     transform=ccrs.PlateCarree(),
-    density=1.1,
-    linewidth=0.75,
+    density=0.78,
+    linewidth=0.88,
     color=&quot;#1f2937&quot;,
-    arrowsize=0.95,
+    arrowsize=1.18,
     arrowstyle=&quot;-&gt;&quot;,
+    integration_direction=&quot;both&quot;,
     ref_magnitude=400.0,
-    ref_length_px=52.0,
+    ref_length=0.068,
+    min_frac_length=0.14,
     zorder=3,
 )
 curly_vector_key(
@@ -315,9 +317,10 @@ curly_vector_key(
     units=&quot;kg m$^{-1}$ s$^{-1}$&quot;,
     loc=&quot;lower left&quot;,
     show_description=False,
-    width=0.16,
-    height=0.075,
+    width=0.21,
+    height=0.082,
     frameon=True,
+    arrow_props={&quot;arrowstyle&quot;: &quot;-&gt;&quot;, &quot;linewidth&quot;: 1.0, &quot;color&quot;: &quot;#111827&quot;},
     patch_props={&quot;facecolor&quot;: &quot;white&quot;, &quot;edgecolor&quot;: &quot;#555555&quot;, &quot;alpha&quot;: 0.92, &quot;linewidth&quot;: 0.6},
 )
 cax1 = add_equal_axes(ax1, loc=&quot;bottom&quot;, pad=0.04, width=0.032)
@@ -348,8 +351,7 @@ ax2.legend(loc=&quot;lower left&quot;, fontsize=8.2)
 ax2.set_title(&quot;b   Global moisture-flux power spectrum ($T_{479}$)&quot;, loc=&quot;left&quot;, fontsize=10.5, pad=8)
 
 save_figure(fig, &quot;spharm_f480_moisture_spectrum.png&quot;)
-plt.show()
-</code></pre>
+plt.show()</code></pre>
   <figure class="nb-fig"><img src="../assets/figures/spharm_f480_moisture_spectrum.png" alt="spharm_f480_moisture_spectrum.png" loading="lazy" /></figure>
 </div>
 <div class="nb-md">
@@ -595,12 +597,12 @@ cs_psi = arrow_contour(
 )
 cv1 = curly_vector(
     ax1, lon_uv[::2], lat_uv[::2], u_rot_from_grad[::2, ::2], v_rot_from_grad[::2, ::2],
-    transform=ccrs.PlateCarree(), density=0.95, linewidth=0.7, color=&quot;#0d4f8b&quot;,
-    arrowsize=0.9, arrowstyle=&quot;-&gt;&quot;, ref_magnitude=40.0, ref_length_px=48.0, zorder=4,
+    transform=ccrs.PlateCarree(), density=0.76, linewidth=0.85, color=&quot;#0d4f8b&quot;,
+    arrowsize=1.16, arrowstyle=&quot;-&gt;&quot;, integration_direction=&quot;both&quot;, ref_magnitude=40.0, ref_length=0.065, min_frac_length=0.14, zorder=4,
 )
 curly_vector_key(
     ax1, cv1, U=40.0, units=&quot;m s$^{-1}$&quot;, loc=&quot;lower left&quot;, show_description=False,
-    width=0.16, height=0.075, frameon=True,
+    width=0.20, height=0.082, frameon=True, arrow_props={&quot;arrowstyle&quot;: &quot;-&gt;&quot;, &quot;linewidth&quot;: 1.0, &quot;color&quot;: &quot;#111827&quot;},
     patch_props={&quot;facecolor&quot;: &quot;white&quot;, &quot;edgecolor&quot;: &quot;#555555&quot;, &quot;alpha&quot;: 0.92, &quot;linewidth&quot;: 0.6},
 )
 cax1 = add_equal_axes(ax1, loc=&quot;bottom&quot;, pad=0.05, width=0.032)
@@ -625,8 +627,7 @@ cb2.ax.tick_params(labelsize=8.0)
 ax2.set_title(&quot;b   specintrp onto getgeodesicpts(8) (642 nodes)&quot;, loc=&quot;left&quot;, fontsize=9.8, pad=6)
 
 save_figure(fig, &quot;spharm_psichi_grad_and_geodesic.png&quot;)
-plt.show()
-</code></pre>
+plt.show()</code></pre>
   <figure class="nb-fig"><img src="../assets/figures/spharm_psichi_grad_and_geodesic.png" alt="spharm_psichi_grad_and_geodesic.png" loading="lazy" /></figure>
 </div>
 <div class="nb-md">
