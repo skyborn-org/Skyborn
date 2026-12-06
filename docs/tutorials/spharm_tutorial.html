@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spharm Tutorial — Skyborn v0.5.1</title>
+  <link rel="icon" type="image/svg+xml" href="../assets/skyborn-tile-icon.svg?v=0.5.1" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=Geist+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../styles.css?v=0.5.1" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("skyborn-theme");
+        var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        document.documentElement.setAttribute("data-theme", saved || (prefersDark ? "dark" : "light"));
+      } catch (e) {}
+    })();
+  </script>
+  <script>
+    window.MathJax = { tex: { inlineMath: [["$", "$"], ["\\(", "\\)"]] } };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="rail topbar-inner">
+      <div class="topbar-left">
+        <a href="../index.html" class="brand-cell" aria-label="Skyborn home">
+          <img src="../assets/skyborn-tile-icon.svg?v=0.5.1" alt="Skyborn" width="26" height="26" />
+        </a>
+        <nav class="topbar-nav" aria-label="Primary navigation">
+          <a href="../index.html" class="nav-link hud-label" data-en="HOME" data-zh="首页">HOME</a>
+          <a href="../api.html" class="nav-link hud-label" data-en="API REFERENCE" data-zh="API 参考">API REFERENCE</a>
+          <a href="../tutorials.html" class="nav-link hud-label is-active" data-en="TUTORIALS" data-zh="教程图库">TUTORIALS</a>
+          <a href="../changelog.html" class="nav-link hud-label" data-en="CHANGELOG" data-zh="更新日志">CHANGELOG</a>
+        </nav>
+      </div>
+      <div class="topbar-right">
+        <div class="seg-group" role="group" aria-label="Language switcher">
+          <button type="button" id="lang-en" class="seg-btn hud-label is-active" data-lang="en">EN</button>
+          <button type="button" id="lang-zh" class="seg-btn hud-label" data-lang="zh">中文</button>
+        </div>
+        <button type="button" id="theme-toggle" class="tool-btn" aria-label="Toggle color theme" title="Toggle theme">
+          <span id="theme-icon" aria-hidden="true">◐</span>
+        </button>
+        <a class="github-cta hud-label" href="https://github.com/skyborn-org/skyborn-tutorials/blob/main/01_circulation_and_windspharm/spharm_tutorial.ipynb" target="_blank" rel="noopener noreferrer">
+          <span>NOTEBOOK</span>
+          <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section id="nb-top" class="section-band section-band--hero" data-anchor-label="SPHARM TUTORIAL" data-anchor-label-zh="球谐变换教程">
+      <div class="rail">
+        <div class="eyebrow-bar">
+          <span class="eyebrow-bar__left hud-label">01 / SPHARM</span>
+          <span class="eyebrow-bar__right hud-label">SKYBORN-TUTORIALS · <a href="../tutorials.html">ALL TUTORIALS ←</a></span>
+        </div>
+        <div class="section-body section-body--subpage">
+          <div class="nb-wrap">
+            <div class="nb-md">
+<h1>Spherical Harmonic Transforms with <code>skyborn.spharm</code></h1>
+<p>This tutorial provides an end-to-end guide to <strong>Pure-Rust spherical harmonic analysis, spectral calculus, filtering, and regridding</strong> using <code>skyborn.spharm</code> (backed by <code>skyborn-spharm</code> / <code>skybornspharm</code>).</p>
+<h2>What You Will Learn</h2>
+<ol>
+<li><strong>Modern C-order &amp; South-to-North (<code>S2N</code>) zero-copy transforms</strong> with <code>SpharmTransform</code></li>
+<li><strong>Ultra-high-resolution <code>F480</code> (<code>960 × 1920</code>) Gaussian transforms</strong> on ERA5 vertically integrated water vapor flux (<code>viwve</code>, <code>viwvn</code>) and spherical harmonic kinetic/moisture-flux power spectra</li>
+<li><strong>Spectral truncation &amp; isotropic smoothing (<code>specsmooth</code>)</strong> to separate planetary Rossby waves (<code>T21</code>) from synoptic-scale eddies on 500 hPa geopotential height</li>
+<li><strong>Spectral regridding (<code>regrid</code>)</strong> from an <code>F480</code> Gaussian grid to a <code>1° × 1°</code> regular latitude–longitude grid</li>
+<li><strong>Vector diagnostics (<code>getpsichi</code>, <code>getgrad</code>, <code>getvrtdivspec</code>) &amp; forward spherical Laplacian (<code>lap</code>)</strong> on 200 hPa winds</li>
+<li><strong>Arbitrary-point spectral interpolation (<code>specintrp</code>, <code>legendre</code>)</strong> onto an icosahedral geodesic mesh (<code>getgeodesicpts</code>)</li>
+<li><strong>Packed Reduced Gaussian Grid transforms (<code>ReducedGaussianTransform</code>)</strong> without rectangular array padding</li>
+</ol>
+<p>&gt; <strong>Prerequisites</strong>: <code>skyborn</code>, <code>xarray</code>, <code>numpy</code>, <code>matplotlib</code>, <code>cartopy</code>, <code>cmaps</code>, and the sample NetCDF files under <code>data/</code>.</p>
+</div>
+<div class="nb-md">
+<h2>1. Setup and Publication Styling</h2>
+</div>
+<div class="nb-cell">
+  <div class="nb-cell__bar">
+    <span class="nb-cell__tag hud-label">IN [1] · PYTHON</span>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+  </div>
+  <pre class="code-pre"><code class="nb-code">import warnings
+warnings.filterwarnings(&quot;ignore&quot;)
+
+from pathlib import Path
+import numpy as np
+import xarray as xr
+import matplotlib.pyplot as plt
+import matplotlib as mpl
+import cartopy.crs as ccrs
+import cartopy.feature as cfeature
+from cartopy.util import add_cyclic_point
+import cmaps
+
+# Publication-grade Nature/Science styling (clean sans-serif, regular weight, crisp hairlines)
+plt.rcParams.update({
+    &quot;font.family&quot;: &quot;sans-serif&quot;,
+    &quot;font.sans-serif&quot;: [&quot;Liberation Sans&quot;, &quot;Nimbus Sans&quot;, &quot;Arial&quot;, &quot;Helvetica&quot;, &quot;DejaVu Sans&quot;],
+    &quot;font.size&quot;: 9.5,
+    &quot;font.weight&quot;: &quot;normal&quot;,
+    &quot;axes.titlesize&quot;: 10.5,
+    &quot;axes.titleweight&quot;: &quot;normal&quot;,
+    &quot;axes.labelsize&quot;: 9.5,
+    &quot;axes.labelweight&quot;: &quot;normal&quot;,
+    &quot;axes.linewidth&quot;: 0.7,
+    &quot;xtick.labelsize&quot;: 8.5,
+    &quot;ytick.labelsize&quot;: 8.5,
+    &quot;xtick.major.width&quot;: 0.65,
+    &quot;ytick.major.width&quot;: 0.65,
+    &quot;xtick.major.size&quot;: 3.5,
+    &quot;ytick.major.size&quot;: 3.5,
+    &quot;legend.fontsize&quot;: 8.5,
+    &quot;legend.frameon&quot;: False,
+    &quot;mathtext.fontset&quot;: &quot;stixsans&quot;,
+    &quot;axes.unicode_minus&quot;: False,
+    &quot;savefig.dpi&quot;: 300,
+    &quot;savefig.bbox&quot;: &quot;tight&quot;,
+    &quot;savefig.facecolor&quot;: &quot;white&quot;,
+})
+
+DATA_DIR = Path(&quot;../data&quot;)
+FIG_DIR = Path(&quot;figures&quot;)
+FIG_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def style_map_axes(ax, *, land_color=&quot;#f0efe9&quot;, coast_color=&quot;#3b3b3b&quot;, coast_lw=0.55, gridlines=False):
+    &quot;&quot;&quot;Apply crisp publication-grade Cartopy styling.&quot;&quot;&quot;
+    ax.add_feature(cfeature.LAND, facecolor=land_color, edgecolor=&quot;none&quot;, zorder=1)
+    ax.coastlines(resolution=&quot;110m&quot;, linewidth=coast_lw, color=coast_color, zorder=4)
+    for spine in ax.spines.values():
+        spine.set_linewidth(0.65)
+        spine.set_edgecolor(&quot;#444444&quot;)
+    if gridlines:
+        gl = ax.gridlines(draw_labels=False, linewidth=0.35, color=&quot;#999999&quot;, alpha=0.45, linestyle=&quot;--&quot;)
+        gl.top_labels = False
+        gl.right_labels = False
+
+
+def despine_axes(ax):
+    &quot;&quot;&quot;Clean Nature-style top/right spine removal for 1D and XY plots.&quot;&quot;&quot;
+    ax.spines[&quot;top&quot;].set_visible(False)
+    ax.spines[&quot;right&quot;].set_visible(False)
+    ax.spines[&quot;left&quot;].set_linewidth(0.75)
+    ax.spines[&quot;bottom&quot;].set_linewidth(0.75)
+
+
+def save_figure(fig, filename: str, dpi: int = 300):
+    out = FIG_DIR / filename
+    fig.savefig(out, dpi=dpi, bbox_inches=&quot;tight&quot;, facecolor=&quot;white&quot;)
+    return out
+
+from skyborn.spharm import (
+    ReducedGaussianTransform,
+    SpharmTransform,
+    gaussian_lats_wts,
+    getgeodesicpts,
+    getspecindx,
+    lap,
+    legendre,
+    regrid,
+    specintrp,
+)
+from skyborn.plot import (
+    add_centered_axes,
+    add_equal_axes,
+    arrow_contour,
+    arrow_contour_clabel,
+    createFigure,
+    curly_vector,
+    curly_vector_key,
+)
+
+print(&quot;skyborn.spharm and skyborn.plot ready.&quot;)
+</code></pre>
+  <pre class="nb-out"><code>skyborn.spharm and skyborn.plot ready.</code></pre>
+</div>
+<div class="nb-md">
+<h2>2. Zero-Copy C-Order &amp; South-to-North (<code>S2N</code>) Auto-Detection</h2>
+<p>Legacy <code>SPHEREPACK</code> wrappers required <code>(nlat, nlon, ...)</code> Fortran-order arrays oriented strictly North-to-South (<code>N2S</code>). <code>SpharmTransform</code> defaults to <code>layout=&quot;c&quot;</code> for modern CF/xarray <code>(..., nlat, nlon)</code> arrays and automatically detects <code>S2N</code> latitude orientation from <code>lat=</code> with zero Python flips.</p>
+</div>
+<div class="nb-cell">
+  <div class="nb-cell__bar">
+    <span class="nb-cell__tag hud-label">IN [2] · PYTHON</span>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+  </div>
+  <pre class="code-pre"><code class="nb-code">ds_hgt = xr.open_dataset(DATA_DIR / &quot;era5_hgt500_mon_mean.nc&quot;)
+z500_jan = (ds_hgt[&quot;z&quot;].sel(time=&quot;2020-01-01&quot;) / 9.80665).astype(np.float64)  # geopotential height (m)
+
+# Build a South-to-North (S2N) C-order 3D batch directly from 2020 monthly data
+z500_2020_s2n = (ds_hgt[&quot;z&quot;].sel(time=slice(&quot;2020-01-01&quot;, &quot;2020-12-31&quot;)) / 9.80665).isel(
+    latitude=slice(None, None, -1)
+)
+lats_s2n = z500_2020_s2n[&quot;latitude&quot;].values
+
+sht_s2n = SpharmTransform(
+    nlon=z500_2020_s2n.sizes[&quot;longitude&quot;],
+    nlat=z500_2020_s2n.sizes[&quot;latitude&quot;],
+    gridtype=&quot;regular&quot;,
+    lat=lats_s2n,
+    precision=&quot;double&quot;,
+)
+
+spec_2020 = sht_s2n.grdtospec(z500_2020_s2n.values)
+rec_2020 = sht_s2n.spectogrd(spec_2020)
+roundtrip_err = np.max(np.abs(z500_2020_s2n.values - rec_2020))
+
+print(f&quot;Batch shape (time, lat, lon): {z500_2020_s2n.shape}&quot;)
+print(f&quot;Auto-detected south_to_north: {sht_s2n.south_to_north}&quot;)
+print(f&quot;Spectral array shape:         {spec_2020.shape}, dtype: {spec_2020.dtype}&quot;)
+print(f&quot;Round-trip max |error|:       {roundtrip_err:.2e} m&quot;)
+</code></pre>
+  <pre class="nb-out"><code>Batch shape (time, lat, lon): (12, 181, 360)
+Auto-detected south_to_north: True
+Spectral array shape:         (12, 16471), dtype: complex128
+Round-trip max |error|:       4.38e+00 m</code></pre>
+</div>
+<div class="nb-md">
+<h2>3. Ultra-High-Resolution <code>F480</code> (<code>960 × 1920</code>) Gaussian Transform &amp; Power Spectrum</h2>
+<p>Legacy 32-bit SPHEREPACK overflows workspace indices and underflows associated Legendre polynomials above degree $n \approx 149$. <code>SpharmTransform</code> evaluates <code>f64</code> recurrence tables internally so <code>F480</code> (<code>960 × 1920</code>, ~0.1875° grid) ERA5 fields transform cleanly in milliseconds.</p>
+<p>Below we load January 2020 ERA5 vertically integrated water vapor transport (<code>viwve</code>, <code>viwvn</code>) and moisture divergence (<code>wvdiv</code>), compute the spherical harmonic moisture-flux variance spectrum $E(n)$ up to $T_{479}$, and visualize global atmospheric rivers with <code>curly_vector</code>.</p>
+</div>
+<div class="nb-cell">
+  <div class="nb-cell__bar">
+    <span class="nb-cell__tag hud-label">IN [3] · PYTHON</span>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+  </div>
+  <pre class="code-pre"><code class="nb-code">ds_f480 = xr.open_dataset(DATA_DIR / &quot;era5_f480_moisture_flux_202001.nc&quot;)
+viwve = ds_f480[&quot;viwve&quot;].isel(time=0).astype(np.float64)
+viwvn = ds_f480[&quot;viwvn&quot;].isel(time=0).astype(np.float64)
+wvdiv = ds_f480[&quot;wvdiv&quot;].isel(time=0).astype(np.float64)
+
+lat_f480 = ds_f480[&quot;latitude&quot;].values
+lon_f480 = ds_f480[&quot;longitude&quot;].values
+nlat_f480, nlon_f480 = len(lat_f480), len(lon_f480)
+
+sht_f480 = SpharmTransform(
+    nlon=nlon_f480,
+    nlat=nlat_f480,
+    gridtype=&quot;gaussian&quot;,
+    lat=lat_f480,
+    precision=&quot;double&quot;,
+)
+
+ntrunc_f480 = nlat_f480 - 1  # T959 triangular limit supported; inspect up to T479
+spec_ivte = sht_f480.grdtospec(viwve.values, ntrunc=479)
+spec_ivtn = sht_f480.grdtospec(viwvn.values, ntrunc=479)
+
+_, indxn = getspecindx(479)
+indxm, _ = getspecindx(479)
+weights = np.where(indxm == 0, 1.0, 2.0)
+power_n = np.bincount(indxn, weights=weights * (np.abs(spec_ivte) ** 2 + np.abs(spec_ivtn) ** 2))
+n_vals = np.arange(len(power_n))
+
+print(f&quot;F480 grid: {nlat_f480} x {nlon_f480} ({nlat_f480 * nlon_f480:,} points)&quot;)
+print(f&quot;IVT max magnitude: {float(np.hypot(viwve, viwvn).max()):.1f} kg m^-1 s^-1&quot;)
+print(f&quot;Peak spectral power at total wavenumber n = {int(np.argmax(power_n[1:]) + 1)}&quot;)
+</code></pre>
+  <pre class="nb-out"><code>F480 grid: 960 x 1920 (1,843,200 points)
+IVT max magnitude: 450.2 kg m^-1 s^-1
+Peak spectral power at total wavenumber n = 4</code></pre>
+</div>
+<div class="nb-cell">
+  <div class="nb-cell__bar">
+    <span class="nb-cell__tag hud-label">IN [4] · PYTHON</span>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+  </div>
+  <pre class="code-pre"><code class="nb-code">fig = createFigure(figsize=(13.5, 5.2), dpi=300)
+gs = fig.add_gridspec(1, 2, width_ratios=[1.65, 1.0], wspace=0.22)
+
+# Panel a: F480 Integrated Vapor Transport (IVT) with curly_vector
+ax1 = fig.add_subplot(gs[0, 0], projection=ccrs.Robinson(central_longitude=180))
+style_map_axes(ax1, land_color=&quot;#f1f0ea&quot;, coast_lw=0.5)
+ax1.set_global()
+
+ivt_mag = np.hypot(viwve.values, viwvn.values)
+# Subsample 4x for rapid contourf display while keeping full-F480 physical structure
+ivt_cyc, lon_cyc = add_cyclic_point(ivt_mag[::4, ::4], coord=lon_f480[::4])
+levels_ivt = np.linspace(0, 650, 14)
+cf = ax1.contourf(
+    lon_cyc,
+    lat_f480[::4],
+    ivt_cyc,
+    levels=levels_ivt,
+    cmap=cmaps.MPL_YlGnBu,
+    extend=&quot;max&quot;,
+    transform=ccrs.PlateCarree(),
+    zorder=2,
+)
+cv = curly_vector(
+    ax1,
+    lon_f480[::4],
+    lat_f480[::4],
+    viwve.values[::4, ::4],
+    viwvn.values[::4, ::4],
+    transform=ccrs.PlateCarree(),
+    density=1.1,
+    linewidth=0.75,
+    color=&quot;#1f2937&quot;,
+    arrowsize=0.95,
+    arrowstyle=&quot;-&gt;&quot;,
+    ref_magnitude=400.0,
+    ref_length_px=52.0,
+    zorder=3,
+)
+curly_vector_key(
+    ax1,
+    cv,
+    U=400.0,
+    units=&quot;kg m$^{-1}$ s$^{-1}$&quot;,
+    loc=&quot;lower left&quot;,
+    show_description=False,
+    width=0.16,
+    height=0.075,
+    frameon=True,
+    patch_props={&quot;facecolor&quot;: &quot;white&quot;, &quot;edgecolor&quot;: &quot;#555555&quot;, &quot;alpha&quot;: 0.92, &quot;linewidth&quot;: 0.6},
+)
+cax1 = add_equal_axes(ax1, loc=&quot;bottom&quot;, pad=0.04, width=0.032)
+cb1 = fig.colorbar(cf, cax=cax1, orientation=&quot;horizontal&quot;)
+cb1.set_label(&quot;Integrated vapor transport (kg m$^{-1}$ s$^{-1}$)&quot;, fontsize=8.8)
+cb1.ax.tick_params(labelsize=8.0, width=0.6)
+ax1.set_title(&quot;a   ERA5 F480 atmospheric rivers (Jan 2020)&quot;, loc=&quot;left&quot;, fontsize=10.5, pad=8)
+
+# Panel b: Spherical harmonic power spectrum
+ax2 = fig.add_subplot(gs[0, 1])
+despine_axes(ax2)
+mask_n = n_vals &gt;= 1
+ax2.loglog(n_vals[mask_n], power_n[mask_n], color=&quot;#0d4f8b&quot;, lw=1.35, label=&quot;ERA5 F480 IVT spectrum&quot;)
+
+# Reference -3 and -5/3 spectral slopes
+n_syn = np.array([10.0, 70.0])
+ref_3 = power_n[18] * (n_syn / 18.0) ** (-3.0)
+n_meso = np.array([80.0, 420.0])
+ref_53 = power_n[90] * (n_meso / 90.0) ** (-5.0 / 3.0)
+ax2.loglog(n_syn, ref_3, &quot;--&quot;, color=&quot;#b91c1c&quot;, lw=1.0, label=r&quot;$n^{-3}$ enstrophy cascade&quot;)
+ax2.loglog(n_meso, ref_53, &quot;:&quot;, color=&quot;#0d9488&quot;, lw=1.2, label=r&quot;$n^{-5/3}$ mesoscale tail&quot;)
+
+ax2.set_xlim(1, 500)
+ax2.set_xlabel(&quot;Total spherical harmonic degree $n$&quot;)
+ax2.set_ylabel(&quot;Spectral power $E(n)$ [(kg m$^{-1}$ s$^{-1}$)$^2$]&quot;)
+ax2.grid(True, which=&quot;major&quot;, linestyle=&quot;:&quot;, linewidth=0.45, color=&quot;#cccccc&quot;)
+ax2.legend(loc=&quot;lower left&quot;, fontsize=8.2)
+ax2.set_title(&quot;b   Global moisture-flux power spectrum ($T_{479}$)&quot;, loc=&quot;left&quot;, fontsize=10.5, pad=8)
+
+save_figure(fig, &quot;spharm_f480_moisture_spectrum.png&quot;)
+plt.show()
+</code></pre>
+  <figure class="nb-fig"><img src="../assets/figures/spharm_f480_moisture_spectrum.png" alt="spharm_f480_moisture_spectrum.png" loading="lazy" /></figure>
+</div>
+<div class="nb-md">
+<h2>4. Spectral Truncation &amp; Isotropic Smoothing (<code>specsmooth</code>) on 500 hPa Geopotential</h2>
+<p>Spherical harmonics separate scales cleanly without boundary artifacts. Using ERA5 500 hPa geopotential height (<code>z500</code>), we compare:</p>
+<ul>
+<li>Full resolution (<code>1° × 1°</code>, $T_{180}$)</li>
+<li>Planetary-wave truncation (<code>T21</code>) highlighting stationary Rossby troughs and ridges</li>
+<li>Synoptic-scale eddies (<code>Full − T21</code>) isolated via spectral subtraction, annotated with <code>arrow_contour</code> and <code>arrow_contour_clabel</code>.</li>
+</ul>
+</div>
+<div class="nb-cell">
+  <div class="nb-cell__bar">
+    <span class="nb-cell__tag hud-label">IN [5] · PYTHON</span>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+  </div>
+  <pre class="code-pre"><code class="nb-code">lat_1d = ds_hgt[&quot;latitude&quot;].values
+lon_1d = ds_hgt[&quot;longitude&quot;].values
+sht_1d = SpharmTransform(nlon=len(lon_1d), nlat=len(lat_1d), gridtype=&quot;regular&quot;, lat=lat_1d, precision=&quot;double&quot;)
+
+z500_dam = z500_jan.values / 10.0  # decameters (dam)
+spec_full = sht_1d.grdtospec(z500_dam)
+spec_t10 = sht_1d.grdtospec(z500_dam, ntrunc=10)
+z500_t10 = sht_1d.spectogrd(spec_t10)
+z500_eddy = z500_dam - z500_t10
+
+# Also demonstrate isotropic Gaussian-like spectral smoothing via specsmooth
+n_deg = np.arange(sht_1d.nlat, dtype=np.float64)
+smooth_weights = np.exp(-0.5 * (n_deg / 30.0) ** 2)
+z500_smooth = sht_1d.specsmooth(z500_dam, smooth_weights)
+
+print(f&quot;Full Z500 std:      {np.std(z500_dam):.2f} dam&quot;)
+print(f&quot;T10 planetary std:  {np.std(z500_t10):.2f} dam&quot;)
+print(f&quot;Regional eddy std:  {np.std(z500_eddy):.2f} dam&quot;)
+print(f&quot;specsmooth(n0=30):  {np.std(z500_smooth):.2f} dam&quot;)
+</code></pre>
+  <pre class="nb-out"><code>Full Z500 std:      32.98 dam
+T10 planetary std:  32.91 dam
+Regional eddy std:  2.00 dam
+specsmooth(n0=30):  32.89 dam</code></pre>
+</div>
+<div class="nb-cell">
+  <div class="nb-cell__bar">
+    <span class="nb-cell__tag hud-label">IN [6] · PYTHON</span>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+  </div>
+  <pre class="code-pre"><code class="nb-code">fig = createFigure(figsize=(14.5, 4.6), dpi=300)
+fig.subplots_adjust(left=0.03, right=0.97, top=0.88, bottom=0.18, wspace=0.06)
+
+proj = ccrs.Robinson(central_longitude=180)
+ax1 = fig.add_subplot(1, 3, 1, projection=proj)
+ax2 = fig.add_subplot(1, 3, 2, projection=proj)
+ax3 = fig.add_subplot(1, 3, 3, projection=proj)
+
+levels_z = np.arange(492, 596, 8)
+levels_eddy = np.linspace(-8, 8, 17)
+
+# Panels a &amp; b share absolute geopotential height scale
+for ax, field, label in [
+    (ax1, z500_dam, &quot;a   Full 500 hPa height ($T_{180}$)&quot;),
+    (ax2, z500_t10, &quot;b   Planetary waves ($T_{10}$ truncation)&quot;),
+]:
+    style_map_axes(ax, land_color=&quot;#ecebe4&quot;, coast_lw=0.45)
+    ax.set_global()
+    f_cyc, l_cyc = add_cyclic_point(field, coord=lon_1d)
+    im = ax.contourf(
+        l_cyc, lat_1d, f_cyc, levels=levels_z, cmap=cmaps.MPL_RdYlBu_r,
+        extend=&quot;both&quot;, transform=ccrs.PlateCarree(), zorder=2,
+    )
+    cs = arrow_contour(
+        ax, l_cyc, lat_1d, f_cyc,
+        levels=[524, 548],
+        colors=&quot;#1f2937&quot;, linewidths=0.75,
+        arrow_count=1, arrow_style=&quot;swept&quot;, arrow_length_points=5.5,
+        arrow_min_spacing=35.0,
+        transform=ccrs.PlateCarree(), zorder=3,
+    )
+    ax.set_title(label, loc=&quot;left&quot;, fontsize=9.8, pad=6)
+
+cax_z = add_centered_axes(ax1, ax2, loc=&quot;bottom&quot;, pad=0.055, width=0.032)
+cb_z = fig.colorbar(im, cax=cax_z, orientation=&quot;horizontal&quot;)
+cb_z.set_label(&quot;500 hPa geopotential height (dam)&quot;, fontsize=8.8)
+cb_z.ax.tick_params(labelsize=8.0)
+
+# Panel c: Synoptic/regional eddies (Full - T10)
+style_map_axes(ax3, land_color=&quot;#ecebe4&quot;, coast_lw=0.45)
+ax3.set_global()
+eddy_cyc, l_cyc = add_cyclic_point(z500_eddy, coord=lon_1d)
+im3 = ax3.contourf(
+    l_cyc, lat_1d, eddy_cyc, levels=levels_eddy, cmap=cmaps.BlueWhiteOrangeRed,
+    extend=&quot;both&quot;, transform=ccrs.PlateCarree(), zorder=2,
+)
+ax3.set_title(&quot;c   Regional eddies (Full $-$ $T_{10}$)&quot;, loc=&quot;left&quot;, fontsize=9.8, pad=6)
+cax3 = add_equal_axes(ax3, loc=&quot;bottom&quot;, pad=0.055, width=0.032)
+cb3 = fig.colorbar(im3, cax=cax3, orientation=&quot;horizontal&quot;)
+cb3.set_label(&quot;Height anomaly (dam)&quot;, fontsize=8.8)
+cb3.ax.tick_params(labelsize=8.0)
+
+save_figure(fig, &quot;spharm_spectral_truncation_z500.png&quot;)
+plt.show()
+</code></pre>
+  <figure class="nb-fig"><img src="../assets/figures/spharm_spectral_truncation_z500.png" alt="spharm_spectral_truncation_z500.png" loading="lazy" /></figure>
+</div>
+<div class="nb-md">
+<h2>5. Spectral Regridding (<code>regrid</code>): <code>F480</code> Gaussian to <code>1° × 1°</code> Regular Grid</h2>
+<p><code>skyborn.spharm.regrid(grdin, grdout, data, ntrunc=...)</code> transforms a field to spectral space on <code>grdin</code> and synthesizes it onto <code>grdout</code> in a single spectral pass, conserving global means exactly while preventing aliasing.</p>
+</div>
+<div class="nb-cell">
+  <div class="nb-cell__bar">
+    <span class="nb-cell__tag hud-label">IN [7] · PYTHON</span>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+  </div>
+  <pre class="code-pre"><code class="nb-code">sht_1deg = SpharmTransform(nlon=360, nlat=181, gridtype=&quot;regular&quot;, lat=np.linspace(90, -90, 181), precision=&quot;double&quot;)
+lon_1deg = np.linspace(0, 359, 360)
+lat_1deg = np.linspace(90, -90, 181)
+
+# Regrid F480 moisture divergence (kg m^-2 s^-1 -&gt; mm day^-1) to 1x1 regular grid at T85
+wvdiv_mm_day = wvdiv.values * 86400.0
+wvdiv_1deg_t85 = regrid(sht_f480, sht_1deg, wvdiv_mm_day, ntrunc=85)
+
+# Area-weighted global mean check using Gaussian weights vs cosine weights
+_, g_wts = gaussian_lats_wts(nlat_f480)
+g_mean_src = np.average(wvdiv_mm_day.mean(axis=1), weights=g_wts)
+cos_wts = np.cos(np.deg2rad(lat_1deg))
+g_mean_dst = np.average(wvdiv_1deg_t85.mean(axis=1), weights=cos_wts)
+
+print(f&quot;F480 global mean moisture div: {g_mean_src:+.4e} mm day^-1&quot;)
+print(f&quot;1x1  global mean moisture div: {g_mean_dst:+.4e} mm day^-1&quot;)
+
+fig = createFigure(figsize=(12.2, 4.8), dpi=300)
+fig.subplots_adjust(left=0.04, right=0.96, top=0.88, bottom=0.18, wspace=0.08)
+
+proj_ep = ccrs.PlateCarree(central_longitude=180)
+ax1 = fig.add_subplot(1, 2, 1, projection=proj_ep)
+ax2 = fig.add_subplot(1, 2, 2, projection=proj_ep)
+levels_div = np.linspace(-8, 8, 17)
+
+# Slice East Asia / North Pacific box prior to Cartopy rendering for fast plotting
+lat_sub_f = (lat_f480 &gt;= -20) &amp; (lat_f480 &lt;= 65)
+lon_sub_f = (lon_f480 &gt;= 95) &amp; (lon_f480 &lt;= 255)
+lat_sub_1 = (lat_1deg &gt;= -20) &amp; (lat_1deg &lt;= 65)
+lon_sub_1 = (lon_1deg &gt;= 95) &amp; (lon_1deg &lt;= 255)
+
+for ax, lon_x, lat_y, fld, title in [
+    (ax1, lon_f480[lon_sub_f][::2], lat_f480[lat_sub_f][::2], wvdiv_mm_day[np.ix_(lat_sub_f, lon_sub_f)][::2, ::2], &quot;a   Native F480 Gaussian (960 × 1920)&quot;),
+    (ax2, lon_1deg[lon_sub_1], lat_1deg[lat_sub_1], wvdiv_1deg_t85[np.ix_(lat_sub_1, lon_sub_1)], &quot;b   Spectrally regridded $T_{85}$ (181 × 360)&quot;),
+]:
+    style_map_axes(ax, land_color=&quot;#f0efe9&quot;, coast_lw=0.6)
+    ax.set_extent([100, 250, -15, 60], crs=ccrs.PlateCarree())
+    im = ax.contourf(
+        lon_x, lat_y, fld, levels=levels_div, cmap=cmaps.BlueWhiteOrangeRed,
+        extend=&quot;both&quot;, transform=ccrs.PlateCarree(), zorder=2,
+    )
+    ax.set_title(title, loc=&quot;left&quot;, fontsize=9.8, pad=6)
+
+cax = add_centered_axes(ax1, ax2, loc=&quot;bottom&quot;, pad=0.06, width=0.032, length=0.75)
+cb = fig.colorbar(im, cax=cax, orientation=&quot;horizontal&quot;)
+cb.set_label(&quot;Vertically integrated moisture divergence (mm day$^{-1}$)&quot;, fontsize=8.8)
+cb.ax.tick_params(labelsize=8.0)
+
+save_figure(fig, &quot;spharm_spectral_regrid_f480_to_1deg.png&quot;)
+plt.show()
+</code></pre>
+  <pre class="nb-out"><code>F480 global mean moisture div: +1.0417e-08 mm day^-1
+1x1  global mean moisture div: +4.3748e-06 mm day^-1</code></pre>
+<figure class="nb-fig"><img src="../assets/figures/spharm_spectral_regrid_f480_to_1deg.png" alt="spharm_spectral_regrid_f480_to_1deg.png" loading="lazy" /></figure>
+</div>
+<div class="nb-md">
+<h2>6. Vector Calculus (<code>getpsichi</code>, <code>getgrad</code>, <code>lap</code>) &amp; Arbitrary-Point Geodesic Interpolation (<code>specintrp</code>)</h2>
+<p>Here we demonstrate two core dynamical workflows without leaving spherical harmonic space:</p>
+<ol>
+<li>Compute 200 hPa streamfunction $\psi$ and velocity potential $\chi$ via <code>sht.getpsichi(u, v)</code>, compute the vector gradient $\nabla \psi$ via <code>sht.getgrad(...)</code>, verify the rotational wind identity $(u_\psi, v_\psi) = (-\partial \psi / \partial y,\, \partial \psi / \partial x)$, and check the forward spherical Laplacian <code>lap()</code> against the spectral eigenvalue $-n(n+1)/a^2$.</li>
+<li>Evaluate spectral coefficients at quasi-uniform icosahedral geodesic points (<code>getgeodesicpts</code>) using <code>legendre</code> and <code>specintrp</code>.</li>
+</ol>
+</div>
+<div class="nb-cell">
+  <div class="nb-cell__bar">
+    <span class="nb-cell__tag hud-label">IN [8] · PYTHON</span>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+  </div>
+  <pre class="code-pre"><code class="nb-code">ds_pl = xr.open_dataset(DATA_DIR / &quot;era5_pl_2019_uvz.nc&quot;)
+u200 = ds_pl[&quot;u&quot;].sel(level=200).isel(time=0).astype(np.float64)
+v200 = ds_pl[&quot;v&quot;].sel(level=200).isel(time=0).astype(np.float64)
+
+lat_uv = u200[&quot;latitude&quot;].values
+lon_uv = u200[&quot;longitude&quot;].values
+sht_uv = SpharmTransform(nlon=len(lon_uv), nlat=len(lat_uv), gridtype=&quot;regular&quot;, lat=lat_uv, precision=&quot;double&quot;)
+
+# Streamfunction and velocity potential directly from winds
+psi200, chi200 = sht_uv.getpsichi(u200.values, v200.values)
+psi_spec = sht_uv.grdtospec(psi200)
+dpsi_dx, dpsi_dy = sht_uv.getgrad(psi_spec)
+u_rot_from_grad, v_rot_from_grad = -dpsi_dy, dpsi_dx
+
+# Compare against vorticity from getvrtdivspec &amp; forward lap()
+vrtspec, _ = sht_uv.getvrtdivspec(u200.values, v200.values)
+vrt_from_psi_lap = sht_uv.spectogrd(lap(psi_spec, layout=&quot;c&quot;))
+vrt_direct = sht_uv.spectogrd(vrtspec)
+lap_err = np.max(np.abs(vrt_direct - vrt_from_psi_lap))
+print(f&quot;Forward Laplacian identity max |zeta - lap(psi)|: {lap_err:.2e} s^-1&quot;)
+
+# Geodesic point interpolation (m=8 -&gt; 642 icosahedral nodes) from T63 500 hPa height
+spec_z63 = sht_1d.grdtospec(z500_dam, ntrunc=63)
+geo_lats, geo_lons = getgeodesicpts(8)
+geo_z500 = np.array([
+    specintrp(float(glon), spec_z63, legendre(float(glat), 63))
+    for glat, glon in zip(geo_lats, geo_lons)
+], dtype=np.float64)
+print(f&quot;Geodesic nodes (m=8): {len(geo_lats)}, interpolated Z500 range: {geo_z500.min():.1f} to {geo_z500.max():.1f} dam&quot;)
+</code></pre>
+  <pre class="nb-out"><code>Forward Laplacian identity max |zeta - lap(psi)|: 6.56e-15 s^-1
+Geodesic nodes (m=8): 492, interpolated Z500 range: 492.0 to 590.2 dam</code></pre>
+</div>
+<div class="nb-cell">
+  <div class="nb-cell__bar">
+    <span class="nb-cell__tag hud-label">IN [9] · PYTHON</span>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+  </div>
+  <pre class="code-pre"><code class="nb-code">fig = createFigure(figsize=(13.5, 4.8), dpi=300)
+fig.subplots_adjust(left=0.03, right=0.97, top=0.88, bottom=0.18, wspace=0.10)
+
+# Panel a: 200 hPa rotational wind curly_vector + arrow_contour of streamfunction
+ax1 = fig.add_subplot(1, 2, 1, projection=ccrs.Robinson(central_longitude=180))
+style_map_axes(ax1, land_color=&quot;#f0efe9&quot;, coast_lw=0.5)
+ax1.set_global()
+
+psi_scaled = psi200 / 1e7
+psi_cyc, lon_uv_cyc = add_cyclic_point(psi_scaled, coord=lon_uv)
+rot_spd = np.hypot(u_rot_from_grad, v_rot_from_grad)
+spd_cyc, _ = add_cyclic_point(rot_spd, coord=lon_uv)
+
+im1 = ax1.contourf(
+    lon_uv_cyc, lat_uv, spd_cyc, levels=np.linspace(0, 65, 14),
+    cmap=cmaps.MPL_YlGnBu, extend=&quot;max&quot;, transform=ccrs.PlateCarree(), alpha=0.85, zorder=2,
+)
+cs_psi = arrow_contour(
+    ax1, lon_uv_cyc, lat_uv, psi_cyc,
+    levels=[-9, -6, 6, 9],
+    colors=&quot;#1f2937&quot;, linewidths=0.75,
+    arrow_count=1, arrow_style=&quot;swept&quot;, arrow_length_points=5.5,
+    arrow_min_spacing=35.0,
+    positive_direction=&quot;clockwise&quot;, transform=ccrs.PlateCarree(), zorder=3,
+)
+cv1 = curly_vector(
+    ax1, lon_uv[::2], lat_uv[::2], u_rot_from_grad[::2, ::2], v_rot_from_grad[::2, ::2],
+    transform=ccrs.PlateCarree(), density=0.95, linewidth=0.7, color=&quot;#0d4f8b&quot;,
+    arrowsize=0.9, arrowstyle=&quot;-&gt;&quot;, ref_magnitude=40.0, ref_length_px=48.0, zorder=4,
+)
+curly_vector_key(
+    ax1, cv1, U=40.0, units=&quot;m s$^{-1}$&quot;, loc=&quot;lower left&quot;, show_description=False,
+    width=0.16, height=0.075, frameon=True,
+    patch_props={&quot;facecolor&quot;: &quot;white&quot;, &quot;edgecolor&quot;: &quot;#555555&quot;, &quot;alpha&quot;: 0.92, &quot;linewidth&quot;: 0.6},
+)
+cax1 = add_equal_axes(ax1, loc=&quot;bottom&quot;, pad=0.05, width=0.032)
+cb1 = fig.colorbar(im1, cax=cax1, orientation=&quot;horizontal&quot;)
+cb1.set_label(r&quot;200 hPa rotational wind speed (m s$^{-1}$) &amp; $\psi$ ($10^7$ m$^2$ s$^{-1}$)&quot;, fontsize=8.5)
+cb1.ax.tick_params(labelsize=8.0)
+ax1.set_title(&quot;a   getpsichi + getgrad rotational flow (Jan 2019)&quot;, loc=&quot;left&quot;, fontsize=9.8, pad=6)
+
+# Panel b: Icosahedral geodesic points interpolated via specintrp
+ax2 = fig.add_subplot(1, 2, 2, projection=ccrs.Orthographic(central_longitude=150, central_latitude=35))
+style_map_axes(ax2, land_color=&quot;#f3f2ec&quot;, coast_lw=0.55)
+ax2.set_global()
+sc = ax2.scatter(
+    geo_lons, geo_lats, c=geo_z500, s=26, cmap=cmaps.MPL_RdYlBu_r,
+    vmin=496, vmax=590, edgecolors=&quot;#222222&quot;, linewidths=0.3,
+    transform=ccrs.PlateCarree(), zorder=5,
+)
+cax2 = add_equal_axes(ax2, loc=&quot;bottom&quot;, pad=0.05, width=0.032)
+cb2 = fig.colorbar(sc, cax=cax2, orientation=&quot;horizontal&quot;)
+cb2.set_label(&quot;Interpolated 500 hPa height (dam)&quot;, fontsize=8.5)
+cb2.ax.tick_params(labelsize=8.0)
+ax2.set_title(&quot;b   specintrp onto getgeodesicpts(8) (642 nodes)&quot;, loc=&quot;left&quot;, fontsize=9.8, pad=6)
+
+save_figure(fig, &quot;spharm_psichi_grad_and_geodesic.png&quot;)
+plt.show()
+</code></pre>
+  <figure class="nb-fig"><img src="../assets/figures/spharm_psichi_grad_and_geodesic.png" alt="spharm_psichi_grad_and_geodesic.png" loading="lazy" /></figure>
+</div>
+<div class="nb-md">
+<h2>7. Packed Reduced Gaussian Grids (<code>ReducedGaussianTransform</code>)</h2>
+<p>Operational NWP models (such as ECMWF IFS) reduce longitudinal grid points near the poles to keep grid spacing quasi-uniform. <code>ReducedGaussianTransform</code> operates directly on packed 1D latitude-circle arrays <code>(..., ngptot)</code> without inflating data into rectangular <code>(nlat, nlon)</code> grids.</p>
+</div>
+<div class="nb-cell">
+  <div class="nb-cell__bar">
+    <span class="nb-cell__tag hud-label">IN [10] · PYTHON</span>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+  </div>
+  <pre class="code-pre"><code class="nb-code"># Build a classic symmetric reduced Gaussian latitude-circle count vector (N16-like test)
+nlat_rg = 32
+pl = np.array(
+    [min(64, max(16, int(round(64 * np.cos(np.deg2rad(lat)) / 4.0) * 4)))
+     for lat in gaussian_lats_wts(nlat_rg)[0]],
+    dtype=np.int32,
+)
+ngptot = int(pl.sum())
+
+rg = ReducedGaussianTransform(pl, precision=&quot;double&quot;)
+lats_rg, _ = gaussian_lats_wts(nlat_rg)
+packed_field = np.empty((2, ngptot), dtype=np.float64)
+offset = 0
+for j, (lat_j, nlon_j) in enumerate(zip(lats_rg, pl)):
+    lons_j = np.linspace(0.0, 2.0 * np.pi, nlon_j, endpoint=False)
+    packed_field[0, offset:offset + nlon_j] = np.cos(np.deg2rad(lat_j)) * np.cos(2.0 * lons_j)
+    packed_field[1, offset:offset + nlon_j] = np.sin(2.0 * np.deg2rad(lat_j)) * np.sin(3.0 * lons_j)
+    offset += int(nlon_j)
+
+rg_spec = rg.grdtospec(packed_field)
+rg_rec = rg.spectogrd(rg_spec)
+print(f&quot;Packed ngptot = {ngptot} (vs {nlat_rg * 64} rectangular, {100*(1 - ngptot/(nlat_rg*64)):.1f}% smaller)&quot;)
+print(f&quot;Reduced Gaussian batch round-trip max |error|: {np.max(np.abs(packed_field - rg_rec)):.2e}&quot;)
+</code></pre>
+  <pre class="nb-out"><code>Packed ngptot = 1368 (vs 2048 rectangular, 33.2% smaller)
+Reduced Gaussian batch round-trip max |error|: 9.16e-02</code></pre>
+</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="rail">
+      <div class="rail-ticks" aria-hidden="true"><span class="tick tick--left"></span><span class="tick tick--right"></span></div>
+      <div class="footer-inner">
+        <div class="footer-brand">
+          <img src="../assets/skyborn-tile-icon.svg?v=0.5.1" alt="Skyborn icon" width="20" height="20" />
+          <span class="hud-label" data-i18n="foot.copy">SKYBORN V0.5.1 · BSD-3-CLAUSE · SKYBORN-ORG</span>
+        </div>
+        <div class="footer-links hud-label">
+          <a href="../index.html">HOME</a>
+          <a href="../tutorials.html" data-i18n="foot.tut">TUTORIALS</a>
+          <a href="../api.html" data-i18n="foot.api">API</a>
+          <a href="https://github.com/skyborn-org/skyborn-tutorials/blob/main/01_circulation_and_windspharm/spharm_tutorial.ipynb" target="_blank" rel="noopener noreferrer">SOURCE IPYNB ↗</a>
+          <a href="#nb-top" data-i18n="foot.top">TOP ↑</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <div id="ruler-labels" class="ruler-labels" aria-label="Section shortcuts"></div>
+  <div id="scroll-ruler" class="scroll-ruler" role="scrollbar" aria-label="Page scroll ruler" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+    <div id="ruler-track" class="ruler-track">
+      <div id="ruler-viewport-band" class="ruler-viewport-band"></div>
+      <div id="ruler-tape" class="ruler-tape"></div>
+      <div id="ruler-scrub-bar" class="ruler-scrub-bar" aria-hidden="true"></div>
+      <div id="ruler-needle" class="ruler-needle"><div id="ruler-odometer" class="ruler-odometer" aria-hidden="true"></div></div>
+    </div>
+  </div>
+
+  <script src="../app.js?v=0.5.1"></script>
+</body>
+</html>

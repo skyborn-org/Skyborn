@@ -23,16 +23,17 @@ Version 0.5.0
 
 **Modular Architecture & Pure-Python Core**
 
-* **Modular Package Split under ``skyborn-org``**: Extracted compiled C,
-  Fortran, and Cython components into dedicated packages while preserving
-  100% API and import compatibility across all ``skyborn.*`` namespaces:
+* **Modular Package Split under ``skyborn-org``**: Extracted compiled
+  computational, spherical harmonic, and plotting backends into dedicated
+  packages while preserving 100% API and import compatibility across all
+  ``skyborn.*`` namespaces:
 
-  - ``skyborn-plot`` (``import skybornplot``): Pure-C Matplotlib plotting
-    engines (``curly_vector``, ``arrow_contour``, ``shadow_contourf``,
-    ``scatter``), seamlessly re-exported via ``skyborn.plot``.
-  - ``skyborn-spharm`` (``import skybornspharm``): Fortran/OpenMP
-    SPHEREPACK & reduced Gaussian spherical harmonic transforms, seamlessly
-    re-exported via ``skyborn.spharm``.
+  - ``skyborn-plot`` (``import skybornplot``): Matplotlib plotting engines
+    (``curly_vector``, ``arrow_contour``, ``shadow_contourf``, ``scatter``),
+    seamlessly re-exported via ``skyborn.plot``.
+  - ``skyborn-spharm`` (``import skybornspharm``): SPHEREPACK-compatible &
+    reduced Gaussian spherical harmonic transforms, seamlessly re-exported via
+    ``skyborn.spharm``.
   - ``skyborn-backend`` (``import skybornbackend``): Compiled computational
     kernels for ``skyborn.calc``, ``skyborn.interp``, and
     ``skyborn.gridfill``.

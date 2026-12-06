@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tutorials &amp; Gallery — Skyborn v0.5.1</title>
+  <meta name="description" content="Skyborn applied climate workflows, executed Jupyter notebooks, and Nature-grade Cartopy figure gallery." />
+  <link rel="icon" type="image/svg+xml" href="assets/skyborn-tile-icon.svg?v=0.5.1" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=Geist+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="styles.css?v=0.5.1" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('skyborn-theme');
+        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.setAttribute('data-theme', saved || (prefersDark ? 'dark' : 'light'));
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="rail topbar-inner">
+      <div class="topbar-left">
+        <a href="index.html" class="brand-cell" aria-label="Skyborn home">
+          <img src="assets/skyborn-tile-icon.svg?v=0.5.1" alt="Skyborn" width="26" height="26" />
+        </a>
+        <nav class="topbar-nav" aria-label="Primary navigation">
+          <a href="index.html" class="nav-link hud-label" data-en="HOME" data-zh="首页">HOME</a>
+          <a href="api.html" class="nav-link hud-label" data-en="API REFERENCE" data-zh="API 参考">API REFERENCE</a>
+          <a href="tutorials.html" class="nav-link hud-label is-active" data-en="TUTORIALS" data-zh="教程图库">TUTORIALS</a>
+          <a href="changelog.html" class="nav-link hud-label" data-en="CHANGELOG" data-zh="更新日志">CHANGELOG</a>
+        </nav>
+      </div>
+
+      <div class="topbar-right">
+        <div class="seg-group" role="group" aria-label="Language switcher">
+          <button type="button" id="lang-en" class="seg-btn hud-label is-active" data-lang="en">EN</button>
+          <button type="button" id="lang-zh" class="seg-btn hud-label" data-lang="zh">中文</button>
+        </div>
+        <button type="button" id="theme-toggle" class="tool-btn" aria-label="Toggle color theme" title="Toggle theme">
+          <span id="theme-icon" aria-hidden="true">◐</span>
+        </button>
+        <a class="github-cta hud-label" href="https://github.com/skyborn-org/skyborn-tutorials" target="_blank" rel="noopener noreferrer">
+          <span>TUTORIALS REPO</span>
+          <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section id="tut-top" class="section-band section-band--hero" data-anchor-label="TUTORIALS" data-anchor-label-zh="教程概览">
+      <div class="rail">
+        <div class="eyebrow-bar">
+          <span class="eyebrow-bar__left hud-label" data-i18n="tutpage.eye">TUTORIALS &amp; GALLERY</span>
+          <span class="eyebrow-bar__right hud-label" data-i18n="tutpage.eyeMeta">SKYBORN-TUTORIALS · ERA5 · GPCP</span>
+        </div>
+
+        <div class="section-body section-body--subpage">
+          <div class="section-head">
+            <h1 class="display-title" data-i18n="tutpage.title">Applied <span class="accent">climate workflows.</span></h1>
+            <p class="section-lead" data-i18n="tutpage.lead">Curated scientific notebooks pairing Skyborn computational cores with skyborn.plot publication figures.</p>
+          </div>
+
+          <div class="hairline-grid hairline-grid--two">
+            <article id="spharm" class="hairline-cell tut-cell">
+              <div class="tut-card-media">
+                <img src="assets/figures/spharm_f480_moisture_spectrum.png" alt="F480 Gaussian moisture spectrum and spherical harmonic transforms" loading="lazy" />
+              </div>
+              <div class="tut-cell__body">
+                <div class="cell-top">
+                  <span class="cell-badge">01 · SPHARM</span>
+                  <span class="cell-num hud-label">18 CELLS · F480</span>
+                </div>
+                <h2 class="cell-title" data-en="Spherical Harmonic Transforms (skyborn.spharm)" data-zh="球谐谱变换与高分辨率重网格 (skyborn.spharm)">Spherical Harmonic Transforms (skyborn.spharm)</h2>
+                <p class="cell-desc" data-en="Zero-copy S2N C-order transforms, F480 (960×1920) moisture spectra, T21/T42/T85 smoothing on 500 hPa geopotential, spectral regridding, vector calculus (getpsichi, getgrad), specintrp, and ReducedGaussianTransform." data-zh="演示零拷贝 S2N C-order 变换、F480 (960×1920) 水汽通量功率谱、500 hPa 位势高度 T21/T42/T85 截断平滑、谱重网格、getpsichi/getgrad 矢量计算与约化高斯网格。">Zero-copy S2N C-order transforms, F480 (960×1920) moisture spectra, T21/T42/T85 smoothing on 500 hPa geopotential, spectral regridding, vector calculus (getpsichi, getgrad), specintrp, and ReducedGaussianTransform.</p>
+                <a class="cell-link" href="tutorials/spharm_tutorial.html">READ INTERACTIVE TUTORIAL →</a>
+              </div>
+            </article>
+
+            <article id="windspharm" class="hairline-cell tut-cell">
+              <div class="tut-card-media">
+                <img src="assets/figures/windspharm_helmholtz.png" alt="200 hPa Helmholtz wind decomposition" loading="lazy" />
+              </div>
+              <div class="tut-cell__body">
+                <div class="cell-top">
+                  <span class="cell-badge">02 · WINDSPHARM</span>
+                  <span class="cell-num hud-label">16 CELLS · ERA5 200 HPA</span>
+                </div>
+                <h2 class="cell-title" data-en="Vector Wind Diagnostics (skyborn.windspharm)" data-zh="矢量风场球谐动力学诊断 (skyborn.windspharm)">Vector Wind Diagnostics (skyborn.windspharm)</h2>
+                <p class="cell-desc" data-en="200 hPa jet-stream curly vectors, vorticity/divergence, streamfunction &amp; velocity potential, Helmholtz decomposition, and Rossby wave source across spectral truncations." data-zh="基于真实 ERA5 200 hPa 风场计算急流弯曲矢量、涡度散度、流函数与速度势、Helmholtz 分解及不同截断阶数 Rossby 波源。">200 hPa jet-stream curly vectors, vorticity/divergence, streamfunction &amp; velocity potential, Helmholtz decomposition, and Rossby wave source across spectral truncations.</p>
+                <a class="cell-link" href="tutorials/windspharm_tutorial.html">READ INTERACTIVE TUTORIAL →</a>
+              </div>
+            </article>
+
+            <article id="mk" class="hairline-cell tut-cell">
+              <div class="tut-card-media">
+                <img src="assets/figures/mk_precipitation_trends_comparison.png" alt="Global GPCP precipitation Mann-Kendall trends" loading="lazy" />
+              </div>
+              <div class="tut-cell__body">
+                <div class="cell-top">
+                  <span class="cell-badge">03 · TRENDS</span>
+                  <span class="cell-num hud-label">10 CELLS · GPCP</span>
+                </div>
+                <h2 class="cell-title" data-en="Multidimensional Mann–Kendall Trends" data-zh="多维降水 Mann–Kendall 趋势检验">Multidimensional Mann–Kendall Trends</h2>
+                <p class="cell-desc" data-en="Real GPCP precipitation trends comparing Original, Hamed–Rao, Yue–Wang, and Seasonal Mann–Kendall tests with Theil–Sen slopes, four-method speedups, and display-thinned stippling." data-zh="基于真实 GPCP 降水资料对比 Original、Hamed–Rao、Yue–Wang 与季节性 Mann–Kendall 检验、Theil–Sen 斜率、四方法耗时基准及显著性打点。">Real GPCP precipitation trends comparing Original, Hamed–Rao, Yue–Wang, and Seasonal Mann–Kendall tests with Theil–Sen slopes, four-method speedups, and display-thinned stippling.</p>
+                <a class="cell-link" href="tutorials/mann_kendall_tutorial.html">READ INTERACTIVE TUTORIAL →</a>
+              </div>
+            </article>
+
+            <article id="gridfill" class="hairline-cell tut-cell">
+              <div class="tut-card-media">
+                <img src="assets/figures/gridfill_uv_reconstruction.png" alt="GridFill missing data wind reconstruction" loading="lazy" />
+              </div>
+              <div class="tut-cell__body">
+                <div class="cell-top">
+                  <span class="cell-badge">04 · GRIDFILL</span>
+                  <span class="cell-num hud-label">6 CELLS · POISSON</span>
+                </div>
+                <h2 class="cell-title" data-en="Poisson &amp; Spectral GridFill Workflows" data-zh="Poisson 与球谐缺测网格填充">Poisson &amp; Spectral GridFill Workflows</h2>
+                <p class="cell-desc" data-en="Reconstructs masked wind and GPCP precipitation swath gaps using skyborn.gridfill.xarray, paired with convergence diagnostics and reconstructed curly-vector fields." data-zh="演示利用 skyborn.gridfill.xarray 修复风场与 GPCP 降水缺测条带，包含收敛校验与重构风场矢量检验。">Reconstructs masked wind and GPCP precipitation swath gaps using skyborn.gridfill.xarray, paired with convergence diagnostics and reconstructed curly-vector fields.</p>
+                <a class="cell-link" href="tutorials/gridfill_tutorial.html">READ INTERACTIVE TUTORIAL →</a>
+              </div>
+            </article>
+
+            <article id="plot" class="hairline-cell tut-cell">
+              <div class="tut-card-media">
+                <img src="assets/figures/plot_gallery_curly_vector_calibrated.png" alt="Calibrated curly vectors with cross-panel ref_length_px" loading="lazy" />
+              </div>
+              <div class="tut-cell__body">
+                <div class="cell-top">
+                  <span class="cell-badge">05 · VISUALIZATION</span>
+                  <span class="cell-num hud-label">10 CELLS · SKYBORN.PLOT</span>
+                </div>
+                <h2 class="cell-title" data-en="Publication-Grade Atmospheric Plotting Gallery" data-zh="出版级大气科学绘图图库">Publication-Grade Atmospheric Plotting Gallery</h2>
+                <p class="cell-desc" data-en="Showcases cross-subplot ref_length_px curly_vector + curly_vector_key, arrow_contour + arrow_contour_clabel, shadow_contourf, display-thinned scatter, gradient_fill_between, and add_centered_axes." data-zh="全面展示跨子图 ref_length_px 弯曲矢量与比例尺、方向箭头等值线 arrow_contour、阴影等值线、屏幕抽稀打点与渐变填色。">Showcases cross-subplot ref_length_px curly_vector + curly_vector_key, arrow_contour + arrow_contour_clabel, shadow_contourf, display-thinned scatter, gradient_fill_between, and add_centered_axes.</p>
+                <a class="cell-link" href="tutorials/skyborn_plot_gallery.html">READ INTERACTIVE TUTORIAL →</a>
+              </div>
+            </article>
+
+            <article id="ecs" class="hairline-cell tut-cell">
+              <div class="tut-card-media">
+                <img src="assets/figures/ecs_constraints.png" alt="Emergent constraints posterior uncertainty reduction dashboard" loading="lazy" />
+              </div>
+              <div class="tut-cell__body">
+                <div class="cell-top">
+                  <span class="cell-badge">06 · CONSTRAINTS</span>
+                  <span class="cell-num hud-label">BAYESIAN PDF</span>
+                </div>
+                <h2 class="cell-title" data-en="Emergent Constraints &amp; Attribution" data-zh="涌现约束与气候归因分析">Emergent Constraints &amp; Attribution</h2>
+                <p class="cell-desc" data-en="Observational Bayesian PDFs and climate sensitivity uncertainty reduction notebooks available in the skyborn-tutorials repository." data-zh="基于观测约束的概率密度推断与气候敏感度不确定度量化分析笔记本，完整源码托管于 skyborn-tutorials 仓库。">Observational Bayesian PDFs and climate sensitivity uncertainty reduction notebooks available in the skyborn-tutorials repository.</p>
+                <a class="cell-link" href="https://github.com/skyborn-org/skyborn-tutorials/tree/main/02_trends_and_attribution" target="_blank" rel="noopener noreferrer">02_trends_and_attribution ↗</a>
+              </div>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="gallery" class="section-band" data-anchor-label="GALLERY" data-anchor-label-zh="图库精选">
+      <div class="rail">
+        <div class="rail-ticks" aria-hidden="true"><span class="tick tick--left"></span><span class="tick tick--right"></span></div>
+        <div class="eyebrow-bar">
+          <span class="eyebrow-bar__left hud-label">FEATURED FIGURES</span>
+          <span class="eyebrow-bar__right hud-label">REGRIDDING · ARROW CONTOURS · ROSSBY WAVE SOURCE · GRADIENT FILLS</span>
+        </div>
+        <div class="section-body">
+          <div class="split-grid">
+            <figure class="plate-frame">
+              <figcaption class="plate-caption hud-label">SPECTRAL REGRIDDING: F480 GAUSSIAN → 1°×1° REGULAR</figcaption>
+              <div class="plate-inner">
+                <img src="assets/figures/spharm_spectral_regrid_f480_to_1deg.png" alt="F480 to 1-degree spectral regridding comparison" loading="lazy" />
+              </div>
+            </figure>
+            <figure class="plate-frame">
+              <figcaption class="plate-caption hud-label">DIRECTIONAL ARROW CONTOURS (HORIZONTAL &amp; VERTICAL)</figcaption>
+              <div class="plate-inner">
+                <img src="assets/figures/plot_gallery_arrow_contour_circulation.png" alt="Directional arrow contour horizontal and vertical circulation" loading="lazy" />
+              </div>
+            </figure>
+            <figure class="plate-frame">
+              <figcaption class="plate-caption hud-label">200 HPA ROSSBY WAVE SOURCE &amp; TRUNCATIONS</figcaption>
+              <div class="plate-inner">
+                <img src="assets/figures/windspharm_rossby_wave_source_truncations.png" alt="200 hPa Rossby wave source across spectral truncations" loading="lazy" />
+              </div>
+            </figure>
+            <figure class="plate-frame">
+              <figcaption class="plate-caption hud-label">GRADIENT FILL ENVELOPE &amp; CENTERED AXES F480 IVT</figcaption>
+              <div class="plate-inner">
+                <img src="assets/figures/plot_gallery_gradient_fill_and_axes.png" alt="Gradient fill between and centered axes F480 IVT comparison" loading="lazy" />
+              </div>
+            </figure>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="rail">
+      <div class="rail-ticks" aria-hidden="true"><span class="tick tick--left"></span><span class="tick tick--right"></span></div>
+      <div class="footer-inner">
+        <div class="footer-brand">
+          <img src="assets/skyborn-tile-icon.svg?v=0.5.1" alt="Skyborn icon" width="20" height="20" />
+          <span class="hud-label" data-i18n="foot.copy">SKYBORN V0.5.1 · BSD-3-CLAUSE · SKYBORN-ORG</span>
+        </div>
+        <div class="footer-links hud-label">
+          <a href="index.html">HOME</a>
+          <a href="api.html" data-i18n="foot.api">API</a>
+          <a href="changelog.html" data-i18n="foot.chg">CHANGELOG</a>
+          <a href="https://github.com/skyborn-org/skyborn-tutorials" target="_blank" rel="noopener noreferrer">TUTORIALS REPO</a>
+          <a href="#tut-top" data-i18n="foot.top">TOP ↑</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <div id="ruler-labels" class="ruler-labels" aria-label="Section shortcuts"></div>
+  <div id="scroll-ruler" class="scroll-ruler" role="scrollbar" aria-label="Page scroll ruler" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+    <div id="ruler-track" class="ruler-track">
+      <div id="ruler-viewport-band" class="ruler-viewport-band"></div>
+      <div id="ruler-tape" class="ruler-tape"></div>
+      <div id="ruler-scrub-bar" class="ruler-scrub-bar" aria-hidden="true"></div>
+      <div id="ruler-needle" class="ruler-needle"><div id="ruler-odometer" class="ruler-odometer" aria-hidden="true"></div></div>
+    </div>
+  </div>
+
+  <script src="app.js?v=0.5.1"></script>
+</body>
+</html>

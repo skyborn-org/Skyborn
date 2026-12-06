@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>API Reference — Skyborn v0.5.1</title>
+  <meta name="description" content="Complete API reference for skyborn 0.5.1: calc, windspharm, spharm, plot, interp, gridfill, ROF, gradients, and cdo." />
+  <link rel="icon" type="image/svg+xml" href="assets/skyborn-tile-icon.svg?v=0.5.1" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=Geist+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="styles.css?v=0.5.1" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('skyborn-theme');
+        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.setAttribute('data-theme', saved || (prefersDark ? 'dark' : 'light'));
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="rail topbar-inner">
+      <div class="topbar-left">
+        <a href="index.html" class="brand-cell" aria-label="Skyborn home">
+          <img src="assets/skyborn-tile-icon.svg?v=0.5.1" alt="Skyborn" width="26" height="26" />
+        </a>
+        <nav class="topbar-nav" aria-label="Primary navigation">
+          <a href="index.html" class="nav-link hud-label" data-en="HOME" data-zh="首页">HOME</a>
+          <a href="api.html" class="nav-link hud-label is-active" data-en="API REFERENCE" data-zh="API 参考">API REFERENCE</a>
+          <a href="tutorials.html" class="nav-link hud-label" data-en="TUTORIALS" data-zh="教程图库">TUTORIALS</a>
+          <a href="changelog.html" class="nav-link hud-label" data-en="CHANGELOG" data-zh="更新日志">CHANGELOG</a>
+        </nav>
+      </div>
+
+      <div class="topbar-right">
+        <div class="seg-group" role="group" aria-label="Language switcher">
+          <button type="button" id="lang-en" class="seg-btn hud-label is-active" data-lang="en">EN</button>
+          <button type="button" id="lang-zh" class="seg-btn hud-label" data-lang="zh">中文</button>
+        </div>
+        <button type="button" id="theme-toggle" class="tool-btn" aria-label="Toggle color theme" title="Toggle theme">
+          <span id="theme-icon" aria-hidden="true">◐</span>
+        </button>
+        <a class="github-cta hud-label" href="https://github.com/skyborn-org/Skyborn" target="_blank" rel="noopener noreferrer">
+          <span>GITHUB</span>
+          <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section id="api-top" class="section-band section-band--hero" data-anchor-label="API" data-anchor-label-zh="API 概览">
+      <div class="rail">
+        <div class="eyebrow-bar">
+          <span class="eyebrow-bar__left hud-label" data-i18n="api.eye">API REFERENCE · V0.5.1</span>
+          <span class="eyebrow-bar__right hud-label" data-i18n="api.eyeMeta">9 SUBMODULES · PURE-PYTHON + RUST</span>
+        </div>
+
+        <div class="section-body section-body--subpage">
+          <div class="section-head">
+            <h1 class="display-title" data-i18n="api.title">Complete <span class="accent">API surface.</span></h1>
+            <p class="section-lead" data-i18n="api.lead">Authoritative reference for every public namespace in skyborn 0.5.1.</p>
+          </div>
+
+          <div class="api-toolbar">
+            <div class="api-pills">
+              <a class="api-pill" href="#spharm">spharm</a>
+              <a class="api-pill" href="#windspharm">windspharm</a>
+              <a class="api-pill" href="#calc">calc</a>
+              <a class="api-pill" href="#interp">interp</a>
+              <a class="api-pill" href="#gridfill">gridfill</a>
+              <a class="api-pill" href="#plot">plot</a>
+              <a class="api-pill" href="#rof">ROF</a>
+              <a class="api-pill" href="#gradients">gradients</a>
+              <a class="api-pill" href="#cdo">cdo</a>
+            </div>
+            <input id="api-filter" class="api-search" type="search" placeholder="Filter symbols (e.g. curly, CAPE, S2N)..." aria-label="Filter API symbols" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- skyborn.spharm -->
+    <section id="spharm" class="section-band" data-anchor-label="SPHARM" data-anchor-label-zh="球谐变换">
+      <div class="rail">
+        <div class="rail-ticks" aria-hidden="true"><span class="tick tick--left"></span><span class="tick tick--right"></span></div>
+        <div class="eyebrow-bar">
+          <span class="eyebrow-bar__left hud-label">01 / SKYBORN.SPHARM</span>
+          <span class="eyebrow-bar__right hud-label">BACKED BY SKYBORN-SPHARM (_SPHARM_RS)</span>
+        </div>
+        <div class="section-body">
+          <div class="api-card">
+            <div class="api-card__head">
+              <h2 class="api-card__title">skyborn.spharm.SpharmTransform / Spharmt</h2>
+              <span class="cell-badge">PURE RUST · FAER + RUSTFFT</span>
+            </div>
+            <div class="api-card__body">
+              <pre class="api-sig"><code>SpharmTransform(nlon, nlat, rsphere=6.3712e6, gridtype="regular", legfunc="stored", layout="c", precision="auto")</code></pre>
+              <p class="cell-desc" data-en="High-throughput spherical harmonic transforms on regular and Gaussian grids up to F480 (960×1920) with zero-copy C-order and South-to-North (S2N) support in native float32 and float64." data-zh="基于纯 Rust faer + rustfft 的高精度球谐变换，支持常规经纬与高斯网格（最高 F480 960×1920）、零拷贝 C-order、南向北（S2N）布局以及原生 float32/float64。">High-throughput spherical harmonic transforms on regular and Gaussian grids up to F480 (960×1920) with zero-copy C-order and South-to-North (S2N) support in native float32 and float64.</p>
+              <div class="api-symbol-list">
+                <div class="api-symbol-item"><strong>grdtospec(data, ntrunc=None) / spectogrd(dataspec)</strong><span>Scalar grid-to-spectral analysis and spectral-to-grid synthesis with optional triangular truncation.</span></div>
+                <div class="api-symbol-item"><strong>getvrtdivspec(ugrid, vgrid, ntrunc=None) / getuv(vrtspec, divspec)</strong><span>Vector wind spherical harmonic analysis to vorticity/divergence spectra and wind synthesis.</span></div>
+                <div class="api-symbol-item"><strong>getpsichi(ugrid, vgrid, ntrunc=None) / getgrad(chispec)</strong><span>Direct streamfunction (ψ) and velocity potential (χ) computation, plus scalar gradients on the sphere.</span></div>
+                <div class="api-symbol-item"><strong>specsmooth(data, smooth) / regrid(grdin, grdout, data, ...)</strong><span>Isotropic spectral smoothing and spectral regridding across regular, Gaussian, and reduced-Gaussian grids.</span></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="api-card">
+            <div class="api-card__head">
+              <h2 class="api-card__title">skyborn.spharm.ReducedGaussianTransform &amp; Utilities</h2>
+              <span class="cell-badge">O80 – O1280 PACKED GRIDS</span>
+            </div>
+            <div class="api-card__body">
+              <pre class="api-sig"><code>ReducedGaussianTransform(nloen, rsphere=6.3712e6, legfunc="stored", precision="auto")</code></pre>
+              <div class="api-symbol-list">
+                <div class="api-symbol-item"><strong>gaussian_lats_wts(nlat)</strong><span>Compute Gaussian latitudes (degrees) and quadrature weights.</span></div>
+                <div class="api-symbol-item"><strong>getspecindx(ntrunc) / legendre(lat, ntrunc)</strong><span>Spectral coefficient (m, n) index mappings and normalized associated Legendre polynomials.</span></div>
+                <div class="api-symbol-item"><strong>getgeodesicpts(m) / specintrp(lon, dataspec, ...)</strong><span>Icosahedral geodesic points and spectral interpolation at arbitrary coordinates.</span></div>
+                <div class="api-symbol-item"><strong>gridfill(data, ...) / GridFillPlan</strong><span>Spectral spherical-harmonic gap-filling plan for rectangular and packed reduced-Gaussian grids.</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- skyborn.windspharm -->
+    <section id="windspharm" class="section-band" data-anchor-label="WINDSPHARM" data-anchor-label-zh="风场分析">
+      <div class="rail">
+        <div class="rail-ticks" aria-hidden="true"><span class="tick tick--left"></span><span class="tick tick--right"></span></div>
+        <div class="eyebrow-bar">
+          <span class="eyebrow-bar__left hud-label">02 / SKYBORN.WINDSPHARM</span>
+          <span class="eyebrow-bar__right hud-label">STANDARD · XARRAY · REDUCED · TOOLS</span>
+        </div>
+        <div class="section-body">
+          <div class="api-card">
+            <div class="api-card__head">
+              <h2 class="api-card__title">skyborn.windspharm.{xarray, standard, reduced}.VectorWind</h2>
+              <span class="cell-badge">CF-AWARE &amp; NUMPY</span>
+            </div>
+            <div class="api-card__body">
+              <pre class="api-sig"><code>from skyborn.windspharm.xarray import VectorWind
+vw = VectorWind(u, v)  # Automatically handles S2N/N2S latitude ordering and coordinates</code></pre>
+              <div class="api-symbol-list">
+                <div class="api-symbol-item"><strong>vorticity() / divergence() / absolutevorticity()</strong><span>Relative vorticity, horizontal divergence, and absolute vorticity (ζ + f).</span></div>
+                <div class="api-symbol-item"><strong>streamfunction() / velocitypotential() / sfvp()</strong><span>Scalar streamfunction (ψ) and velocity potential (χ) with single-pass sfvp().</span></div>
+                <div class="api-symbol-item"><strong>helmholtz() / nondivergentcomponent() / irrotationalcomponent()</strong><span>Full Helmholtz decomposition into rotational and divergent horizontal wind components.</span></div>
+                <div class="api-symbol-item"><strong>rossbywavesource() / planetaryvorticity() / truncate(field, truncation)</strong><span>200 hPa Rossby wave source diagnostics, planetary vorticity, and spectral truncation.</span></div>
+                <div class="api-symbol-item"><strong>ReducedVectorWind(u_packed, v_packed, nloen=...)</strong><span>Native packed reduced-Gaussian vector wind diagnostics without rectangular grid inflation.</span></div>
+                <div class="api-symbol-item"><strong>tools.{prep_data, recover_data, order_latdim, reverse_latdim}</strong><span>Multidimensional dimension reshaping and north-to-south latitude alignment utilities.</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- skyborn.calc -->
+    <section id="calc" class="section-band" data-anchor-label="CALC" data-anchor-label-zh="气候统计">
+      <div class="rail">
+        <div class="rail-ticks" aria-hidden="true"><span class="tick tick--left"></span><span class="tick tick--right"></span></div>
+        <div class="eyebrow-bar">
+          <span class="eyebrow-bar__left hud-label">03 / SKYBORN.CALC</span>
+          <span class="eyebrow-bar__right hud-label">BACKED BY SKYBORN-BACKEND (_BACKEND_RS)</span>
+        </div>
+        <div class="section-body">
+          <div class="api-card">
+            <div class="api-card__head">
+              <h2 class="api-card__title">Mann–Kendall Trends, Causality &amp; Statistical Regression</h2>
+              <span class="cell-badge">RAYON BATCH KERNELS</span>
+            </div>
+            <div class="api-card__body">
+              <div class="api-symbol-list">
+                <div class="api-symbol-item"><strong>mann_kendall_test / mann_kendall_multidim / mann_kendall_xarray</strong><span>10 MK test families (original, hamed_rao, yue_wang, seasonal, correlated_seasonal, multivariate, regional, pre_whitening, trend_free_pre_whitening, partial) + Theil–Sen slopes.</span></div>
+                <div class="api-symbol-item"><strong>linear_regression / spatial_correlation / pearson / spearman / kendall</strong><span>Vectorized spatial slope, p-value, and rank/linear climate index correlation workflows.</span></div>
+                <div class="api-symbol-item"><strong>liang_causality / granger_causality / Surrogate / phaseran / sm_ar1_sim</strong><span>Liang–Kleeman information flow, Granger causality, and phase/AR(1) surrogate significance testing.</span></div>
+                <div class="api-symbol-item"><strong>gaussian_pdf / emergent_constraint_posterior / emergent_constraint_prior</strong><span>Bayesian emergent constraint PDFs and observational uncertainty reduction utilities.</span></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="api-card">
+            <div class="api-card__head">
+              <h2 class="api-card__title">Atmospheric Thermodynamics, Tropopause &amp; Growth Rates</h2>
+              <span class="cell-badge">1.57M PROFILES/S</span>
+            </div>
+            <div class="api-card__body">
+              <div class="api-symbol-list">
+                <div class="api-symbol-item"><strong>GPI.{potential_intensity, pi_log_decomposition}</strong><span>Tropical cyclone potential intensity (vmax, pmin, ifl, t0, otl) and Wing et al. (2015) log decomposition.</span></div>
+                <div class="api-symbol-item"><strong>cape.{calculate_cape_cin, cape_grid, most_unstable_cape_cin_grid}</strong><span>1D profile and 3D gridded CAPE/CIN diagnostics in Pure Rust.</span></div>
+                <div class="api-symbol-item"><strong>dcape.calculate_dcape / srh.{calculate_storm_relative_helicity, srh_grid}</strong><span>Downdraft CAPE and storm-relative helicity across multi-level atmospheric grids.</span></div>
+                <div class="api-symbol-item"><strong>ventilation.{ventilation_index, ventilated_pi, genesis_potential_index}</strong><span>Chavas, Camargo &amp; Tippett (2025) tropical cyclone ventilation index suite.</span></div>
+                <div class="api-symbol-item"><strong>troposphere.{trop_wmo, trop_wmo_profile}</strong><span>WMO thermal tropopause pressure/height detection for profiles and ND fields.</span></div>
+                <div class="api-symbol-item"><strong>growth_rate.{baroc_growth_rate, barot_growth_rate} &amp; geostrophic_wind</strong><span>Chemke-style baroclinic/barotropic normal-mode growth rates and geostrophic wind components.</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- skyborn.interp & gridfill -->
+    <section id="interp" class="section-band" data-anchor-label="INTERP & FILL" data-anchor-label-zh="插值与填充">
+      <div class="rail">
+        <div class="rail-ticks" aria-hidden="true"><span class="tick tick--left"></span><span class="tick tick--right"></span></div>
+        <div class="eyebrow-bar">
+          <span class="eyebrow-bar__left hud-label">04 / SKYBORN.INTERP &amp; GRIDFILL</span>
+          <span class="eyebrow-bar__right hud-label">REGRIDDING · HYBRID-P · POISSON</span>
+        </div>
+        <div class="section-body">
+          <div class="api-card" id="gridfill">
+            <div class="api-card__head">
+              <h2 class="api-card__title">skyborn.interp &amp; skyborn.gridfill</h2>
+              <span class="cell-badge">PURE RUST C-ORDER</span>
+            </div>
+            <div class="api-card__body">
+              <div class="api-symbol-list">
+                <div class="api-symbol-item"><strong>Grid / NearestRegridder / BilinearRegridder / ConservativeRegridder</strong><span>High-throughput horizontal regridding objects plus xarray-native <code>regrid_dataset</code>.</span></div>
+                <div class="api-symbol-item"><strong>interp_hybrid_to_pressure / interp_sigma_to_hybrid / interp_to_isentropic</strong><span>Hybrid-sigma to pressure/isentropic vertical coordinate remapping with <code>pressure_at_hybrid_levels</code>.</span></div>
+                <div class="api-symbol-item"><strong>rcm2points / rcm2rgrid / rgrid2rcm / grid_to_triple / triple_to_grid</strong><span>Curvilinear WRF/RCM regional grid interpolation and unstructured triple remapping.</span></div>
+                <div class="api-symbol-item"><strong>skyborn.gridfill.{fill, xarray.fill, xarray.fill_multiple}</strong><span>Physically consistent 2D Poisson relaxation solver for cyclic/non-cyclic atmospheric gap filling.</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- skyborn.plot -->
+    <section id="plot" class="section-band" data-anchor-label="PLOT" data-anchor-label-zh="可视化绘图">
+      <div class="rail">
+        <div class="rail-ticks" aria-hidden="true"><span class="tick tick--left"></span><span class="tick tick--right"></span></div>
+        <div class="eyebrow-bar">
+          <span class="eyebrow-bar__left hud-label">05 / SKYBORN.PLOT</span>
+          <span class="eyebrow-bar__right hud-label">BACKED BY SKYBORN-PLOT (_PLOT_RS)</span>
+        </div>
+        <div class="section-body">
+          <div class="api-card">
+            <div class="api-card__head">
+              <h2 class="api-card__title">skyborn.plot — Publication-Grade Atmospheric Plotting</h2>
+              <span class="cell-badge">NCL-STYLE + CARTOPY</span>
+            </div>
+            <div class="api-card__body">
+              <div class="api-symbol-list">
+                <div class="api-symbol-item"><strong>curly_vector / curly_vector_key</strong><span>NCL-style curved streamline integration over regular, curvilinear (WRF), Cartopy, and cross-section axes with cross-panel <code>ref_length_px</code> scaling.</span></div>
+                <div class="api-symbol-item"><strong>arrow_contour / arrow_contour_clabel</strong><span>Directional contour lines with swept or open arrowheads aligned to circulation sign.</span></div>
+                <div class="api-symbol-item"><strong>scatter(ax, x, y, where=mask, density=...)</strong><span>Display-space-thinned stippling for significance masks on maps and pressure-latitude cross-sections.</span></div>
+                <div class="api-symbol-item"><strong>shadow_contourf / gradient_fill_between</strong><span>Layered shadowed filled contours and smooth clipped gradient fills between time series.</span></div>
+                <div class="api-symbol-item"><strong>add_equal_axes / add_centered_axes / createFigure</strong><span>Geometry-exact colorbar and multi-panel shared colorbar axes layout helpers.</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ROF, gradients, cdo -->
+    <section id="rof" class="section-band" data-anchor-label="ROF & CDO" data-anchor-label-zh="归因与梯度">
+      <div class="rail">
+        <div class="rail-ticks" aria-hidden="true"><span class="tick tick--left"></span><span class="tick tick--right"></span></div>
+        <div class="eyebrow-bar">
+          <span class="eyebrow-bar__left hud-label">06 / SKYBORN.ROF · GRADIENTS · CDO</span>
+          <span class="eyebrow-bar__right hud-label">ATTRIBUTION · FINITE DIFF · CLI</span>
+        </div>
+        <div class="section-body">
+          <div class="api-card" id="gradients">
+            <div class="api-card__head">
+              <h2 class="api-card__title">skyborn.ROF &amp; skyborn.gradients</h2>
+              <span class="cell-badge">ATTRIBUTION &amp; DIFF</span>
+            </div>
+            <div class="api-card__body">
+              <div class="api-symbol-list">
+                <div class="api-symbol-item"><strong>skyborn.ROF.AttributionModel (ols / tls)</strong><span>Regularized Optimal Fingerprinting attribution models with Allen &amp; Stott / Ribes covariance estimators.</span></div>
+                <div class="api-symbol-item"><strong>skyborn.ROF.{PreProcess, calculate_uncertainty, all_trends}</strong><span>Fingerprint preprocessing, covariance shrinkage (<code>creg</code>), and Monte Carlo trend uncertainty.</span></div>
+                <div class="api-symbol-item"><strong>calculate_gradient / calculate_meridional_gradient</strong><span>Centered/one-sided finite-difference spatial gradients along arbitrary axes.</span></div>
+                <div class="api-symbol-item"><strong>calculate_zonal_gradient / calculate_vertical_gradient</strong><span>Spherical cos(φ)-scaled zonal gradients and pressure-coordinate vertical gradients.</span></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="api-card" id="cdo">
+            <div class="api-card__head">
+              <h2 class="api-card__title">skyborn.cdo (Optional [cdo] Extra)</h2>
+              <span class="cell-badge">BUNDLED CDO BINARY</span>
+            </div>
+            <div class="api-card__body">
+              <pre class="api-sig"><code>from skyborn.cdo import Cdo, CdoError, get_cdo_path, get_cdo_version</code></pre>
+              <p class="cell-desc" data-en="Install via pip install &quot;skyborn[cdo]&quot; on Linux x86_64, macOS arm64, or Windows AMD64 for a self-contained Climate Data Operators binary." data-zh="在 Linux x86_64、macOS arm64 或 Windows AMD64 上通过 pip install &quot;skyborn[cdo]&quot; 即可直接调用内置 CDO 二进制工具。">Install via <code>pip install "skyborn[cdo]"</code> on Linux x86_64, macOS arm64, or Windows AMD64 for a self-contained Climate Data Operators binary.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="rail">
+      <div class="rail-ticks" aria-hidden="true"><span class="tick tick--left"></span><span class="tick tick--right"></span></div>
+      <div class="footer-inner">
+        <div class="footer-brand">
+          <img src="assets/skyborn-tile-icon.svg?v=0.5.1" alt="Skyborn icon" width="20" height="20" />
+          <span class="hud-label" data-i18n="foot.copy">SKYBORN V0.5.1 · BSD-3-CLAUSE · SKYBORN-ORG</span>
+        </div>
+        <div class="footer-links hud-label">
+          <a href="index.html">HOME</a>
+          <a href="tutorials.html" data-i18n="foot.tut">TUTORIALS</a>
+          <a href="changelog.html" data-i18n="foot.chg">CHANGELOG</a>
+          <a href="https://github.com/skyborn-org/Skyborn" target="_blank" rel="noopener noreferrer">GITHUB</a>
+          <a href="#api-top" data-i18n="foot.top">TOP ↑</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <div id="ruler-labels" class="ruler-labels" aria-label="Section shortcuts"></div>
+  <div id="scroll-ruler" class="scroll-ruler" role="scrollbar" aria-label="Page scroll ruler" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+    <div id="ruler-track" class="ruler-track">
+      <div id="ruler-viewport-band" class="ruler-viewport-band"></div>
+      <div id="ruler-tape" class="ruler-tape"></div>
+      <div id="ruler-scrub-bar" class="ruler-scrub-bar" aria-hidden="true"></div>
+      <div id="ruler-needle" class="ruler-needle"><div id="ruler-odometer" class="ruler-odometer" aria-hidden="true"></div></div>
+    </div>
+  </div>
+
+  <script src="app.js?v=0.5.1"></script>
+</body>
+</html>
