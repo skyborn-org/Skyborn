@@ -12,6 +12,7 @@ General interpolation formulations adapted for atmospheric datasets.
 
 from __future__ import annotations
 
+import math
 import typing
 import warnings
 
@@ -265,8 +266,8 @@ def _interp_to_isentropic_fortran_corder(
     interp_axis = data.dims.index(lev_dim)
     shape_before = data.shape[:interp_axis]
     shape_after = data.shape[interp_axis + 1 :]
-    nouter = int(np.prod(shape_before, dtype=np.int64)) if shape_before else 1
-    ninner = int(np.prod(shape_after, dtype=np.int64)) if shape_after else 1
+    nouter = math.prod(shape_before)
+    ninner = math.prod(shape_after)
     nlev = data.shape[interp_axis]
     ntheta = theta_levels.size
 
@@ -287,7 +288,9 @@ def _interp_to_isentropic_fortran_corder(
         nlev,
         ninner,
     )
-    output_values[output_values == spvl] = np.nan
+    spvl_mask = output_values == spvl
+    if spvl_mask.any():
+        output_values[spvl_mask] = np.nan
     output_values = _restore_compiled_interp_output_dtype(output_values, data)
 
     dims = tuple(
@@ -544,10 +547,14 @@ def interp_pressure_1d(
     if target_pressure_array.size == 0:
         return wrap_pressure_interp_output(result)
 
-    input_missing_mask = pressure_interp_missing_mask(
-        data_array
-    ) | pressure_interp_missing_mask(source_pressure_array)
-    valid_source_pressure = source_pressure_array[~input_missing_mask]
+    data_missing_mask = pressure_interp_missing_mask(data_array)
+    source_missing_mask = pressure_interp_missing_mask(source_pressure_array)
+    input_missing_mask = data_missing_mask | source_missing_mask
+    valid_source_pressure = (
+        source_pressure_array[~input_missing_mask]
+        if input_missing_mask.any()
+        else source_pressure_array
+    )
     if valid_source_pressure.size < 2:
         raise ValueError(
             "interp_pressure_1d requires at least two valid input levels after "
@@ -557,7 +564,12 @@ def interp_pressure_1d(
     require_strict_monotonic_pressure("`source_pressure`", valid_source_pressure)
 
     output_missing_mask = pressure_interp_missing_mask(target_pressure_array)
-    valid_target_pressure = target_pressure_array[~output_missing_mask]
+    has_output_missing = bool(output_missing_mask.any())
+    valid_target_pressure = (
+        target_pressure_array[~output_missing_mask]
+        if has_output_missing
+        else target_pressure_array
+    )
     require_strict_monotonic_pressure("`target_pressure`", valid_target_pressure)
 
     if abs(linlog) != 1:
@@ -569,13 +581,19 @@ def interp_pressure_1d(
     if valid_target_pressure.size == 0:
         return wrap_pressure_interp_output(result)
 
-    source_pressure_work = np.array(source_pressure_array, dtype=np.float64, copy=True)
-    data_work = np.array(data_array, dtype=np.float64, copy=True)
-    target_pressure_work = np.array(valid_target_pressure, dtype=np.float64, copy=True)
-    source_pressure_work[pressure_interp_missing_mask(source_pressure_work)] = (
-        _PRESSURE_INTERP_SPVL
-    )
-    data_work[pressure_interp_missing_mask(data_work)] = _PRESSURE_INTERP_SPVL
+    if source_missing_mask.any():
+        source_pressure_work = np.where(
+            source_missing_mask, _PRESSURE_INTERP_SPVL, source_pressure_array
+        )
+    else:
+        source_pressure_work = np.ascontiguousarray(
+            source_pressure_array, dtype=np.float64
+        )
+    if data_missing_mask.any():
+        data_work = np.where(data_missing_mask, _PRESSURE_INTERP_SPVL, data_array)
+    else:
+        data_work = np.ascontiguousarray(data_array, dtype=np.float64)
+    target_pressure_work = np.ascontiguousarray(valid_target_pressure, dtype=np.float64)
 
     output_valid, ier = _dinterp_pressure_1d(
         source_pressure_work,
@@ -585,7 +603,11 @@ def interp_pressure_1d(
         _PRESSURE_INTERP_SPVL,
     )
     output_valid = np.asarray(output_valid, dtype=np.float64)
-    output_valid[output_valid == _PRESSURE_INTERP_SPVL] = output_missing
+    spvl_mask = output_valid == _PRESSURE_INTERP_SPVL
+    if spvl_mask.any():
+        if not output_valid.flags.writeable:
+            output_valid = output_valid.copy()
+        output_valid[spvl_mask] = output_missing
 
     if ier != 0:
         raise RuntimeError(
@@ -593,8 +615,10 @@ def interp_pressure_1d(
             "requested pressure interpolation"
         )
 
-    result[~output_missing_mask] = output_valid
-    return wrap_pressure_interp_output(result)
+    if has_output_missing:
+        result[~output_missing_mask] = output_valid
+        return wrap_pressure_interp_output(result)
+    return wrap_pressure_interp_output(output_valid)
 
 
 def pressure_at_hybrid_levels(
@@ -995,8 +1019,8 @@ def _geopotential_height_hybrid_corder(
     shape_after = temperature.shape[interp_axis + 1 :]
     lead_dims = temperature.dims[:interp_axis] + temperature.dims[interp_axis + 1 :]
     lead_shape = shape_before + shape_after
-    nouter = int(np.prod(shape_before, dtype=np.int64)) if shape_before else 1
-    ninner = int(np.prod(shape_after, dtype=np.int64)) if shape_after else 1
+    nouter = math.prod(shape_before)
+    ninner = math.prod(shape_after)
     nlev = temperature.shape[interp_axis]
     base_template = temperature.isel({lev_dim: 0}, drop=True)
     raw_temperature = temperature.data
@@ -1123,9 +1147,10 @@ def _pre_interp_multidim(
     """
     # replace missing_val with np.nan
     if missing_val is not None:
-        data_in = _with_dataarray_metadata(
-            data_in, np.where(data_in.values == missing_val, np.nan, data_in.values)
-        )
+        vals = data_in.values
+        mask = vals == missing_val
+        if mask.any():
+            data_in = _with_dataarray_metadata(data_in, np.where(mask, np.nan, vals))
 
     # add cyclic points and create new data array
     if cyclic:
@@ -1165,9 +1190,10 @@ def _post_interp_multidim(data_in, missing_val):
        The data input with np.nan values replaced with missing_val
     """
     if missing_val is not None:
-        data_in = _with_dataarray_metadata(
-            data_in, np.where(np.isnan(data_in.values), missing_val, data_in.values)
-        )
+        vals = data_in.values
+        mask = np.isnan(vals)
+        if mask.any():
+            data_in = _with_dataarray_metadata(data_in, np.where(mask, missing_val, vals))
 
     return data_in
 
@@ -1298,7 +1324,7 @@ def _vinth2p_varflg(variable: str) -> int:
 def _compiled_interp_output_dtype(data: xr.DataArray) -> np.dtype:
     """Return the public result dtype while the compiled kernels stay float64."""
 
-    dtype = np.dtype(np.asarray(data.data).dtype)
+    dtype = np.dtype(data.dtype)
     if np.issubdtype(dtype, np.floating):
         if dtype.itemsize <= np.dtype(np.float32).itemsize:
             return np.dtype(np.float32)
@@ -1326,23 +1352,27 @@ def _compiled_float64_vector(values) -> np.ndarray:
 def _compiled_float64_flat(values) -> np.ndarray:
     """Materialize a contiguous 1D float64 buffer for the compiled boundary."""
 
-    return np.ascontiguousarray(np.asarray(values, dtype=np.float64)).reshape(-1)
+    return np.ascontiguousarray(values, dtype=np.float64).reshape(-1)
 
 
 def _compiled_float64_flat_with_missing(values, spvl: float) -> np.ndarray:
     """Materialize a C-order float64 buffer with NaNs converted to ``spvl``."""
 
-    flat = _compiled_float64_flat(values)
-    if np.isnan(flat).any():
-        flat = flat.copy()
-        flat[np.isnan(flat)] = spvl
+    arr = np.asarray(values)
+    can_mutate = not (arr.dtype == np.float64 and arr.flags.c_contiguous)
+    flat = _compiled_float64_flat(arr)
+    nan_mask = np.isnan(flat)
+    if nan_mask.any():
+        if not can_mutate:
+            flat = flat.copy()
+        flat[nan_mask] = spvl
     return flat
 
 
 def _compiled_float64_columns(values, ncol: int, nlev: int) -> np.ndarray:
     """Materialize a Fortran-ordered float64 (nlev, ncol) matrix for kernels."""
 
-    return np.asfortranarray(np.asarray(values, dtype=np.float64).reshape(ncol, nlev).T)
+    return np.ascontiguousarray(values, dtype=np.float64).reshape(ncol, nlev).T
 
 
 def _compiled_float64_output(shape, order: str = "F") -> np.ndarray:
@@ -1555,9 +1585,8 @@ def _interp_hybrid_to_pressure_corder(
     shape_after = data.shape[interp_axis + 1 :]
     lead_dims = data.dims[:interp_axis] + data.dims[interp_axis + 1 :]
     lead_shape = shape_before + shape_after
-    nouter = int(np.prod(shape_before, dtype=np.int64)) if shape_before else 1
-    ninner = int(np.prod(shape_after, dtype=np.int64)) if shape_after else 1
-    nlevi = data.shape[interp_axis]
+    nouter = math.prod(shape_before)
+    ninner = math.prod(shape_after)
     nlevo = new_levels.size
     raw_data_flat = (
         raw_data.reshape(-1)
@@ -1565,7 +1594,10 @@ def _interp_hybrid_to_pressure_corder(
         else _compiled_float64_flat(raw_data)
     )
 
+    base_template = data.isel({lev_dim: 0}, drop=True)
     ps_flat = _as_c_contiguous_compiled_flat(ps, lead_dims, lead_shape)
+    if ps_flat is None:
+        ps_flat = _as_broadcast_float64_flat(ps, base_template)
     if ps_flat is None or not np.isfinite(ps_flat).all():
         return None
 
@@ -1573,12 +1605,6 @@ def _interp_hybrid_to_pressure_corder(
     hybm_values = _compiled_float64_vector(hybm.data)
     new_level_values = _compiled_float64_vector(new_levels)
     intyp = _vinth2p_intyp(method)
-    base_template = data.isel({lev_dim: 0}, drop=True)
-
-    output_values = _compiled_float64_output(
-        (*shape_before, nlevo, *shape_after), order="C"
-    )
-    output_flat = output_values.reshape(-1)
 
     if extrapolate:
         varflg = _vinth2p_varflg(variable)
@@ -1596,6 +1622,10 @@ def _interp_hybrid_to_pressure_corder(
                 phi_flat = _as_broadcast_float64_flat(phi_sfc, base_template)
             if tbot_flat is None or phi_flat is None:
                 return None
+        output_values = _compiled_float64_output(
+            (*shape_before, nlevo, *shape_after), order="C"
+        )
+        output_flat = output_values.reshape(-1)
         _dvinth2p_ecmwf_nodes_corder_pa_into(
             raw_data_flat,
             output_flat,
@@ -1614,6 +1644,10 @@ def _interp_hybrid_to_pressure_corder(
             phi_flat,
         )
     else:
+        output_values = _compiled_float64_output(
+            (*shape_before, nlevo, *shape_after), order="C"
+        )
+        output_flat = output_values.reshape(-1)
         _dvinth2p_nodes_corder_pa_into(
             raw_data_flat,
             output_flat,
@@ -1629,7 +1663,9 @@ def _interp_hybrid_to_pressure_corder(
             ninner,
         )
 
-    output_values[output_values == _SPVL] = np.nan
+    spvl_mask = output_values == _SPVL
+    if spvl_mask.any():
+        output_values[spvl_mask] = np.nan
     return _build_vinth2p_output(
         data=data,
         interp_axis=interp_axis,
@@ -1683,13 +1719,15 @@ def _interp_hybrid_to_pressure(
     nlevi = data_view.shape[-1]
     nlevo = new_levels.size
     lead_shape = data_view.shape[:-1]
-    ncol = int(np.prod(lead_shape, dtype=np.int64)) if lead_shape else 1
+    ncol = math.prod(lead_shape)
 
     data_columns = _compiled_float64_columns(data_view.data, ncol=ncol, nlev=nlevi)
     ps_columns = _compiled_float64_flat(
         ps.broadcast_like(base_template).transpose(*lead_dims).data
     )
-    ps_columns = np.where(np.isfinite(ps_columns), ps_columns, _SPVL)
+    ps_finite = np.isfinite(ps_columns)
+    if not ps_finite.all():
+        ps_columns = np.where(ps_finite, ps_columns, _SPVL)
 
     hyam_values = _compiled_float64_vector(hyam.data)
     hybm_values = _compiled_float64_vector(hybm.data)
@@ -1768,7 +1806,9 @@ def _interp_hybrid_to_pressure(
             )
 
     output_values = output_columns.T.reshape((*lead_shape, nlevo))
-    output_values[output_values == _SPVL] = np.nan
+    spvl_mask = output_values == _SPVL
+    if spvl_mask.any():
+        output_values[spvl_mask] = np.nan
     output_values = _restore_compiled_interp_output_dtype(output_values, data)
 
     coords = {k: v for k, v in base_template.coords.items()}
@@ -1836,7 +1876,7 @@ def _interp_sigma_to_hybrid(
     nlevi = data_view.shape[-1]
     nlevo = sigma_target_view.shape[0]
     lead_shape = data_view.shape[:-1]
-    ncol = int(np.prod(lead_shape, dtype=np.int64)) if lead_shape else 1
+    ncol = math.prod(lead_shape)
 
     data_columns = _compiled_float64_columns(data_view.data, ncol=ncol, nlev=nlevi)
     sigma_target_columns = np.asfortranarray(
@@ -1871,7 +1911,9 @@ def _interp_sigma_to_hybrid(
         )
 
     output_values = output_columns.T.reshape((*lead_shape, nlevo))
-    output_values[output_values == _SPVL] = np.nan
+    spvl_mask = output_values == _SPVL
+    if spvl_mask.any():
+        output_values[spvl_mask] = np.nan
     output_values = _restore_compiled_interp_output_dtype(output_values, data)
 
     coords = {k: v for k, v in base_template.coords.items()}
@@ -1916,8 +1958,8 @@ def _interp_sigma_to_hybrid_corder(
     shape_after = data.shape[interp_axis + 1 :]
     lead_dims = data.dims[:interp_axis] + data.dims[interp_axis + 1 :]
     lead_shape = shape_before + shape_after
-    nouter = int(np.prod(shape_before, dtype=np.int64)) if shape_before else 1
-    ninner = int(np.prod(shape_after, dtype=np.int64)) if shape_after else 1
+    nouter = math.prod(shape_before)
+    ninner = math.prod(shape_after)
     nlevi = data.shape[interp_axis]
     nlevo = hyam.shape[0]
     base_template = data.isel({lev_dim: 0}, drop=True)
@@ -1957,7 +1999,9 @@ def _interp_sigma_to_hybrid_corder(
         nlevi=nlevi,
     )
 
-    output_values[output_values == _SPVL] = np.nan
+    spvl_mask = output_values == _SPVL
+    if spvl_mask.any():
+        output_values[spvl_mask] = np.nan
     output_values = _restore_compiled_interp_output_dtype(output_values, data)
     coords = {k: v for k, v in base_template.coords.items()}
     coords["hlev"] = _dimension_coord_or_default(hyam, hyam.dims[0], output_dim="hlev")

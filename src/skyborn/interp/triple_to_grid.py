@@ -6,14 +6,17 @@ import xarray as xr
 from dask.array.core import map_blocks
 
 from .errors import ChunkError, CoordinateError, DimensionError
+from skybornbackend.interp.fortran import grid2triple as _grid2triple_backend
+from skybornbackend.interp.fortran import triple2grid as _triple2grid_backend
 from skybornbackend.interp.fortran.grid2triple import grid2triple as grid2triple_fort
 from skybornbackend.interp.fortran.triple2grid import triple2grid1
+
+_grid2triple_c_in = getattr(_grid2triple_backend, "grid2triple_c_in", None)
+_triple2grid1_batch = getattr(_triple2grid_backend, "triple2grid1_batch", None)
 from .missing_values import (
     complex_dtypes,
     float_dtypes,
-    fort2py_msg,
     msg_dtype,
-    py2fort_msg,
 )
 
 supported_types = typing.Union[xr.DataArray, np.ndarray]
@@ -32,46 +35,33 @@ def _default_missing_value_for_dtype(ndtype):
 
 
 def _grid_to_triple(x, y, z, msg_py):
-    # Transpose z before Fortran function call
-    z = np.transpose(z, axes=(1, 0))
     ndtype = z.dtype.type
     msg_fort = msg_dtype[ndtype]
     if msg_py is None:
         msg_py = _default_missing_value_for_dtype(ndtype)
 
-    # Avoid the generic missing-value conversion path when the data is already
-    # compatible with the Fortran sentinel contract. This saves an extra full
-    # scan plus the restore pass on the transposed input.
-    needs_restore = False
-    if ndtype in float_dtypes or ndtype in complex_dtypes:
-        msg_is_nan = bool(np.isnan(msg_py))
-    else:
-        msg_is_nan = False
+    msg_is_nan = (
+        ndtype in float_dtypes or ndtype in complex_dtypes
+    ) and bool(np.isnan(msg_py))
 
+    # Sanitize missing values on the original layout before transposing so that
+    # C-order inputs stay sequential during the scan, become F-order views after
+    # transpose for zero-copy Rust borrows, and never mutate caller buffers.
+    z_work = z
     if msg_is_nan:
-        if np.isnan(z).any():
-            z, msg_py, msg_fort = py2fort_msg(z, msg_py=msg_py, msg_fort=msg_fort)
-            needs_restore = True
+        mask = np.isnan(z)
+        if mask.any():
+            z_work = np.where(mask, msg_fort, z)
     elif msg_py != msg_fort:
-        if (z == msg_py).any():
-            z, msg_py, msg_fort = py2fort_msg(z, msg_py=msg_py, msg_fort=msg_fort)
-            needs_restore = True
+        mask = z == msg_py
+        if mask.any():
+            z_work = np.where(mask, msg_fort, z)
 
-    # Fortran call
-    # num_elem is the total number of elements from beginning of each column in the array,
-    # which are non missing-value
-    out, num_elem = grid2triple_fort(x, y, z, msg_fort)
+    z_t = np.transpose(z_work, axes=(1, 0))
+    out, num_elem = grid2triple_fort(x, y, z_t, msg_fort)
 
-    # Transpose output to correct dimension order before returning it to outer wrapper
-    # As well as get rid of indices corresponding to missing values
-    out = np.asarray(out)[:num_elem, :].T
-
-    # Only the input grid can contain the temporary Fortran sentinel. The packed
-    # triple output excludes missing cells, so restoring `out` is unnecessary.
-    if needs_restore:
-        fort2py_msg(z, msg_fort=msg_fort, msg_py=msg_py)
-
-    return out
+    # Transpose output to correct dimension order and trim unused tail.
+    return np.asarray(out)[:num_elem, :].T
 
 
 def _triple_to_grid(
@@ -91,47 +81,39 @@ def _triple_to_grid(
     if msg_py is None:
         msg_py = _default_missing_value_for_dtype(ndtype)
 
-    # Avoid the generic missing-value conversion path when the input already
-    # matches the Fortran sentinel contract.
-    needs_restore = False
-    if ndtype in float_dtypes or ndtype in complex_dtypes:
-        msg_is_nan = bool(np.isnan(msg_py))
-    else:
-        msg_is_nan = False
+    msg_is_nan = (
+        ndtype in float_dtypes or ndtype in complex_dtypes
+    ) and bool(np.isnan(msg_py))
 
     if msg_is_nan:
-        if np.isnan(data).any():
-            data, msg_py, msg_fort = py2fort_msg(data, msg_py=msg_py, msg_fort=msg_fort)
-            needs_restore = True
-    elif msg_py != msg_fort:
-        if (data == msg_py).any():
-            data, msg_py, msg_fort = py2fort_msg(data, msg_py=msg_py, msg_fort=msg_fort)
-            needs_restore = True
+        zmsg_call = msg_fort
+        mask = np.isnan(data)
+        data_work = np.where(mask, msg_fort, data) if mask.any() else data
+    else:
+        # Finite sentinels work natively as `zmsg` in the Rust kernel without
+        # mutating `data` or rewriting `msg_py <-> msg_fort` on input/output.
+        zmsg_call = msg_py
+        data_work = data
 
-    # Fortran function call
     grid = triple2grid1(
         x_in,
         y_in,
-        data,
+        data_work,
         x_out,
         y_out,
-        zmsg=msg_fort,
+        zmsg=zmsg_call,
         domain=domain,
         method=method,
         distmx=distmx,
     )
 
-    # Reshape output to correct the dimensionality  before returning it to the outer wrapper
-    grid = np.asarray(grid)
-    grid = grid.reshape(shape)
-
-    # Only restore the input when a temporary sentinel rewrite happened.
-    if needs_restore:
-        fort2py_msg(data, msg_fort=msg_fort, msg_py=msg_py)
-
-    # Output arrays can legitimately contain the temporary Fortran sentinel.
-    if msg_py != msg_fort:
-        fort2py_msg(grid, msg_fort=msg_fort, msg_py=msg_py)
+    grid = np.asarray(grid).reshape(shape)
+    if msg_is_nan:
+        grid_mask = grid == msg_fort
+        if grid_mask.any():
+            if not grid.flags.writeable:
+                grid = grid.copy()
+            grid[grid_mask] = msg_py
 
     return grid
 
@@ -147,39 +129,106 @@ def _triple_to_grid_eager(
     domain=None,
     msg_py=None,
 ):
-    grid_size = y_out.shape[0] * x_out.shape[0]
-    out_shape = data.shape[:-1] + (y_out.shape[0], x_out.shape[0])
+    ny_out = y_out.shape[0]
+    mx_out = x_out.shape[0]
+    grid_size = ny_out * mx_out
+    out_shape = data.shape[:-1] + (ny_out, mx_out)
     flat_data = data.reshape((-1, data.shape[-1]))
+    nbatch = flat_data.shape[0]
+    if nbatch == 0:
+        return np.empty(out_shape, dtype=np.float64)
 
-    first = _triple_to_grid(
-        flat_data[0],
-        x_in,
-        y_in,
-        x_out,
-        y_out,
-        (grid_size,),
-        method=method,
-        distmx=distmx,
-        domain=domain,
-        msg_py=msg_py,
-    )
+    x_in_f64 = np.ascontiguousarray(x_in, dtype=np.float64)
+    y_in_f64 = np.ascontiguousarray(y_in, dtype=np.float64)
+    x_out_f64 = np.ascontiguousarray(x_out, dtype=np.float64)
+    y_out_f64 = np.ascontiguousarray(y_out, dtype=np.float64)
 
-    flat_grid = np.empty((flat_data.shape[0], grid_size), dtype=first.dtype)
-    flat_grid[0] = first
+    ndtype = data.dtype.type
+    msg_fort = msg_dtype[ndtype]
+    if msg_py is None:
+        msg_py = _default_missing_value_for_dtype(ndtype)
 
-    for idx in range(1, flat_data.shape[0]):
-        flat_grid[idx] = _triple_to_grid(
-            flat_data[idx],
-            x_in,
-            y_in,
-            x_out,
-            y_out,
-            (grid_size,),
-            method=method,
-            distmx=distmx,
-            domain=domain,
-            msg_py=msg_py,
-        )
+    msg_is_nan = (
+        ndtype in float_dtypes or ndtype in complex_dtypes
+    ) and bool(np.isnan(msg_py))
+
+    if msg_is_nan:
+        zmsg_call = float(msg_fort)
+        nan_mask = np.isnan(flat_data)
+        if nan_mask.any():
+            work_data = np.ascontiguousarray(
+                np.where(nan_mask, zmsg_call, flat_data), dtype=np.float64
+            )
+        else:
+            work_data = np.ascontiguousarray(flat_data, dtype=np.float64)
+    else:
+        zmsg_call = float(msg_py)
+        work_data = np.ascontiguousarray(flat_data, dtype=np.float64)
+
+    if nbatch == 1:
+        grid = np.asarray(
+            triple2grid1(
+                x_in_f64,
+                y_in_f64,
+                work_data[0],
+                x_out_f64,
+                y_out_f64,
+                zmsg=zmsg_call,
+                domain=domain,
+                method=method,
+                distmx=distmx,
+            )
+        ).reshape(out_shape)
+        if msg_is_nan:
+            grid_mask = grid == zmsg_call
+            if grid_mask.any():
+                if not grid.flags.writeable:
+                    grid = grid.copy()
+                grid[grid_mask] = msg_py
+        return grid
+
+    if _triple2grid1_batch is not None:
+        batch_grid = np.asarray(
+            _triple2grid1_batch(
+                x_in_f64,
+                y_in_f64,
+                work_data,
+                x_out_f64,
+                y_out_f64,
+                zmsg=zmsg_call,
+                domain=domain,
+                method=method,
+                distmx=distmx,
+            )
+        ).reshape((nbatch, grid_size))
+        if msg_is_nan:
+            grid_mask = batch_grid == zmsg_call
+            if grid_mask.any():
+                if not batch_grid.flags.writeable:
+                    batch_grid = batch_grid.copy()
+                batch_grid[grid_mask] = msg_py
+        return batch_grid.reshape(out_shape)
+
+    flat_grid = np.empty((nbatch, grid_size), dtype=np.float64)
+    for idx in range(nbatch):
+        flat_grid[idx] = np.asarray(
+            triple2grid1(
+                x_in_f64,
+                y_in_f64,
+                work_data[idx],
+                x_out_f64,
+                y_out_f64,
+                zmsg=zmsg_call,
+                domain=domain,
+                method=method,
+                distmx=distmx,
+            )
+        ).reshape(-1)
+
+    if msg_is_nan:
+        grid_mask = flat_grid == zmsg_call
+        if grid_mask.any():
+            flat_grid[grid_mask] = msg_py
 
     return flat_grid.reshape(out_shape)
 
@@ -265,42 +314,39 @@ def grid_to_triple(
     """
 
     # ''' Start of boilerplate
-    is_input_xr = True
+    is_input_xr = isinstance(data, xr.DataArray)
 
-    # If the input is numpy.ndarray, convert it to xarray.DataArray
-    if not isinstance(data, xr.DataArray):
+    if not is_input_xr:
         if (x_in is None) | (y_in is None):
             raise CoordinateError(
                 "grid_to_triple: Argument `x_in` and `y_in` must be provided "
                 "explicitly unless `data` is an xarray.DataArray."
             )
 
-        is_input_xr = False
+        data_arr = np.asarray(data)
+        x_arr = np.asarray(x_in)
+        y_arr = np.asarray(y_in)
 
-        # Pre-validate numpy inputs before wrapping into xarray to ensure
-        # consistent DimensionError types rather than backend-specific errors
-        if np.asarray(data).ndim != 2:
+        if data_arr.ndim != 2:
             raise DimensionError("grid_to_triple: `data` must have two dimensions !\n")
-        if np.asarray(x_in).ndim != 1:
+        if x_arr.ndim != 1:
             raise DimensionError("grid_to_triple: `x_in` must have one dimension !\n")
-        if np.asarray(y_in).ndim != 1:
+        if y_arr.ndim != 1:
             raise DimensionError("grid_to_triple: `y_in` must have one dimension !\n")
-        if np.asarray(x_in).shape[0] != np.asarray(data).shape[1]:
+        if x_arr.shape[0] != data_arr.shape[1]:
             raise DimensionError(
                 "grid_to_triple: `x_in` must have the same size (call it `mx`) as the "
                 "right dimension of `data`. !\n"
             )
-        if np.asarray(y_in).shape[0] != np.asarray(data).shape[0]:
+        if y_arr.shape[0] != data_arr.shape[0]:
             raise DimensionError(
                 "grid_to_triple: `y_in` must have the same size (call it `ny`) as the "
                 "left dimension of `data`. !\n"
             )
 
-        data = xr.DataArray(data)
-        data = data.assign_coords({data.dims[-1]: x_in, data.dims[-2]: y_in})
+        return _grid_to_triple(x_arr, y_arr, data_arr, msg_py)
 
-    # x_in and y_in should be coming from xarray input coords or assigned
-    # as coords while xarray being initiated from numpy input above
+    # x_in and y_in come from xarray input coords
     x_in = data.coords[data.dims[-1]]
     y_in = data.coords[data.dims[-2]]
 
@@ -328,11 +374,7 @@ def grid_to_triple(
     # Inner Fortran wrapper call
     out = _grid_to_triple(x_in.data, y_in.data, data.data, msg_py)
 
-    # If input was xarray.DataArray, convert output to xarray.DataArray as well
-    if is_input_xr:
-        out = xr.DataArray(out, attrs=data.attrs)
-
-    return out
+    return xr.DataArray(out, attrs=data.attrs)
 
 
 # TODO: This function requires the input to have the coordinates in the rightmost two dimensions,
@@ -471,17 +513,15 @@ def triple_to_grid(
         )
 
     # ''' Start of boilerplate
-    is_input_xr = True
-    is_input_dask = False
-
-    # If the input is numpy.ndarray, convert it to xarray.DataArray
-    if not isinstance(data, xr.DataArray):
-        is_input_xr = False
-
-        data = xr.DataArray(data)
+    is_input_xr = isinstance(data, xr.DataArray)
+    raw_chunks = getattr(data, "chunks", None)
+    data_obj = data if is_input_xr or raw_chunks is not None else np.asarray(data)
 
     # Basic validity checks
-    if x_in.shape[0] != y_in.shape[0] or x_in.shape[0] != data.shape[data.ndim - 1]:
+    if (
+        x_in.shape[0] != y_in.shape[0]
+        or x_in.shape[0] != data_obj.shape[data_obj.ndim - 1]
+    ):
         raise DimensionError(
             "triple_to_grid: The length of `x_in` and `y_in` must be the same "
             "as the rightmost dimension of `data`!"
@@ -522,8 +562,9 @@ def triple_to_grid(
     y_out_values = y_out.data if hasattr(y_out, "data") else np.asarray(y_out)
 
     # If input data is already chunked
-    if data.chunks is not None:
-        is_input_dask = True
+    if raw_chunks is not None:
+        if not is_input_xr:
+            data = xr.DataArray(data)
 
         # Ensure the rightmost dimension of `data` is not chunked
         if list(data.chunks)[-1:] != [x_in.shape]:
@@ -532,7 +573,7 @@ def triple_to_grid(
             )
     else:
         grid = _triple_to_grid_eager(
-            data.data,
+            data_obj.data if is_input_xr else data_obj,
             x_in_values,
             y_in_values,
             x_out_values,

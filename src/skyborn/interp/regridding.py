@@ -17,7 +17,6 @@ from typing import Optional, Tuple, Union
 
 import numpy as np
 import xarray
-from sklearn import neighbors
 
 from skybornbackend.interp import regrid as _native_regrid
 
@@ -49,7 +48,10 @@ Array = Union[np.ndarray]
 
 def _is_strictly_increasing_1d(values: np.ndarray) -> bool:
     """Return True when a 1D coordinate array is strictly increasing."""
-    return bool(np.all(np.diff(values) > 0))
+    arr = np.asarray(values)
+    if arr.size <= 1:
+        return True
+    return bool(np.all(arr[1:] > arr[:-1]))
 
 
 def _supports_native_regular_grid(source: Grid, target: Grid) -> bool:
@@ -232,25 +234,23 @@ class Regridder:
             lon_dim = lon_dim or detected_lon
             lat_dim = lat_dim or detected_lat
 
-        # Store original dimension order for each variable
-        original_dims = {}
-        for var_name in dataset.data_vars:
-            original_dims[var_name] = list(dataset[var_name].dims)
-
         # Ensure latitude is in ascending order
-        lat_diff = dataset[lat_dim].diff(lat_dim)
-        if not (lat_diff > 0).all():
-            if not (lat_diff < 0).all():
+        lat_vals = np.asarray(dataset[lat_dim].values)
+        if lat_vals.size > 1:
+            if np.all(lat_vals[1:] > lat_vals[:-1]):
+                pass
+            elif np.all(lat_vals[1:] < lat_vals[:-1]):
+                dataset = dataset.isel({lat_dim: slice(None, None, -1)})  # Reverse
+                lat_vals = lat_vals[::-1]
+            else:
                 raise ValueError(
                     f"Latitude coordinate {lat_dim!r} must be strictly monotonic"
                 )
-            dataset = dataset.isel({lat_dim: slice(None, None, -1)})  # Reverse
-        assert (dataset[lat_dim].diff(lat_dim) > 0).all()
         _validate_no_partial_spatial_variables(dataset, lon_dim, lat_dim)
 
         dataset_source_grid = Grid.from_degrees(
             dataset[lon_dim].values,
-            dataset[lat_dim].values,
+            lat_vals,
         )
         active_regridder = self
         if not _grid_allclose(self.source, dataset_source_grid):
@@ -269,37 +269,22 @@ class Regridder:
         regridded_vars = {}
         for var_name, var in dataset.data_vars.items():
             if lon_dim in var.dims and lat_dim in var.dims:
-                # Apply regridding with proper dimension handling
+                target_dims = list(var.dims)
+                # Dispatch the full ND array directly (no vectorize=True Python loop)
                 regridded_var = xarray.apply_ufunc(
                     active_regridder.regrid_array,
                     var,
                     input_core_dims=[[lon_dim, lat_dim]],
                     output_core_dims=[[lon_dim, lat_dim]],
                     exclude_dims={lon_dim, lat_dim},
-                    vectorize=True,
+                    vectorize=False,
                     dask="allowed",
                     output_dtypes=[var.dtype],
                     keep_attrs=True,
                 )
 
-                # Update coordinates while preserving dimension order
-                regridded_var = regridded_var.assign_coords(
-                    {lon_dim: target_lon_deg, lat_dim: target_lat_deg}
-                )
-
-                # Ensure original dimension order is maintained
-                current_dims = list(regridded_var.dims)
-                target_dims = original_dims[var_name].copy()
-
-                # Update spatial dimensions in target_dims
-                for i, dim in enumerate(target_dims):
-                    if dim == lon_dim:
-                        target_dims[i] = lon_dim
-                    elif dim == lat_dim:
-                        target_dims[i] = lat_dim
-
                 # Transpose to match original order if needed
-                if current_dims != target_dims:
+                if list(regridded_var.dims) != target_dims:
                     regridded_var = regridded_var.transpose(*target_dims)
 
                 regridded_vars[var_name] = regridded_var
@@ -314,7 +299,7 @@ class Regridder:
                 **{
                     k: v
                     for k, v in dataset.coords.items()
-                    if k not in [lon_dim, lat_dim]
+                    if k not in (lon_dim, lat_dim)
                 },
                 lon_dim: target_lon_deg,
                 lat_dim: target_lat_deg,
@@ -327,21 +312,29 @@ class Regridder:
 
 def nearest_neighbor_indices(source_grid: Grid, target_grid: Grid) -> np.ndarray:
     """Returns Haversine nearest neighbor indices from source_grid to target_grid."""
-    if _ENABLE_NATIVE_NEAREST and _native_nearest_neighbor_indices is not None:
-        return _native_nearest_neighbor_indices(
-            source_grid.lon,
-            source_grid.lat,
-            target_grid.lon,
-            target_grid.lat,
-        )
+    src_lon = np.asarray(source_grid.lon, dtype=np.float64)
+    src_lat = np.asarray(source_grid.lat, dtype=np.float64)
+    tgt_lon = np.asarray(target_grid.lon, dtype=np.float64)
+    tgt_lat = np.asarray(target_grid.lat, dtype=np.float64)
 
-    # Construct a BallTree to find nearest neighbors on the sphere
-    source_mesh = np.meshgrid(source_grid.lon, source_grid.lat, indexing="ij")
-    target_mesh = np.meshgrid(target_grid.lon, target_grid.lat, indexing="ij")
-    index_coords = np.stack([source_mesh[1].ravel(), source_mesh[0].ravel()], axis=-1)
-    query_coords = np.stack([target_mesh[1].ravel(), target_mesh[0].ravel()], axis=-1)
-    tree = neighbors.BallTree(index_coords, metric="haversine")
-    indices = tree.query(query_coords, return_distance=False).squeeze(axis=-1)
+    if _ENABLE_NATIVE_NEAREST and _native_nearest_neighbor_indices is not None:
+        return _native_nearest_neighbor_indices(src_lon, src_lat, tgt_lon, tgt_lat)
+
+    from sklearn.neighbors import BallTree
+
+    # Build (N, 2) [lat, lon] arrays directly without intermediate 2D meshgrids.
+    index_coords = np.empty((src_lon.size, src_lat.size, 2), dtype=np.float64)
+    index_coords[..., 0] = src_lat
+    index_coords[..., 1] = src_lon[:, np.newaxis]
+
+    query_coords = np.empty((tgt_lon.size, tgt_lat.size, 2), dtype=np.float64)
+    query_coords[..., 0] = tgt_lat
+    query_coords[..., 1] = tgt_lon[:, np.newaxis]
+
+    tree = BallTree(index_coords.reshape(-1, 2), metric="haversine")
+    indices = tree.query(
+        query_coords.reshape(-1, 2), return_distance=False
+    ).squeeze(axis=-1)
     return indices
 
 
@@ -413,37 +406,49 @@ class NearestRegridder(Regridder):
 class BilinearRegridder(Regridder):
     """Regrid with bilinear interpolation."""
 
+    def __init__(self, source: Grid, target: Grid):
+        super().__init__(source, target)
+        object.__setattr__(self, "_supports_native_grid", None)
+
+    def _can_use_native(self) -> bool:
+        if self._supports_native_grid is None:
+            object.__setattr__(
+                self,
+                "_supports_native_grid",
+                _supports_native_regular_grid(self.source, self.target),
+            )
+        return bool(self._supports_native_grid)
+
     def _bilinear_2d(self, field: Array) -> np.ndarray:
+        field_arr = np.asarray(field)
         lat_source = self.source.lat
         lat_target = self.target.lat
         lon_source = self.source.lon
         lon_target = self.target.lon
 
         # Ensure the field has the correct shape (lon, lat)
-        if field.shape != (len(lon_source), len(lat_source)):
+        if field_arr.shape != (len(lon_source), len(lat_source)):
             raise ValueError(
                 f"Expected field shape {(len(lon_source), len(lat_source))}, "
-                f"got {field.shape}"
+                f"got {field_arr.shape}"
             )
 
-        if _native_bilinear_regrid is not None and _supports_native_regular_grid(
-            self.source, self.target
-        ):
+        if _native_bilinear_regrid is not None and self._can_use_native():
             return _native_bilinear_regrid(
-                np.asarray(field, dtype=np.float64),
-                lon_source,
-                lat_source,
-                lon_target,
-                lat_target,
+                np.asarray(field_arr, dtype=np.float64),
+                np.asarray(lon_source, dtype=np.float64),
+                np.asarray(lat_source, dtype=np.float64),
+                np.asarray(lon_target, dtype=np.float64),
+                np.asarray(lat_target, dtype=np.float64),
             )
 
         # Interpolate over latitude first (for each longitude)
-        lat_interp = np.zeros((len(lon_source), len(lat_target)))
-        for i, lon_slice in enumerate(field):
+        lat_interp = np.empty((len(lon_source), len(lat_target)), dtype=np.float64)
+        for i, lon_slice in enumerate(field_arr):
             lat_interp[i, :] = np.interp(lat_target, lat_source, lon_slice)
 
         # Interpolate over longitude (for each target latitude)
-        result = np.zeros((len(lon_target), len(lat_target)))
+        result = np.empty((len(lon_target), len(lat_target)), dtype=np.float64)
         for j in range(len(lat_target)):
             result[:, j] = np.interp(lon_target, lon_source, lat_interp[:, j])
 
@@ -460,15 +465,13 @@ class BilinearRegridder(Regridder):
         if field_arr.ndim == 2:
             return self._bilinear_2d(field_arr)
 
-        if _native_bilinear_regrid_nd is not None and _supports_native_regular_grid(
-            self.source, self.target
-        ):
+        if _native_bilinear_regrid_nd is not None and self._can_use_native():
             return _native_bilinear_regrid_nd(
                 np.asarray(field_arr, dtype=np.float64),
-                self.source.lon,
-                self.source.lat,
-                self.target.lon,
-                self.target.lat,
+                np.asarray(self.source.lon, dtype=np.float64),
+                np.asarray(self.source.lat, dtype=np.float64),
+                np.asarray(self.target.lon, dtype=np.float64),
+                np.asarray(self.target.lat, dtype=np.float64),
             )
 
         leading_shape = field_arr.shape[:-2]
@@ -482,7 +485,8 @@ class BilinearRegridder(Regridder):
 
 
 def _assert_increasing(x: np.ndarray) -> None:
-    if not (np.diff(x) > 0).all():
+    arr = np.asarray(x)
+    if arr.size > 1 and not bool(np.all(arr[1:] > arr[:-1])):
         raise ValueError(f"Array is not increasing: {x}")
 
 
@@ -520,21 +524,21 @@ def _conservative_latitude_weights(
     _assert_increasing(source_points)
     _assert_increasing(target_points)
     if _native_conservative_latitude_weights is not None:
-        return _native_conservative_latitude_weights(source_points, target_points)
+        return _native_conservative_latitude_weights(
+            np.asarray(source_points, dtype=np.float64),
+            np.asarray(target_points, dtype=np.float64),
+        )
 
     weights = _latitude_overlap(source_points, target_points)
 
     # Handle zero-sum rows to avoid division by zero
     row_sums = np.sum(weights, axis=1, keepdims=True)
-
-    # Avoid in-place division which causes broadcasting issues
-    result = np.copy(weights)
-    for i in range(result.shape[0]):
-        if row_sums[i, 0] > 1e-15:
-            result[i, :] /= row_sums[i, 0]
-        else:
-            # For zero-sum rows, distribute weight equally
-            result[i, :] = 1.0 / result.shape[1]
+    nonzero_mask = row_sums[:, 0] > 1e-15
+    result = np.empty_like(weights, dtype=np.float64)
+    if np.any(nonzero_mask):
+        result[nonzero_mask] = weights[nonzero_mask] / row_sums[nonzero_mask]
+    if not np.all(nonzero_mask):
+        result[~nonzero_mask] = 1.0 / result.shape[1]
 
     return result
 
@@ -584,9 +588,7 @@ def _longitude_overlap(
     y0 = second_lower[np.newaxis, :]
     y1 = second_upper[np.newaxis, :]
 
-    overlap_func = np.vectorize(_periodic_overlap, excluded=["period"])
-    overlap = overlap_func(x0, x1, y0, y1, period=period)
-    return overlap
+    return _periodic_overlap(x0, x1, y0, y1, period=period)
 
 
 def _conservative_longitude_weights(
@@ -604,22 +606,21 @@ def _conservative_longitude_weights(
     _assert_increasing(source_points)
     _assert_increasing(target_points)
     if _native_conservative_longitude_weights is not None:
-        return _native_conservative_longitude_weights(source_points, target_points)
+        return _native_conservative_longitude_weights(
+            np.asarray(source_points, dtype=np.float64),
+            np.asarray(target_points, dtype=np.float64),
+        )
 
     weights = _longitude_overlap(target_points, source_points)
 
     # Handle zero-sum rows to avoid division by zero
     row_sums = np.sum(weights, axis=1, keepdims=True)
-    nonzero_mask = row_sums > 1e-15
-
-    # Avoid in-place division which causes broadcasting issues
-    result = np.copy(weights)
-    for i in range(result.shape[0]):
-        if nonzero_mask[i, 0]:
-            result[i, :] /= row_sums[i, 0]
-        else:
-            # For zero-sum rows, distribute weight equally
-            result[i, :] = 1.0 / result.shape[1]
+    nonzero_mask = row_sums[:, 0] > 1e-15
+    result = np.empty_like(weights, dtype=np.float64)
+    if np.any(nonzero_mask):
+        result[nonzero_mask] = weights[nonzero_mask] / row_sums[nonzero_mask]
+    if not np.all(nonzero_mask):
+        result[~nonzero_mask] = 1.0 / result.shape[1]
 
     return result
 
@@ -666,6 +667,8 @@ class ConservativeRegridder(Regridder):
     def _python_nanmean(self, field: Array) -> np.ndarray:
         """Compute cell-averages skipping NaNs using the Python fallback path."""
         nulls = np.isnan(field)
+        if not nulls.any():
+            return self._mean(field)
         total = self._mean(np.where(nulls, 0, field))
         count = self._mean(~nulls)
         with np.errstate(divide="ignore", invalid="ignore"):
@@ -693,13 +696,10 @@ class ConservativeRegridder(Regridder):
     def _conservative_nd(self, field: Array) -> np.ndarray:
         """Apply conservative regridding across arbitrary leading dimensions."""
         field_arr = np.asarray(field)
-        if field_arr.shape[-2:] != self.source.shape:
+        if field_arr.ndim < 2 or field_arr.shape[-2:] != self.source.shape:
             raise ValueError(
                 f"Expected field shape {self.source.shape}, got {field_arr.shape[-2:]}"
             )
-
-        if field_arr.ndim == 2:
-            return self._conservative_2d(field_arr)
 
         if _native_conservative_regrid is not None:
             return _native_conservative_regrid(
@@ -735,8 +735,12 @@ def regrid_dataset(
     Returns:
         Regridded xarray Dataset with preserved dimension order
     """
-    # Create source grid from dataset
-    source_grid = Grid.from_dataset(dataset)
+    if lon_dim is None or lat_dim is None:
+        detected_lon, detected_lat = _detect_coordinate_names(dataset)
+        lon_dim = lon_dim or detected_lon
+        lat_dim = lat_dim or detected_lat
+
+    source_grid = Grid.from_degrees(dataset[lon_dim].values, dataset[lat_dim].values)
 
     return _select_regridder(source_grid, target_grid, method).regrid_dataset(
         dataset,

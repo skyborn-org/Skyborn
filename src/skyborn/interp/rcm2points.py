@@ -4,14 +4,18 @@ import numpy as np
 import xarray as xr
 
 from .errors import ChunkError, CoordinateError, DimensionError
+from skybornbackend.interp.fortran import rcm2points as _rcm2points_backend
 from skybornbackend.interp.fortran.rcm2points import drcm2points
 from .missing_values import (
     complex_dtypes,
     float_dtypes,
-    fort2py_msg,
+    fort2py_msg,  # noqa: F401 - kept for test monkeypatching compatibility
     msg_dtype,
-    py2fort_msg,
+    py2fort_msg,  # noqa: F401 - kept for test monkeypatching compatibility
 )
+
+_DEFAULT_DRCM2POINTS = drcm2points
+_drcm2points_corder = getattr(_rcm2points_backend, "drcm2points_corder", None)
 
 supported_types = typing.Union[xr.DataArray, np.ndarray]
 
@@ -30,42 +34,57 @@ def _default_missing_value_for_dtype(ndtype):
 
 
 def _rcm2points(lat2d, lon2d, fi, lat1d, lon1d, msg_py, opt):
-    fi = np.transpose(fi, axes=(2, 1, 0))
-    lat2d = np.transpose(lat2d, axes=(1, 0))
-    lon2d = np.transpose(lon2d, axes=(1, 0))
-
     ndtype = fi.dtype.type
     msg_fort = msg_dtype[ndtype]
     if msg_py is None:
         msg_py = _default_missing_value_for_dtype(ndtype)
 
-    needs_restore = False
-    if ndtype in float_dtypes or ndtype in complex_dtypes:
-        msg_is_nan = bool(np.isnan(msg_py))
+    msg_is_nan = (
+        ndtype in float_dtypes or ndtype in complex_dtypes
+    ) and bool(np.isnan(msg_py))
+
+    if _drcm2points_corder is not None and drcm2points is _DEFAULT_DRCM2POINTS:
+        xmsg_call = np.nan if msg_is_nan else msg_py
+        return np.asarray(
+            _drcm2points_corder(lat2d, lon2d, fi, lat1d, lon1d, xmsg=xmsg_call, opt=opt)
+        )
+
+    orig_ndim = fi.ndim
+    orig_lead_shape = fi.shape[:-2]
+    if orig_ndim != 3:
+        fi_3d = fi.reshape((-1, fi.shape[-2], fi.shape[-1]))
     else:
-        msg_is_nan = False
+        fi_3d = fi
 
-    # Skip the generic missing-value conversion when the transposed source
-    # field already matches the Fortran-side sentinel contract. This avoids an
-    # extra full scan plus the restore pass on the input cube.
+    # Sanitize NaNs on original C-order layout before transposing so that:
+    # (1) np.isnan scans sequentially, (2) np.where preserves F-order after
+    # transpose for zero-copy Rust borrow, and (3) caller's array is never mutated.
     if msg_is_nan:
-        if np.isnan(fi).any():
-            fi, msg_py, msg_fort = py2fort_msg(fi, msg_py=msg_py, msg_fort=msg_fort)
-            needs_restore = True
-    elif msg_py != msg_fort:
-        # For explicit custom sentinels, fall back to the historical single-pass
-        # conversion path instead of pre-scanning for `.any()`, which would add
-        # a second full read of the input cube.
-        fi, msg_py, msg_fort = py2fort_msg(fi, msg_py=msg_py, msg_fort=msg_fort)
-        needs_restore = True
+        nan_mask = np.isnan(fi_3d)
+        fi_work = np.where(nan_mask, msg_fort, fi_3d) if nan_mask.any() else fi_3d
+        xmsg_call = msg_fort
+    else:
+        # Finite sentinels (and default integer sentinels) work natively in Rust
+        # without mutating `fi` or post-scanning `fo`.
+        fi_work = fi_3d
+        xmsg_call = msg_py
 
-    fo = drcm2points(lat2d, lon2d, fi, lat1d, lon1d, xmsg=msg_fort, opt=opt)
+    fi_t = np.transpose(fi_work, axes=(2, 1, 0))
+    lat2d_t = np.transpose(lat2d, axes=(1, 0))
+    lon2d_t = np.transpose(lon2d, axes=(1, 0))
+
+    fo = drcm2points(lat2d_t, lon2d_t, fi_t, lat1d, lon1d, xmsg=xmsg_call, opt=opt)
     fo = np.asarray(fo).T
 
-    if needs_restore:
-        fort2py_msg(fi, msg_fort=msg_fort, msg_py=msg_py)
-    fort2py_msg(fo, msg_fort=msg_fort, msg_py=msg_py)
+    if msg_is_nan:
+        mask = fo == msg_fort
+        if mask.any():
+            if not fo.flags.writeable:
+                fo = fo.copy()
+            fo[mask] = msg_py
 
+    if orig_ndim != 3:
+        return fo.reshape(orig_lead_shape + (lat1d.shape[0],))
     return fo
 
 
