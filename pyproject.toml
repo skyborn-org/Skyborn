@@ -47,7 +47,7 @@ dependencies = [
     "scipy",
     "scikit-learn",
     "dask",
-    "skyborn-plot>=0.2.3",
+    "skyborn-plot>=0.2.4",
     "skyborn-spharm>=0.2.2",
     "skyborn-backend>=0.2.4",
 ]

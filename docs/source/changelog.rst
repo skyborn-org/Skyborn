@@ -1,7 +1,18 @@
 Changelog
 =========
 
-Version 0.5.3 (Current)
+Version 0.5.4 (Current)
+-----------------------
+
+**Open-Contour Orientation & Probing Fixes**
+
+* **Plotting Backend Floor Update**: Raised minimum plotting dependency to
+  ``skyborn-plot>=0.2.4`` to orient open boundary-clipped contours consistently
+  with ``positive_direction`` across Cartesian, log/non-affine, and Cartopy
+  projected paths, and added O(1) affine orientation fast paths and grid
+  handedness inference across 1D, 2D curvilinear, and implicit grids.
+
+Version 0.5.3
 -----------------------
 
 **Linux aarch64 Wheels, Python 3.10+ Modernization & Compatibility Fixes**
