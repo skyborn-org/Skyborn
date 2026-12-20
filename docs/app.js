@@ -43,7 +43,7 @@
       'eco.c2Title': 'skyborn-spharm',
       'eco.c2Desc': 'Pure-Rust <code>_spharm_rs</code> (<code>faer</code> + <code>rustfft</code>) delivering zero-copy C-order &amp; <code>S2N</code> transforms, native <code>f32</code>/<code>f64</code>, high-res <code>F480</code> (960×1920), and reduced Gaussian <code>O80</code>–<code>O1280</code> grids.',
       'eco.c3Title': 'skyborn-plot',
-      'eco.c3Desc': 'Pure-Rust <code>_plot_rs</code> vector &amp; contour geometry engine powering NCL-style <code>curly_vector</code>, <code>curly_vector_key</code>, <code>arrow_contour</code>, <code>shadow_contourf</code>, display-thinned <code>scatter</code>, and <code>gradient_fill_between</code>.',
+      'eco.c3Desc': 'Pure-Rust <code>_plot_rs</code> vector &amp; contour geometry engine powering NCL-style <code>curly_vector</code> (<code>color_along_curve</code>, <code>avoid_overlap</code>, <code>cyclic</code>/<code>polar</code>), <code>curly_vector_key</code>, <code>arrow_contour</code>, <code>shadow_contourf</code>, isotropic &amp; global-pattern <code>scatter</code> stippling, and <code>gradient_fill_between</code>.',
       'eco.c4Title': 'Interp &amp; GridFill',
       'eco.c4Desc': '<code>BilinearRegridder</code>, <code>ConservativeRegridder</code>, <code>NearestRegridder</code>, WRF curvilinear remapping (<code>rcm2points</code> / <code>rcm2rgrid</code>), hybrid-sigma levels, and Poisson / spectral gap filling.',
       'eco.c5Title': 'Attribution &amp; Causality',
@@ -155,7 +155,7 @@
       'eco.c2Title': 'skyborn-spharm',
       'eco.c2Desc': '纯 Rust <code>_spharm_rs</code>（<code>faer</code> + <code>rustfft</code>）：零拷贝 C-order 与南向北（<code>S2N</code>）球谐变换、原生 <code>f32</code>/<code>f64</code>、高分辨率 <code>F480</code>（960×1920）及约化高斯网格 <code>O80</code>–<code>O1280</code>。',
       'eco.c3Title': 'skyborn-plot',
-      'eco.c3Desc': '纯 Rust <code>_plot_rs</code> 矢量与等值线几何引擎：支持 NCL 风格 <code>curly_vector</code>、<code>curly_vector_key</code>、箭头等值线 <code>arrow_contour</code>、阴影填充、屏幕抽稀打点及渐变填色。',
+      'eco.c3Desc': '纯 Rust <code>_plot_rs</code> 矢量与等值线几何引擎：支持 NCL 风格 <code>curly_vector</code>（连续着色、防重叠、周期经度与极坐标）、<code>curly_vector_key</code>、箭头等值线 <code>arrow_contour</code>、阴影填充、各向同性与全局晶格 <code>scatter</code> 打点及渐变填色。',
       'eco.c4Title': '网格插值与缺测填充',
       'eco.c4Desc': '提供双线性/守恒/最近邻重网格类、WRF 曲线网格插值（<code>rcm2points</code> / <code>rcm2rgrid</code>）、混合垂直层转换以及物理一致的 Poisson 与球谐缺测填充。',
       'eco.c5Title': '归因分析与因果推断',
@@ -319,9 +319,9 @@
         title: 'skyborn.plot · NCL Curly Vector',
         m1k: 'Contour Arrows', m1v: '24.80× faster',
         m2k: 'E2E Agg (73×144)', m2v: '39.02 ms',
-        m3k: 'Stippling', m3v: 'Display-thinned',
+        m3k: 'Stippling', m3v: 'Isotropic & pattern',
         m4k: 'Axes Helpers', m4v: 'add_centered_axes',
-        note: 'Backed by skyborn-plot (_plot_rs) · swept/open heads & Cartopy native'
+        note: 'Backed by skyborn-plot (_plot_rs) · color_along_curve, avoid_overlap & Cartopy native'
       },
       zh: {
         cmd: 'from skyborn.plot import curly_vector, curly_vector_key\ncv = curly_vector(ds, x="lon", y="lat", u="u", v="v",\n    ax=ax, transform=ccrs.PlateCarree(),\n    density=0.9, ref_magnitude=25.0, ref_length=0.1)\ncurly_vector_key(cv, ax=ax, label="25 m/s")',
@@ -329,9 +329,9 @@
         title: 'skyborn.plot · NCL 弯曲矢量',
         m1k: '等值线箭头核', m1v: '提速 24.80×',
         m2k: '端到端渲染 (73×144)', m2v: '39.02 ms',
-        m3k: '显著性打点', m3v: '屏幕空间等距抽稀',
+        m3k: '显著性打点', m3v: '各向同性与全局晶格',
         m4k: '子图色标辅助', m4v: 'add_centered_axes',
-        note: '由 skyborn-plot (_plot_rs) 驱动 · 原生支持 Cartopy 地图与垂直剖面'
+        note: '由 skyborn-plot (_plot_rs) 驱动 · 支持连续着色、防重叠与 Cartopy 地图'
       }
     },
     thermo: {

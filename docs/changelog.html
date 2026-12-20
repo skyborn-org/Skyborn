@@ -72,10 +72,13 @@
             <article class="changelog-item">
               <div class="changelog-item__head">
                 <span class="changelog-item__ver">Version 0.5.4</span>
-                <span class="cell-badge">CURRENT · CONTOUR ORIENTATION FIXES</span>
+                <span class="cell-badge">CURRENT · SKYBORN-PLOT &gt;= 0.2.6</span>
               </div>
               <ul>
-                <li><strong>Open-Contour Orientation &amp; Transform Probing Fixes</strong>: Raised minimum plotting dependency to <code>skyborn-plot&gt;=0.2.4</code> so boundary-clipped open contours align consistently with <code>positive_direction</code> across Cartesian, non-affine (such as log-pressure), and Cartopy projected paths, backed by O(1) grid and affine handedness checks.</li>
+                <li><strong>Plotting Backend Floor Update</strong>: Raised minimum plotting dependency to <code>skyborn-plot&gt;=0.2.6</code>, bringing open-contour <code>positive_direction</code> orientation and O(1) affine/grid handedness probing (<code>0.2.4</code>) across Cartesian, non-affine, and Cartopy projected paths.</li>
+                <li><strong>Curly-Vector Enhancements (<code>0.2.5</code>)</strong>: Stagnation-point over-curvature fixes, continuous per-segment scalar coloring (<code>color_along_curve</code>), deterministic path-overlap culling (<code>avoid_overlap</code>, <code>min_path_distance</code>), magnitude bounds (<code>min_magnitude</code>, <code>max_magnitude</code>), <code>cyclic</code> longitude wrapping, <code>polar</code> <code>(speed, angle_deg)</code> input, and <code>zero_field_label</code>.</li>
+                <li><strong>Scatter Stippling &amp; CRS Fixes (<code>0.2.6</code>)</strong>: Isotropic display-space thinning normalized by <code>max(axes_width_px, axes_height_px)</code>, phase-locked global stippling via <code>placement=&quot;pattern&quot;</code> (<code>&quot;hex&quot;</code>, <code>&quot;ncl&quot;</code>, <code>&quot;poisson&quot;</code> / <code>&quot;blue_noise&quot;</code>, <code>angle</code>), <code>thin_method</code> (<code>&quot;greedy&quot;</code>, <code>&quot;hexbin&quot;</code>, <code>&quot;poisson&quot;</code>), <code>priority</code>, <code>seed</code>, and <code>PlateCarree</code> CRS detection fixes.</li>
+                <li><strong>Documentation Refresh</strong>: Updated <code>skyborn.plot.curly_vector</code> and <code>skyborn.plot.scatter</code> API parameter tables, README summary, and static site copy to match <code>skyborn-plot&gt;=0.2.6</code>.</li>
               </ul>
             </article>
 

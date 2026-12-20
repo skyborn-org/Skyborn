@@ -45,6 +45,7 @@ class TestScatterPlot:
             viewport_width=100.0,
             viewport_height=200.0,
             spacing_frac=0.05,
+            isotropic=False,
         )
 
         np.testing.assert_array_equal(actual, expected)
