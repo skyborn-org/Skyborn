@@ -4,10 +4,10 @@ Changelog
 Version 0.5.4 (Current)
 -----------------------
 
-**Open-Contour Orientation, Curly-Vector & Scatter Stippling (``skyborn-plot>=0.2.6``)**
+**Open-Contour Orientation, Curly-Vector, Scatter Stippling & Arrow-Contour Fixes (``skyborn-plot>=0.2.7``)**
 
 * **Plotting Backend Floor Update**: Raised minimum plotting dependency to
-  ``skyborn-plot>=0.2.6`` (superseding ``>=0.2.3``), incorporating:
+  ``skyborn-plot>=0.2.7`` (superseding ``>=0.2.3``), incorporating:
 
   * **Open-Contour Orientation & Probing (``0.2.4``)**: Consistent
     ``positive_direction`` orientation on open boundary-clipped contours across
@@ -26,10 +26,14 @@ Version 0.5.4 (Current)
     ``"poisson"`` / ``"blue_noise"``, ``angle``), ``thin_method``
     (``"greedy"``, ``"hexbin"``, ``"poisson"``), ``priority``, ``seed``, and
     ``PlateCarree`` CRS detection fixes.
+  * **Arrow-Contour Corner & Tiny-Loop Fixes (``0.2.7``)**: Post-tip look-ahead
+    straightness scoring, incoming-span arrowhead tangent alignment eliminating
+    single-sided corner barb distortion, and configurable
+    ``arrow_min_path_length`` protection on tiny closed contours.
 
-* **Documentation Refresh**: Updated ``skyborn.plot.curly_vector`` and
-  ``skyborn.plot.scatter`` API parameter tables, README summary, and static
-  site copy to match ``skyborn-plot>=0.2.6``.
+* **Documentation Refresh**: Updated ``skyborn.plot.curly_vector``,
+  ``skyborn.plot.arrow_contour``, and ``skyborn.plot.scatter`` API parameter
+  tables, README summary, and static site copy to match ``skyborn-plot>=0.2.7``.
 
 Version 0.5.3
 -----------------------
