@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Changelog — Skyborn v0.5.3</title>
+  <title>Changelog — Skyborn v0.5.4</title>
   <meta name="description" content="Release history and architectural milestones for Skyborn." />
   <link rel="icon" type="image/svg+xml" href="assets/skyborn-tile-icon.svg?v=0.5.2" />
 
@@ -11,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=Geist+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="styles.css?v=0.5.3" />
+  <link rel="stylesheet" href="styles.css?v=0.5.4" />
   <script>
     (function () {
       try {
@@ -59,7 +59,7 @@
       <div class="rail">
         <div class="eyebrow-bar">
           <span class="eyebrow-bar__left hud-label" data-i18n="chg.eye">RELEASE HISTORY</span>
-          <span class="eyebrow-bar__right hud-label" data-i18n="chg.eyeMeta">CHANGELOG · V0.3.6 – V0.5.3</span>
+          <span class="eyebrow-bar__right hud-label" data-i18n="chg.eyeMeta">CHANGELOG · V0.3.6 – V0.5.4</span>
         </div>
 
         <div class="section-body section-body--subpage">
@@ -71,8 +71,22 @@
           <div class="changelog-list">
             <article class="changelog-item">
               <div class="changelog-item__head">
+                <span class="changelog-item__ver">Version 0.5.4</span>
+                <span class="cell-badge">CURRENT · SKYBORN-PLOT &gt;= 0.2.7</span>
+              </div>
+              <ul>
+                <li><strong>Plotting Backend Floor Update</strong>: Raised minimum plotting dependency to <code>skyborn-plot&gt;=0.2.7</code>, bringing open-contour <code>positive_direction</code> orientation and O(1) affine/grid handedness probing (<code>0.2.4</code>) across Cartesian, non-affine, and Cartopy projected paths.</li>
+                <li><strong>Curly-Vector Enhancements (<code>0.2.5</code>)</strong>: Stagnation-point over-curvature fixes, continuous per-segment scalar coloring (<code>color_along_curve</code>), deterministic path-overlap culling (<code>avoid_overlap</code>, <code>min_path_distance</code>), magnitude bounds (<code>min_magnitude</code>, <code>max_magnitude</code>), <code>cyclic</code> longitude wrapping, <code>polar</code> <code>(speed, angle_deg)</code> input, and <code>zero_field_label</code>.</li>
+                <li><strong>Scatter Stippling &amp; CRS Fixes (<code>0.2.6</code>)</strong>: Isotropic display-space thinning normalized by <code>max(axes_width_px, axes_height_px)</code>, phase-locked global stippling via <code>placement=&quot;pattern&quot;</code> (<code>&quot;hex&quot;</code>, <code>&quot;ncl&quot;</code>, <code>&quot;poisson&quot;</code> / <code>&quot;blue_noise&quot;</code>, <code>angle</code>), <code>thin_method</code> (<code>&quot;greedy&quot;</code>, <code>&quot;hexbin&quot;</code>, <code>&quot;poisson&quot;</code>), <code>priority</code>, <code>seed</code>, and <code>PlateCarree</code> CRS detection fixes.</li>
+                <li><strong>Arrow-Contour Corner &amp; Tiny-Loop Fixes (<code>0.2.7</code>)</strong>: Post-tip look-ahead straightness scoring, incoming-span arrowhead tangent alignment eliminating single-sided corner barb distortion, and configurable <code>arrow_min_path_length</code> protection on tiny closed contours.</li>
+                <li><strong>Documentation Refresh</strong>: Updated <code>skyborn.plot.curly_vector</code>, <code>skyborn.plot.arrow_contour</code>, and <code>skyborn.plot.scatter</code> API parameter tables, README summary, and static site copy to match <code>skyborn-plot&gt;=0.2.7</code>.</li>
+              </ul>
+            </article>
+
+            <article class="changelog-item">
+              <div class="changelog-item__head">
                 <span class="changelog-item__ver">Version 0.5.3</span>
-                <span class="cell-badge">CURRENT · LINUX AARCH64 &amp; PYTHON 3.10+</span>
+                <span class="cell-badge">LINUX AARCH64 &amp; PYTHON 3.10+</span>
               </div>
               <ul>
                 <li><strong>Linux aarch64 Prebuilt Stack</strong>: Updated core backend dependencies to <code>skyborn-plot&gt;=0.2.3</code>, <code>skyborn-spharm&gt;=0.2.2</code>, and <code>skyborn-backend&gt;=0.2.4</code> with native <code>manylinux2014_aarch64</code> wheels for Python 3.10–3.15.</li>
@@ -168,7 +182,7 @@
       <div class="footer-inner">
         <div class="footer-brand">
           <img src="assets/skyborn-tile-icon.svg?v=0.5.2" alt="Skyborn icon" width="20" height="20" />
-          <span class="hud-label" data-i18n="foot.copy">SKYBORN V0.5.3 · BSD-3-CLAUSE · SKYBORN-ORG</span>
+          <span class="hud-label" data-i18n="foot.copy">SKYBORN V0.5.4 · BSD-3-CLAUSE · SKYBORN-ORG</span>
         </div>
         <div class="footer-links hud-label">
           <a href="index.html">HOME</a>
@@ -191,6 +205,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=0.5.3"></script>
+  <script src="app.js?v=0.5.4"></script>
 </body>
 </html>

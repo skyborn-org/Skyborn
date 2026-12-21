@@ -1,7 +1,41 @@
 Changelog
 =========
 
-Version 0.5.3 (Current)
+Version 0.5.4 (Current)
+-----------------------
+
+**Open-Contour Orientation, Curly-Vector, Scatter Stippling & Arrow-Contour Fixes (``skyborn-plot>=0.2.7``)**
+
+* **Plotting Backend Floor Update**: Raised minimum plotting dependency to
+  ``skyborn-plot>=0.2.7`` (superseding ``>=0.2.3``), incorporating:
+
+  * **Open-Contour Orientation & Probing (``0.2.4``)**: Consistent
+    ``positive_direction`` orientation on open boundary-clipped contours across
+    Cartesian, log/non-affine, and Cartopy projected paths, backed by O(1)
+    affine orientation fast paths and grid handedness inference across 1D, 2D
+    curvilinear, and implicit grids.
+  * **Curly-Vector Enhancements (``0.2.5``)**: Stagnation-point
+    over-curvature fixes, continuous per-segment scalar coloring
+    (``color_along_curve``), deterministic path-overlap culling
+    (``avoid_overlap``, ``min_path_distance``), magnitude bounds
+    (``min_magnitude``, ``max_magnitude``), ``cyclic`` longitude wrapping,
+    ``polar`` ``(speed, angle_deg)`` input, and ``zero_field_label``.
+  * **Scatter Stippling & CRS Fixes (``0.2.6``)**: Isotropic display-space
+    thinning normalized by ``max(axes_width_px, axes_height_px)``, phase-locked
+    global stippling via ``placement="pattern"`` (``"hex"``, ``"ncl"``,
+    ``"poisson"`` / ``"blue_noise"``, ``angle``), ``thin_method``
+    (``"greedy"``, ``"hexbin"``, ``"poisson"``), ``priority``, ``seed``, and
+    ``PlateCarree`` CRS detection fixes.
+  * **Arrow-Contour Corner & Tiny-Loop Fixes (``0.2.7``)**: Post-tip look-ahead
+    straightness scoring, incoming-span arrowhead tangent alignment eliminating
+    single-sided corner barb distortion, and configurable
+    ``arrow_min_path_length`` protection on tiny closed contours.
+
+* **Documentation Refresh**: Updated ``skyborn.plot.curly_vector``,
+  ``skyborn.plot.arrow_contour``, and ``skyborn.plot.scatter`` API parameter
+  tables, README summary, and static site copy to match ``skyborn-plot>=0.2.7``.
+
+Version 0.5.3
 -----------------------
 
 **Linux aarch64 Wheels, Python 3.10+ Modernization & Compatibility Fixes**

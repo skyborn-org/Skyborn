@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Skyborn v0.5.3 Docs — Theme Switcher, Bilingual EN/中文,
+   Skyborn v0.5.4 Docs — Theme Switcher, Bilingual EN/中文,
    4-Preset Interactive Split Live Stage, Marquee, Code Explorer,
    API Filter & Interactive Right-Hand Vertical Scroll Ruler
    BSD-3-Clause
@@ -20,7 +20,7 @@
       'nav.changelog': 'CHANGELOG ↗',
       'nav.getit': 'GET IT',
       'eye.skyborn': '01 / SKYBORN',
-      'eye.skybornMeta': 'PURE PYTHON + PURE RUST · V0.5.3',
+      'eye.skybornMeta': 'PURE PYTHON + PURE RUST · V0.5.4',
       'hero.title': 'Climate science, <em class="accent">accelerated</em> in Rust.',
       'hero.sub': 'Pure-Python orchestration toolkit (py3-none-any) powered by Pure-Rust extensions for spectral transforms, Mann–Kendall trends, atmospheric thermodynamics, regridding, and publication-grade plotting.',
       'hero.ctaInstall': 'PIP INSTALL SKYBORN',
@@ -43,7 +43,7 @@
       'eco.c2Title': 'skyborn-spharm',
       'eco.c2Desc': 'Pure-Rust <code>_spharm_rs</code> (<code>faer</code> + <code>rustfft</code>) delivering zero-copy C-order &amp; <code>S2N</code> transforms, native <code>f32</code>/<code>f64</code>, high-res <code>F480</code> (960×1920), and reduced Gaussian <code>O80</code>–<code>O1280</code> grids.',
       'eco.c3Title': 'skyborn-plot',
-      'eco.c3Desc': 'Pure-Rust <code>_plot_rs</code> vector &amp; contour geometry engine powering NCL-style <code>curly_vector</code>, <code>curly_vector_key</code>, <code>arrow_contour</code>, <code>shadow_contourf</code>, display-thinned <code>scatter</code>, and <code>gradient_fill_between</code>.',
+      'eco.c3Desc': 'Pure-Rust <code>_plot_rs</code> vector &amp; contour geometry engine powering NCL-style <code>curly_vector</code> (<code>color_along_curve</code>, <code>avoid_overlap</code>, <code>cyclic</code>/<code>polar</code>), <code>curly_vector_key</code>, <code>arrow_contour</code>, <code>shadow_contourf</code>, isotropic &amp; global-pattern <code>scatter</code> stippling, and <code>gradient_fill_between</code>.',
       'eco.c4Title': 'Interp &amp; GridFill',
       'eco.c4Desc': '<code>BilinearRegridder</code>, <code>ConservativeRegridder</code>, <code>NearestRegridder</code>, WRF curvilinear remapping (<code>rcm2points</code> / <code>rcm2rgrid</code>), hybrid-sigma levels, and Poisson / spectral gap filling.',
       'eco.c5Title': 'Attribution &amp; Causality',
@@ -101,23 +101,23 @@
       'get.tutBtn': 'TUTORIALS →',
       'get.chgBtn': 'CHANGELOG →',
       'get.repoBtn': 'GITHUB REPO ↗',
-      'foot.copy': 'SKYBORN V0.5.3 · BSD-3-CLAUSE · SKYBORN-ORG',
+      'foot.copy': 'SKYBORN V0.5.4 · BSD-3-CLAUSE · SKYBORN-ORG',
       'foot.api': 'API',
       'foot.tut': 'TUTORIALS',
       'foot.chg': 'CHANGELOG',
       'foot.issues': 'ISSUES',
       'foot.top': 'TOP ↑',
       /* Subpages */
-      'api.eye': 'API REFERENCE · V0.5.3',
+      'api.eye': 'API REFERENCE · V0.5.4',
       'api.eyeMeta': '9 SUBMODULES · PURE-PYTHON + RUST',
       'api.title': 'Complete <span class="accent">API surface.</span>',
-      'api.lead': 'Authoritative reference for every public namespace in skyborn 0.5.3.',
+      'api.lead': 'Authoritative reference for every public namespace in skyborn 0.5.4.',
       'tutpage.eye': 'TUTORIALS & GALLERY',
       'tutpage.eyeMeta': 'SKYBORN-TUTORIALS · ERA5 · GPCP',
       'tutpage.title': 'Applied <span class="accent">climate workflows.</span>',
       'tutpage.lead': 'Curated scientific notebooks pairing Skyborn computational cores with skyborn.plot publication figures.',
       'chg.eye': 'RELEASE HISTORY',
-      'chg.eyeMeta': 'CHANGELOG · V0.3.6 – V0.5.3',
+      'chg.eyeMeta': 'CHANGELOG · V0.3.6 – V0.5.4',
       'chg.title': 'Version <span class="accent">changelog.</span>',
       'chg.lead': 'Evolution from monolithic extensions to Pure-Python orchestration over three Pure-Rust crates.'
     },
@@ -132,7 +132,7 @@
       'nav.changelog': '更新日志 ↗',
       'nav.getit': '快速安装',
       'eye.skyborn': '01 / SKYBORN',
-      'eye.skybornMeta': '纯 PYTHON 编排 + 纯 RUST 内核 · V0.5.3',
+      'eye.skybornMeta': '纯 PYTHON 编排 + 纯 RUST 内核 · V0.5.4',
       'hero.title': '气候科学计算，<em class="accent">纯 Rust 原生加速</em>。',
       'hero.sub': '纯 Python 通用编排层（py3-none-any），底层由三大纯 Rust 扩展引擎驱动：球谐变换、Mann–Kendall 批量检验、热带气旋热力诊断、网格插值与出版级流线绘图。',
       'hero.ctaInstall': 'PIP INSTALL SKYBORN',
@@ -155,7 +155,7 @@
       'eco.c2Title': 'skyborn-spharm',
       'eco.c2Desc': '纯 Rust <code>_spharm_rs</code>（<code>faer</code> + <code>rustfft</code>）：零拷贝 C-order 与南向北（<code>S2N</code>）球谐变换、原生 <code>f32</code>/<code>f64</code>、高分辨率 <code>F480</code>（960×1920）及约化高斯网格 <code>O80</code>–<code>O1280</code>。',
       'eco.c3Title': 'skyborn-plot',
-      'eco.c3Desc': '纯 Rust <code>_plot_rs</code> 矢量与等值线几何引擎：支持 NCL 风格 <code>curly_vector</code>、<code>curly_vector_key</code>、箭头等值线 <code>arrow_contour</code>、阴影填充、屏幕抽稀打点及渐变填色。',
+      'eco.c3Desc': '纯 Rust <code>_plot_rs</code> 矢量与等值线几何引擎：支持 NCL 风格 <code>curly_vector</code>（连续着色、防重叠、周期经度与极坐标）、<code>curly_vector_key</code>、箭头等值线 <code>arrow_contour</code>、阴影填充、各向同性与全局晶格 <code>scatter</code> 打点及渐变填色。',
       'eco.c4Title': '网格插值与缺测填充',
       'eco.c4Desc': '提供双线性/守恒/最近邻重网格类、WRF 曲线网格插值（<code>rcm2points</code> / <code>rcm2rgrid</code>）、混合垂直层转换以及物理一致的 Poisson 与球谐缺测填充。',
       'eco.c5Title': '归因分析与因果推断',
@@ -213,23 +213,23 @@
       'get.tutBtn': '教程中心 →',
       'get.chgBtn': '更新日志 →',
       'get.repoBtn': 'GITHUB 仓库 ↗',
-      'foot.copy': 'SKYBORN V0.5.3 · BSD-3-CLAUSE · SKYBORN-ORG',
+      'foot.copy': 'SKYBORN V0.5.4 · BSD-3-CLAUSE · SKYBORN-ORG',
       'foot.api': 'API 文档',
       'foot.tut': '教程中心',
       'foot.chg': '更新日志',
       'foot.issues': '问题反馈',
       'foot.top': '顶部 ↑',
       /* Subpages */
-      'api.eye': 'API 参考手册 · V0.5.3',
+      'api.eye': 'API 参考手册 · V0.5.4',
       'api.eyeMeta': '9 大核心模块 · PURE-PYTHON + RUST',
       'api.title': '完整 <span class="accent">API 参考。</span>',
-      'api.lead': 'Skyborn 0.5.3 全部公开模块、类与函数签名速查。',
+      'api.lead': 'Skyborn 0.5.4 全部公开模块、类与函数签名速查。',
       'tutpage.eye': '科研教程与绘图示例',
       'tutpage.eyeMeta': 'SKYBORN-TUTORIALS · ERA5 · GPCP',
       'tutpage.title': '实战 <span class="accent">气候分析工作流。</span>',
       'tutpage.lead': '结合真实再分析资料与 skyborn.plot 出版级绘图组件的可复现 Notebook 教程。',
       'chg.eye': '版本演进历史',
-      'chg.eyeMeta': '更新日志 · V0.3.6 – V0.5.3',
+      'chg.eyeMeta': '更新日志 · V0.3.6 – V0.5.4',
       'chg.title': '版本 <span class="accent">更新日志。</span>',
       'chg.lead': '从单体扩展演进为纯 Python 编排 + 三大纯 Rust 计算内核。'
     }
@@ -319,9 +319,9 @@
         title: 'skyborn.plot · NCL Curly Vector',
         m1k: 'Contour Arrows', m1v: '24.80× faster',
         m2k: 'E2E Agg (73×144)', m2v: '39.02 ms',
-        m3k: 'Stippling', m3v: 'Display-thinned',
+        m3k: 'Stippling', m3v: 'Isotropic & pattern',
         m4k: 'Axes Helpers', m4v: 'add_centered_axes',
-        note: 'Backed by skyborn-plot (_plot_rs) · swept/open heads & Cartopy native'
+        note: 'Backed by skyborn-plot (_plot_rs) · color_along_curve, avoid_overlap & Cartopy native'
       },
       zh: {
         cmd: 'from skyborn.plot import curly_vector, curly_vector_key\ncv = curly_vector(ds, x="lon", y="lat", u="u", v="v",\n    ax=ax, transform=ccrs.PlateCarree(),\n    density=0.9, ref_magnitude=25.0, ref_length=0.1)\ncurly_vector_key(cv, ax=ax, label="25 m/s")',
@@ -329,9 +329,9 @@
         title: 'skyborn.plot · NCL 弯曲矢量',
         m1k: '等值线箭头核', m1v: '提速 24.80×',
         m2k: '端到端渲染 (73×144)', m2v: '39.02 ms',
-        m3k: '显著性打点', m3v: '屏幕空间等距抽稀',
+        m3k: '显著性打点', m3v: '各向同性与全局晶格',
         m4k: '子图色标辅助', m4v: 'add_centered_axes',
-        note: '由 skyborn-plot (_plot_rs) 驱动 · 原生支持 Cartopy 地图与垂直剖面'
+        note: '由 skyborn-plot (_plot_rs) 驱动 · 支持连续着色、防重叠与 Cartopy 地图'
       }
     },
     thermo: {
@@ -600,7 +600,7 @@
 
     split.innerHTML =
       '<div class="stage-pane stage-pane--term stage-animate">' +
-        '<div class="stage-pane-label"><span>PYTHON</span><span>skyborn v0.5.3</span></div>' +
+        '<div class="stage-pane-label"><span>PYTHON</span><span>skyborn v0.5.4</span></div>' +
         '<pre class="stage-cmd"><code>' + highlightPython(data.cmd) + '</code></pre>' +
         '<pre class="stage-out"><code>' + escapeHtml(data.out) + '</code></pre>' +
       '</div>' +
