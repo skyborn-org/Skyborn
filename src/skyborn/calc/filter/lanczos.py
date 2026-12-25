@@ -83,8 +83,8 @@ def lanczos_weights(
         Journal of Applied Meteorology, 18(8), 1016-1022.
     """
     # Map pass_type to integer for Fortran
-    pass_type_int = (  # nosec B105
-        1 if pass_type == "low" else 2 if pass_type == "high" else 0
+    pass_type_int = (
+        1 if pass_type == "low" else 2 if pass_type == "high" else 0  # nosec B105
     )
 
     if pass_type_int == 0:

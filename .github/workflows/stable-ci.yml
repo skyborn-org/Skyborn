@@ -123,7 +123,8 @@ jobs:
       - name: Lint Python with Ruff
         uses: astral-sh/ruff-action@v3
         with:
-          args: check --no-cache src tests tools
+          src: src tests tools
+          args: check --no-cache
 
       - name: Setup Python 3.12
         uses: actions/setup-python@v7
