@@ -59,8 +59,9 @@ jobs:
       - name: Check dependencies with pip-audit
         run: |
           set -euo pipefail
-          if ! pip-audit --desc --format=json --output=audit-report.json; then
-            pip-audit --desc
+          # Scoped allowlist for transitive pillow 13.0.0 CVE-2026-137940 (no upstream fix yet; Skyborn does not use PIL.ImageMath).
+          if ! pip-audit --desc --ignore-vuln CVE-2026-137940 --format=json --output=audit-report.json; then
+            pip-audit --desc --ignore-vuln CVE-2026-137940
             exit 1
           fi
 

@@ -51,7 +51,7 @@ def _load_core_module_from(
                 core = importlib_util_module.module_from_spec(spec)
                 spec.loader.exec_module(core)
                 return core
-            except Exception:  # nosec B112
+            except Exception:
                 if previous is not None:
                     sys_modules["mann_kendall_core"] = previous
                 continue

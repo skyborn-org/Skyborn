@@ -62,7 +62,7 @@ jobs:
           pytest_exit=${PIPESTATUS[0]}
           set -e
           echo "pytest exit code: $pytest_exit"
-          exit $pytest_exit
+          exit "$pytest_exit"
 
       - name: Upload coverage to Codecov
         if: always()
