@@ -11,20 +11,129 @@ on:
     types: [published]
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
+env:
+  PYTHONDONTWRITEBYTECODE: "1"
+
 jobs:
+  preflight:
+    name: Preflight version & release-tag guard
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Verify version metadata and tag parity
+        id: meta
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          TAG=""
+          if [[ "$EVENT_NAME" = "release" ]]; then
+            TAG="$RELEASE_TAG"
+          elif [[ "$EVENT_NAME" = "push" && "$REF" = refs/tags/v* ]]; then
+            TAG="$REF_NAME"
+          fi
+          if [ -n "$TAG" ]; then
+            if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-]?[0-9A-Za-z.-]+)?$ ]]; then
+              echo "Invalid release tag: $TAG (expected vX.Y.Z)" >&2
+              exit 1
+            fi
+          fi
+          VERSION=$(python3 -B - "$TAG" "$EVENT_NAME" "$BASE_REF" <<'PY'
+          import ast, pathlib, re, subprocess, sys, tomllib
+
+          tag, event_name, base_ref = sys.argv[1], sys.argv[2], sys.argv[3]
+          pyproj = tomllib.loads(pathlib.Path("pyproject.toml").read_text(encoding="utf-8"))
+          assert pyproj["project"]["name"] == "skyborn"
+          assert "version" in pyproj["project"].get("dynamic", []), (
+              "pyproject.toml must declare dynamic = ['version']"
+          )
+          assert "version" not in pyproj["project"], (
+              "pyproject.toml must not hardcode static project.version"
+          )
+          version_path = pathlib.Path(pyproj["tool"]["hatch"]["version"]["path"])
+          assert version_path == pathlib.Path("src/skyborn/__init__.py"), (
+              f"Unexpected hatch version path: {version_path}"
+          )
+
+          tree = ast.parse(version_path.read_text(encoding="utf-8"), filename=str(version_path))
+          pkg_ver = None
+          for stmt in tree.body:
+              if isinstance(stmt, ast.Assign):
+                  for target in stmt.targets:
+                      if isinstance(target, ast.Name) and target.id == "__version__":
+                          pkg_ver = ast.literal_eval(stmt.value)
+          assert isinstance(pkg_ver, str) and re.match(
+              r"^\d+\.\d+\.\d+([.-]?[0-9A-Za-z.-]+)?$", pkg_ver
+          ), f"Invalid __version__ in {version_path}: {pkg_ver!r}"
+
+          if tag:
+              expected = tag[1:]
+              assert pkg_ver == expected, (
+                  f"Package version {pkg_ver!r} != release tag version {expected!r}"
+              )
+
+          if event_name == "pull_request" and base_ref:
+              base = f"origin/{base_ref}"
+              if subprocess.run(
+                  ["git", "cat-file", "-e", f"{base}:src/skyborn/__init__.py"],
+                  check=False,
+              ).returncode == 0:
+                  base_src = subprocess.check_output(
+                      ["git", "show", f"{base}:src/skyborn/__init__.py"],
+                      text=True,
+                  )
+                  base_tree = ast.parse(base_src)
+                  base_ver = None
+                  for stmt in base_tree.body:
+                      if isinstance(stmt, ast.Assign):
+                          for target in stmt.targets:
+                              if isinstance(target, ast.Name) and target.id == "__version__":
+                                  base_ver = ast.literal_eval(stmt.value)
+                  if base_ver and pkg_ver != base_ver:
+                      existing_tag = subprocess.check_output(
+                          ["git", "tag", "-l", f"v{pkg_ver}"], text=True
+                      ).strip()
+                      assert not existing_tag, (
+                          f"Version bumped to {pkg_ver}, but tag v{pkg_ver} already exists!"
+                      )
+          print(pkg_ver)
+          PY
+          )
+          echo "PREFLIGHT_OK tag=$TAG version=$VERSION"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
   build_dist:
     name: Build pure-Python wheel and sdist
+    needs: [preflight]
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Setup Python
         uses: actions/setup-python@v7
@@ -33,33 +142,103 @@ jobs:
 
       - name: Build pure-Python wheel and source distribution
         run: |
-          python -m pip install --upgrade pip build
-          python -m build --outdir dist
+          python -B -m pip install --upgrade pip build
+          python -B -m build --outdir dist
           ls -lh dist/
-          test -f dist/skyborn-*-py3-none-any.whl
+          test -f "dist/skyborn-${{ needs.preflight.outputs.version }}-py3-none-any.whl"
+          test -f "dist/skyborn-${{ needs.preflight.outputs.version }}.tar.gz"
           (cd dist && sha256sum * > SHA256SUMS.txt)
 
-      - name: Verify pure-Python wheel contents
+      - name: Verify pure-Python wheel and sdist allowlists
+        env:
+          EXPECTED_VERSION: ${{ needs.preflight.outputs.version }}
         run: |
-          python -B -c '
-          import glob, zipfile
-          whl = glob.glob("dist/skyborn-*-py3-none-any.whl")[0]
+          python -B - <<'PY'
+          import os
+          import pathlib
+          import re
+          import tarfile
+          import zipfile
+
+          ver = os.environ["EXPECTED_VERSION"]
+          whls = sorted(pathlib.Path("dist").glob("*.whl"))
+          sdists = sorted(pathlib.Path("dist").glob("*.tar.gz"))
+          assert len(whls) == 1, f"Expected 1 wheel, found {[w.name for w in whls]}"
+          assert len(sdists) == 1, f"Expected 1 sdist, found {[s.name for s in sdists]}"
+
+          whl = whls[0]
+          assert whl.name == f"skyborn-{ver}-py3-none-any.whl", f"Unexpected wheel filename: {whl.name}"
+          wheel_allow = re.compile(
+              rf"^(skyborn/(?:.+/)?[^/]+\.(?:py|pyi)|skyborn/py\.typed|skyborn-{re.escape(ver)}\.dist-info/.+)$"
+          )
+          forbidden_ext = (".so", ".pyd", ".dylib", ".dll", ".f90", ".f", ".c", ".cc", ".h", ".pyx", ".pyc", ".pyo")
           with zipfile.ZipFile(whl) as zf:
-              compiled = [n for n in zf.namelist() if n.endswith((".so", ".pyd", ".dylib", ".f90", ".f", ".c", ".cc", ".h", ".pyx"))]
-          assert not compiled, f"Unexpected compiled files in pure wheel: {compiled}"
-          print("Verified pure-Python wheel:", whl)
-          '
+              names = [n for n in zf.namelist() if not n.endswith("/")]
+              assert "skyborn/__init__.py" in names, "Missing skyborn/__init__.py in wheel"
+              for name in names:
+                  assert "__pycache__" not in name and not name.endswith(forbidden_ext), (
+                      f"Forbidden bytecode/compiled artifact in wheel {whl.name}: {name}"
+                  )
+                  assert not name.startswith(
+                      ("skyborn/gridfill/tests/", "skyborn/windspharm/tests/", "skyborn/windspharm/examples/")
+                  ), f"Excluded test/example path leaked into wheel: {name}"
+                  assert wheel_allow.match(name), f"Disallowed wheel entry in {whl.name}: {name}"
+          print(f"Verified pure-Python wheel allowlist ({len(names)} entries): {whl.name}")
+
+          sdist = sdists[0]
+          assert sdist.name == f"skyborn-{ver}.tar.gz", f"Unexpected sdist filename: {sdist.name}"
+          prefix = f"skyborn-{ver}/"
+          sdist_allow = re.compile(
+              rf"^{re.escape(prefix)}(?:"
+              r"PKG-INFO|pyproject\.toml|README\.md|LICENSE(?:\.txt)?|CHANGELOG\.md|"
+              r"CONTRIBUTING\.md|SECURITY\.md|environment\.yml|"
+              r"\.coveragerc|\.gitattributes|\.gitignore|\.pre-commit-config\.yaml|"
+              r"\.readthedocs\.yaml|\.zenodo\.json|"
+              r"requirements/[^/]+\.txt|"
+              r"\.github/.+|"
+              r"src/skyborn/(?!gridfill/tests/|windspharm/tests/|windspharm/examples/).+\.py"
+              r")$"
+          )
+          forbidden_sdist_prefixes = (
+              "tests/",
+              "docs/",
+              "assets/",
+              "examples/",
+              "DATA/",
+              "recipe/",
+              "tools/",
+              "src/skyborn/gridfill/tests/",
+              "src/skyborn/windspharm/tests/",
+              "src/skyborn/windspharm/examples/",
+          )
+          with tarfile.open(sdist, "r:gz") as tf:
+              members = [m.name for m in tf.getmembers() if m.isfile()]
+              for req in ("PKG-INFO", "pyproject.toml", "README.md", "LICENSE", "src/skyborn/__init__.py"):
+                  assert f"{prefix}{req}" in members, f"Missing required sdist entry: {req}"
+              for name in members:
+                  assert "__pycache__" not in name and not name.endswith(forbidden_ext) and not name.endswith(".DS_Store"), (
+                      f"Forbidden cache/binary artifact in sdist {sdist.name}: {name}"
+                  )
+                  rel = name[len(prefix):] if name.startswith(prefix) else name
+                  assert not rel.startswith(forbidden_sdist_prefixes), (
+                      f"Excluded directory leaked into sdist {sdist.name}: {name}"
+                  )
+                  assert sdist_allow.match(name), f"Disallowed sdist entry in {sdist.name}: {name}"
+          print(f"Verified sdist allowlist ({len(members)} entries): {sdist.name}")
+          PY
 
       - name: Upload distributions
         uses: actions/upload-artifact@v7
         with:
           name: skyborn-dist
           path: dist/*
+          if-no-files-found: error
 
   test_install:
     name: Test wheel installation on ${{ matrix.os }} / Python ${{ matrix.python }}
-    needs: [build_dist]
+    needs: [preflight, build_dist]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -105,16 +284,20 @@ jobs:
 
       - name: Install pure-Python wheel without compiling
         shell: bash
+        env:
+          EXPECTED_VERSION: ${{ needs.preflight.outputs.version }}
         run: |
-          WHEEL=$(python -c "import glob; print(glob.glob('dist/skyborn-*-py3-none-any.whl')[0])")
-          python -m pip install --no-deps "$WHEEL"
-          python -B -c "import skyborn; print('skyborn pure wheel import passed:', skyborn.__version__)"
+          WHEEL=$(python -B -c "import glob; print(glob.glob('dist/skyborn-*-py3-none-any.whl')[0])")
+          python -B -m pip install --no-deps --no-compile "$WHEEL"
+          python -B -c "import os, skyborn; assert skyborn.__version__ == os.environ['EXPECTED_VERSION']; print('skyborn pure wheel import passed:', skyborn.__version__)"
 
   publish:
     name: Publish to GitHub Release & PyPI
     if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'release' && github.event.action == 'published')
-    needs: [build_dist, test_install]
-    runs-on: ubuntu-latest
+    needs: [preflight, build_dist, test_install]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: pypi
     permissions:
       actions: read
       contents: write
@@ -123,6 +306,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Download distributions
         uses: actions/download-artifact@v8
@@ -135,6 +320,8 @@ jobs:
           set -euo pipefail
           mkdir -p pypi-dist
           find dist -maxdepth 1 -type f \( -name "skyborn-*.whl" -o -name "skyborn-*.tar.gz" \) -exec cp {} pypi-dist/ \;
+          test "$(find pypi-dist -maxdepth 1 -type f -name '*.whl' | wc -l)" -eq 1
+          test "$(find pypi-dist -maxdepth 1 -type f -name '*.tar.gz' | wc -l)" -eq 1
           ls -lh pypi-dist/
 
       - name: Generate release notes

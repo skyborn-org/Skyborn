@@ -4,52 +4,68 @@ on:
   push:
     branches: [main]
     paths:
-      - "src/**" # Source code changes
-      - "requirements/**" # Dependency file changes
-      - "pyproject.toml" # Project configuration changes
+      - "src/**"
+      - "requirements/**"
+      - "pyproject.toml"
+      - ".github/workflows/security-check.yml"
   pull_request:
     branches: [main]
   schedule:
-    - cron: "0 6 * * 1" # Check every Monday at 6 AM
+    - cron: "0 6 * * 1"
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  PYTHONDONTWRITEBYTECODE: "1"
 
 jobs:
   security-scan:
     name: Security and Dependency Check
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+          cache: pip
 
-      - name: Install dependencies
+      - name: Install dependencies and security scanners
         run: |
-          python -m pip install --upgrade pip
-          pip install safety bandit pip-audit
-          # Install package in a way that doesn't fail if dependencies are missing
-          pip install numpy  # Core dependency
-          pip install -e . --no-deps || echo "Package installation had issues, continuing with security checks"
+          set -euo pipefail
+          python -B -m pip install --upgrade pip hatchling bandit pip-audit
+          python -B -m pip install --no-compile -e .
 
-      - name: Check for security vulnerabilities
+      - name: Run Bandit security scan
         run: |
-          # Check for known security vulnerabilities
-          safety check || echo "Safety check completed with warnings"
-
-      - name: Run bandit security scan
-        run: |
-          # Scan code for security issues
-          bandit -r src/skyborn -f json -o bandit-report.json || echo "Bandit scan completed"
+          set -euo pipefail
+          if ! bandit -c pyproject.toml -r src/skyborn -f json -o bandit-report.json; then
+            bandit -c pyproject.toml -r src/skyborn
+            exit 1
+          fi
 
       - name: Check dependencies with pip-audit
         run: |
-          pip-audit --desc --output-format=json --output-file=audit-report.json || echo "Audit completed"
+          set -euo pipefail
+          if ! pip-audit --desc --format=json --output=audit-report.json; then
+            pip-audit --desc
+            exit 1
+          fi
 
       - name: Upload security reports
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: security-reports
@@ -59,29 +75,36 @@ jobs:
 
   dependency-update-check:
     name: Check for Dependency Updates
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+          cache: pip
 
-      - name: Install pip-tools
+      - name: Install Skyborn runtime dependencies
         run: |
-          python -m pip install --upgrade pip
-          pip install pip-tools
+          set -euo pipefail
+          python -B -m pip install --upgrade pip hatchling
+          python -B -m pip install --no-compile -e .
 
       - name: Check for outdated dependencies
         run: |
+          set -euo pipefail
           pip list --outdated --format=json > outdated-deps.json
           echo "Outdated dependencies:"
-          pip list --outdated || echo "All dependencies up to date"
+          pip list --outdated
 
       - name: Upload dependency report
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: dependency-report

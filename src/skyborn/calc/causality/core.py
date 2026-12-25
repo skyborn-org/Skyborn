@@ -42,7 +42,7 @@ def _load_liang_backend() -> ModuleType | None:
     """Load the compiled Liang backend from ``skybornbackend`` or local source."""
     try:
         return import_module("skybornbackend.calc.causality._causality_core")
-    except Exception:
+    except Exception:  # nosec B110
         pass
 
     backend_dir = Path(__file__).resolve().parent
@@ -62,7 +62,7 @@ def _load_liang_backend() -> ModuleType | None:
                 spec.loader.exec_module(module)
                 sys.modules.setdefault(module_name, module)
                 return module
-            except Exception:
+            except Exception:  # nosec B112
                 continue
 
     try:

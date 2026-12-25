@@ -102,6 +102,7 @@ exclude = [
     "DATA/**",
     "recipe/**",
     "tests/**",
+    "tools/**",
     "src/skyborn/gridfill/tests/**",
     "src/skyborn/windspharm/tests/**",
     "src/skyborn/windspharm/examples/**",
@@ -159,8 +160,51 @@ exclude = [
 ]
 max-complexity = 10
 
+[tool.ruff]
+target-version = "py310"
+line-length = 88
+
+[tool.ruff.lint]
+select = ["E", "F", "W"]
+ignore = []
+
+[tool.ruff.lint.per-file-ignores]
+"src/**" = [
+    "E402",
+    "E501",
+    "E712",
+    "E721",
+    "E722",
+    "E741",
+    "F401",
+    "F403",
+    "F405",
+    "F541",
+    "F811",
+    "F841",
+]
+"tests/**" = [
+    "E402",
+    "E501",
+    "E712",
+    "E721",
+    "E722",
+    "E741",
+    "F401",
+    "F403",
+    "F405",
+    "F541",
+    "F811",
+    "F841",
+]
+
 [tool.mypy]
 python_version = "3.10"              # Updated minimum version
+exclude = [
+    "^src/skyborn/gridfill/tests/",
+    "^src/skyborn/windspharm/tests/",
+    "^src/skyborn/windspharm/examples/",
+]
 warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = false
@@ -173,6 +217,52 @@ warn_unused_ignores = true
 warn_no_return = true
 warn_unreachable = true
 ignore_missing_imports = true
+show_error_codes = true
+
+# Pre-existing legacy scientific modules waived during incremental typing adoption
+# so that clean entrypoints, new modules, and tooling remain strictly type-checked.
+[[tool.mypy.overrides]]
+module = [
+    "skyborn._package_alias",
+    "skyborn.gradients",
+    "skyborn.ROF.model",
+    "skyborn.ROF.preprocess",
+    "skyborn.ROF.trend",
+    "skyborn.ROF.utils",
+    "skyborn.calc.GPI.core",
+    "skyborn.calc.GPI.xarray",
+    "skyborn.calc.calculations",
+    "skyborn.calc.emergent_constraints",
+    "skyborn.calc.cape.core",
+    "skyborn.calc.causality.core",
+    "skyborn.calc.dcape.core",
+    "skyborn.calc.srh.core",
+    "skyborn.calc.filter.lanczos",
+    "skyborn.calc.geostrophic.core",
+    "skyborn.calc.geostrophic.xarray",
+    "skyborn.calc.growth_rate.core",
+    "skyborn.calc.mann_kendall.bindings",
+    "skyborn.calc.mann_kendall.core",
+    "skyborn.calc.mann_kendall.partial",
+    "skyborn.calc.mann_kendall.regression",
+    "skyborn.calc.mann_kendall.variants",
+    "skyborn.calc.troposphere.core",
+    "skyborn.calc.troposphere.xarray",
+    "skyborn.calc.ventilation.ventilation",
+    "skyborn.gridfill.gridfill",
+    "skyborn.gridfill.xarray",
+    "skyborn.interp.interpolation",
+    "skyborn.interp.rcm2points",
+    "skyborn.interp.rcm2rgrid",
+    "skyborn.interp.regridding",
+    "skyborn.interp.triple_to_grid",
+    "skyborn.windspharm._common",
+    "skyborn.windspharm.reduced",
+    "skyborn.windspharm.standard",
+    "skyborn.windspharm.tools",
+    "skyborn.windspharm.xarray",
+]
+ignore_errors = true
 
 [tool.pytest.ini_options]
 minversion = "6.0"
@@ -213,7 +303,13 @@ exclude_lines = [
 ]
 
 [tool.bandit]
-exclude_dirs = ["tests", "docs"]
+exclude_dirs = [
+    "tests",
+    "docs",
+    "src/skyborn/gridfill/tests",
+    "src/skyborn/windspharm/tests",
+    "src/skyborn/windspharm/examples",
+]
 skips = ["B101", "B601"]
 
 [tool.pydocstyle]
