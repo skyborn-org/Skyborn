@@ -835,7 +835,7 @@ def _vectorized_grouped_mk_test(
                 method=method,
                 test=test_name,
             )
-        except Exception:
+        except Exception:  # nosec B112
             continue
 
         for key, value in mk_result.items():
@@ -1369,7 +1369,7 @@ def _vectorized_mk_test(
             # Store results
             for key, value in mk_result.items():
                 results[key][series_idx] = value
-        except Exception:
+        except Exception:  # nosec B112
             # Skip problematic series - results remain NaN
             continue
 

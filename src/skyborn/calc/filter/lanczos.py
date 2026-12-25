@@ -36,7 +36,7 @@ __all__ = [
 def lanczos_weights(
     cutoff_freq: float,
     window: int,
-    pass_type: Literal["low", "high"] = "low",
+    pass_type: Literal["low", "high"] = "low",  # nosec B107
 ) -> np.ndarray:
     """
     Compute Lanczos filter weights (coefficients).
@@ -83,7 +83,9 @@ def lanczos_weights(
         Journal of Applied Meteorology, 18(8), 1016-1022.
     """
     # Map pass_type to integer for Fortran
-    pass_type_int = 1 if pass_type == "low" else 2 if pass_type == "high" else 0
+    pass_type_int = (
+        1 if pass_type == "low" else 2 if pass_type == "high" else 0  # nosec B105
+    )
 
     if pass_type_int == 0:
         raise ValueError(f"pass_type must be 'low' or 'high', got {pass_type}")
@@ -229,7 +231,7 @@ def lanczos_filter(
     cutoff_freq: float | dict[str, float],
     window: int | dict[str, int] | None = None,
     dim: str | int | Sequence[str | int] = -1,
-    pass_type: Literal["low", "high"] = "low",
+    pass_type: Literal["low", "high"] = "low",  # nosec B107
     boundary: Literal["reflect", "periodic", "constant"] = "reflect",
     fill_value: float = np.nan,
 ):
@@ -506,7 +508,9 @@ def lanczos_lowpass(
     lanczos_filter : General Lanczos filtering function
     lanczos_highpass : High-pass filtering
     """
-    return lanczos_filter(data, cutoff_freq, window, dim, pass_type="low", **kwargs)
+    return lanczos_filter(
+        data, cutoff_freq, window, dim, pass_type="low", **kwargs  # nosec B106
+    )
 
 
 def lanczos_highpass(
@@ -549,7 +553,9 @@ def lanczos_highpass(
     lanczos_filter : General Lanczos filtering function
     lanczos_lowpass : Low-pass filtering
     """
-    return lanczos_filter(data, cutoff_freq, window, dim, pass_type="high", **kwargs)
+    return lanczos_filter(
+        data, cutoff_freq, window, dim, pass_type="high", **kwargs  # nosec B106
+    )
 
 
 def lanczos_bandpass(
