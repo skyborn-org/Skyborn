@@ -196,7 +196,8 @@ jobs:
               r"\.readthedocs\.yaml|\.zenodo\.json|"
               r"requirements/[^/]+\.txt|"
               r"\.github/.+|"
-              r"src/skyborn/(?!gridfill/tests/|windspharm/tests/|windspharm/examples/).+\.py"
+              r"src/skyborn/py\.typed|"
+              r"src/skyborn/(?!gridfill/tests/|windspharm/tests/|windspharm/examples/).+\.(?:py|pyi)"
               r")$"
           )
           forbidden_sdist_prefixes = (
