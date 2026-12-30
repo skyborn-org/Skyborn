@@ -12,26 +12,26 @@
   --ink: #101014;
   --ink-strong: #000000;
   --muted: rgba(16, 16, 20, 0.64);
-  --faint: rgba(16, 16, 20, 0.44);
+  --faint: rgba(16, 16, 20, 0.66);
   --line: rgba(16, 16, 20, 0.16);
-  --line-strong: rgba(16, 16, 20, 0.40);
-  --accent: #2563eb;
+  --line-strong: rgba(16, 16, 20, 0.52);
+  --accent: #1d4ed8;
   --accent-ink: #1659c4;
   --app: #0d4f8b;
   --app-ink: #0d4f8b;
   --accent-soft: rgba(13, 79, 139, 0.09);
-  --teal: #0d9488;
+  --teal: #0b6b63;
   --invert-bg: #101014;
   --invert-fg: #f2f1ee;
   --specular: rgba(255, 255, 255, 0.65);
   --syn-kw: #0d4f8b;
   --syn-fn: #1659c4;
   --syn-key: #0d4f8b;
-  --syn-str: #0d9488;
-  --syn-cmt: rgba(16, 16, 20, 0.45);
+  --syn-str: #0b6b63;
+  --syn-cmt: rgba(16, 16, 20, 0.66);
   --canvas-paper: #ffffff;
   --canvas-ink: #141418;
-  --canvas-muted: rgba(16, 16, 20, 0.56);
+  --canvas-muted: rgba(16, 16, 20, 0.62);
   color-scheme: light;
 }
 
@@ -42,9 +42,9 @@
   --ink: #f2f1ee;
   --ink-strong: #ffffff;
   --muted: rgba(242, 241, 238, 0.62);
-  --faint: rgba(242, 241, 238, 0.40);
+  --faint: rgba(242, 241, 238, 0.58);
   --line: rgba(242, 241, 238, 0.15);
-  --line-strong: rgba(242, 241, 238, 0.40);
+  --line-strong: rgba(242, 241, 238, 0.44);
   --accent: #60a5fa;
   --accent-ink: #74aaff;
   --app: #38bdf8;
@@ -58,7 +58,7 @@
   --syn-fn: #74aaff;
   --syn-key: #60a5fa;
   --syn-str: #2dd4bf;
-  --syn-cmt: rgba(242, 241, 238, 0.42);
+  --syn-cmt: rgba(242, 241, 238, 0.58);
   --canvas-paper: #18191e;
   --canvas-ink: #f2f1ee;
   --canvas-muted: rgba(242, 241, 238, 0.56);
@@ -361,7 +361,7 @@ pre {
 
 .github-cta:hover {
   background: var(--app);
-  color: #ffffff;
+  color: var(--invert-fg);
 }
 
 /* ==========================================================================
@@ -537,7 +537,7 @@ pre {
 
 .invert-block--primary:hover {
   background: var(--app);
-  color: #ffffff;
+  color: var(--invert-fg);
   border-color: var(--app);
 }
 
@@ -1178,7 +1178,7 @@ pre {
 
 .api-pill {
   padding: 7px 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   background: var(--bg);
   color: var(--muted);
   font-family: var(--font-mono);
@@ -1263,7 +1263,7 @@ pre {
 
 .api-toggle-btn {
   padding: 8px 13px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   background: var(--bg);
   color: var(--muted);
   cursor: pointer;
@@ -1284,7 +1284,7 @@ pre {
 }
 
 .api-entry {
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   background: var(--bg);
 }
 

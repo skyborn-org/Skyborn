@@ -1,24 +1,58 @@
-name: Deploy Docs to GitHub Pages
+name: Docs Contrast Check & GitHub Pages Deploy
 
 on:
   push:
     branches: [main]
     paths:
       - "docs/**"
+      - "tools/check_docs_contrast.mjs"
+      - ".github/workflows/docs-pages.yml"
+  pull_request:
+    branches: [main, dev]
+    paths:
+      - "docs/**"
+      - "tools/check_docs_contrast.mjs"
       - ".github/workflows/docs-pages.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: "pages"
-  cancel-in-progress: false
 
 jobs:
+  contrast-check:
+    name: Docs WCAG Contrast Check (axe-core)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Playwright and axe-core
+        run: |
+          mkdir -p /tmp/docs-contrast-deps
+          npm install --prefix /tmp/docs-contrast-deps --no-audit --no-fund playwright axe-core
+          /tmp/docs-contrast-deps/node_modules/.bin/playwright install chromium --with-deps
+      - name: Run axe-core contrast audit across all docs pages
+        env:
+          NODE_PATH: /tmp/docs-contrast-deps/node_modules
+        run: node tools/check_docs_contrast.mjs
+
   deploy:
+    needs: contrast-check
+    if: github.event_name != 'pull_request'
+    concurrency:
+      group: "pages"
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
