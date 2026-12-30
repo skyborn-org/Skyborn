@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from typing import Literal, cast
+
 import numpy as np
 
 from skyborn.spharm import ReducedGaussianSpharmt, gaussian_lats_wts
 
 ArrayLike = np.ndarray | np.ma.MaskedArray
+MissingPolicy = Literal["ignore", "error", "fill"]
 
 
 class ReducedVectorWind:
@@ -55,6 +58,8 @@ class ReducedVectorWind:
         rsphere: float = 6.3712e6,
         legfunc: str = "stored",
         precision: str = "auto",
+        max_ntrunc: int | None = None,
+        missing_policy: MissingPolicy | None = None,
     ) -> None:
         """
         Create a reduced-Gaussian vector wind analysis wrapper.
@@ -69,6 +74,12 @@ class ReducedVectorWind:
             precision: Public output precision mode. ``"auto"`` preserves the
                 promoted input floating precision, ``"single"`` returns
                 float32 outputs, and ``"double"`` returns float64 outputs.
+            max_ntrunc: Optional maximum spectral truncation degree forwarded
+                to ``ReducedGaussianSpharmt`` (``0 <= max_ntrunc <= nlat - 1``).
+            missing_policy: Optional missing/non-finite handling policy
+                (``"error"``, ``"fill"``, or ``"ignore"``). When omitted
+                (``None``), ``ReducedVectorWind`` validates finiteness once at
+                construction time.
 
         Raises:
             ValueError: If ``u``, ``v``, or ``pl`` fails validation.
@@ -78,20 +89,29 @@ class ReducedVectorWind:
         self._precision = ReducedGaussianSpharmt._validate_precision(precision)
         self.u = self._process_input_array(u, "u")
         self.v = self._process_input_array(v, "v")
-        self._validate_input_data()
+        self._validate_input_data(check_finite=missing_policy in (None, "error"))
         self._extra_shape = tuple(self.u.shape[1:])
         self._nt = (
             int(np.prod(self._extra_shape, dtype=int)) if self._extra_shape else 1
         )
-        self._u_backend = self._normalize_grid_backend(self.u)
-        self._v_backend = self._normalize_grid_backend(self.v)
 
+        spharm_missing_policy: MissingPolicy = (
+            "ignore" if missing_policy is None else missing_policy
+        )
         self.s = ReducedGaussianSpharmt(
             self.pl,
             rsphere=rsphere,
             legfunc=legfunc,
             precision=precision,
+            missing_policy=spharm_missing_policy,
+            max_ntrunc=max_ntrunc,
         )
+        if missing_policy == "fill":
+            self.u, self.v = self.s._preprocess_uv_missing(
+                self.u, self.v, "ReducedVectorWind", "fill", None
+            )
+        self._u_backend = self._normalize_grid_backend(self.u)
+        self._v_backend = self._normalize_grid_backend(self.v)
         self.gridtype = self.s.gridtype
         self.rsphere = self.s.rsphere
         self.legfunc = self.s.legfunc
@@ -167,17 +187,19 @@ class ReducedVectorWind:
                 dtype = masked.dtype
                 if not np.issubdtype(dtype, np.floating):
                     dtype = np.dtype(np.float64)
-                return np.ma.asarray(masked, dtype=dtype).filled(np.nan).copy()
+                return np.array(
+                    np.ma.asarray(masked, dtype=dtype).filled(np.nan), copy=True
+                )
 
             raw = np.asarray(arr)
             dtype = np.dtype(raw.dtype)
             if not np.issubdtype(dtype, np.floating):
                 dtype = np.dtype(np.float64)
-            return np.asarray(raw, dtype=dtype).copy()
+            return np.array(raw, dtype=dtype, copy=True)
         except (TypeError, ValueError) as exc:
             raise ValueError(f"Cannot convert {name} to numpy array: {exc}") from exc
 
-    def _validate_input_data(self) -> None:
+    def _validate_input_data(self, *, check_finite: bool = True) -> None:
         if self.u.shape != self.v.shape:
             raise ValueError(
                 f"Wind components must have identical shapes. "
@@ -193,7 +215,9 @@ class ReducedVectorWind:
                 f"Packed first dimension must be sum(pl)={expected}, "
                 f"got {self.u.shape[0]}"
             )
-        if not np.isfinite(self.u).all() or not np.isfinite(self.v).all():
+        if check_finite and (
+            not np.isfinite(self.u).all() or not np.isfinite(self.v).all()
+        ):
             raise ValueError("Input wind components must be finite")
 
     def _validate_scalar_field(self, field: ArrayLike, name: str) -> np.ndarray:
@@ -340,7 +364,7 @@ class ReducedVectorWind:
 
         full = self._spectral_cache.get(("vrtdiv", ntrunc))
         if full is not None:
-            vrtspec = full[0]  # type: ignore[index]
+            vrtspec = cast(tuple[np.ndarray, np.ndarray], full)[0]
         else:
             vrtspec = self.s._analyze_vorticity(
                 self._u_backend, self._v_backend, ntrunc
@@ -357,7 +381,7 @@ class ReducedVectorWind:
 
         full = self._spectral_cache.get(("vrtdiv", ntrunc))
         if full is not None:
-            divspec = full[1]  # type: ignore[index]
+            divspec = cast(tuple[np.ndarray, np.ndarray], full)[1]
         else:
             divspec = self.s._analyze_divergence(
                 self._u_backend, self._v_backend, ntrunc

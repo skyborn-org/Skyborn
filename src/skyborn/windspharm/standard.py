@@ -9,12 +9,12 @@ streamfunction, velocity potential, and other dynamical quantities.
 from __future__ import annotations
 
 import math
-from typing import Literal
+from collections.abc import Mapping
+from typing import Any, Literal, cast, overload
 
 import numpy as np
 
 from skyborn.spharm import Spharmt, gaussian_lats_wts
-from skyborn.spharm import spherical_harmonics as spharm_mod
 
 __all__ = ["VectorWind"]
 
@@ -22,6 +22,8 @@ __all__ = ["VectorWind"]
 ArrayLike = np.ndarray | np.ma.MaskedArray
 GridType = Literal["regular", "gaussian"]
 LegFunc = Literal["stored", "computed"]
+LatOrderMode = Literal["north_to_south", "south_to_north", "N2S", "S2N", "auto"]
+MissingPolicy = Literal["ignore", "error", "fill"]
 
 
 class VectorWind:
@@ -110,6 +112,10 @@ class VectorWind:
         rsphere: float = 6.3712e6,
         legfunc: LegFunc = "stored",
         precision: Literal["auto", "single", "double"] = "auto",
+        missing_policy: MissingPolicy | None = None,
+        gridfill_kwargs: Mapping[str, Any] | None = None,
+        lat_order: LatOrderMode = "auto",
+        max_ntrunc: int | None = None,
     ) -> None:
         """
         Initialize VectorWind instance with comprehensive data validation.
@@ -129,6 +135,16 @@ class VectorWind:
             precision: Public output precision mode. ``"auto"`` preserves the
                 promoted input floating precision, ``"single"`` returns
                 float32 outputs, and ``"double"`` returns float64 outputs.
+            missing_policy: Optional missing/non-finite handling policy passed
+                to ``Spharmt`` (``"error"``, ``"fill"``, or ``"ignore"``).
+                When omitted (``None``), ``VectorWind`` validates finiteness
+                once at construction time and configures ``Spharmt`` with
+                ``missing_policy="ignore"``.
+            gridfill_kwargs: Optional keyword arguments forwarded to
+                ``Spharmt`` when ``missing_policy="fill"``.
+            lat_order: Latitude ordering mode forwarded to ``Spharmt``.
+            max_ntrunc: Optional maximum spectral truncation degree forwarded
+                to ``Spharmt`` (``0 <= max_ntrunc <= nlat - 1``).
 
         Raises:
             ValueError: If the input arrays fail shape, dimensional, or finite
@@ -141,14 +157,26 @@ class VectorWind:
         self.v = self._process_input_array(v, "v")
 
         # Step 2: Comprehensive data validation
-        self._validate_input_data()
+        if missing_policy in (None, "error"):
+            self._validate_input_data()
 
         # Step 3: Validate dimensions and shapes
         self._validate_dimensions()
 
         # Step 4: Initialize spherical harmonic transform
         nlat, nlon = self.u.shape[0], self.u.shape[1]
-        self._initialize_spharmt(nlon, nlat, gridtype, rsphere, legfunc, precision)
+        self._initialize_spharmt(
+            nlon,
+            nlat,
+            gridtype,
+            rsphere,
+            legfunc,
+            precision,
+            missing_policy=missing_policy,
+            gridfill_kwargs=gridfill_kwargs,
+            lat_order=lat_order,
+            max_ntrunc=max_ntrunc,
+        )
         self._setup_cached_arrays()
 
         # Step 5: Create method aliases for backward compatibility
@@ -163,6 +191,10 @@ class VectorWind:
         rsphere: float = 6.3712e6,
         legfunc: LegFunc = "stored",
         precision: Literal["auto", "single", "double"] = "auto",
+        missing_policy: MissingPolicy | None = None,
+        gridfill_kwargs: Mapping[str, Any] | None = None,
+        lat_order: LatOrderMode = "auto",
+        max_ntrunc: int | None = None,
     ) -> "VectorWind":
         """Create an instance from validated wrapper-owned arrays."""
         self = cls.__new__(cls)
@@ -170,10 +202,22 @@ class VectorWind:
         self._precision = Spharmt._validate_precision(precision)
         self.u = self._process_input_array(u, "u", copy=False)
         self.v = self._process_input_array(v, "v", copy=False)
-        self._validate_input_data()
+        if missing_policy in (None, "error"):
+            self._validate_input_data()
         self._validate_dimensions()
         nlat, nlon = self.u.shape[0], self.u.shape[1]
-        self._initialize_spharmt(nlon, nlat, gridtype, rsphere, legfunc, precision)
+        self._initialize_spharmt(
+            nlon,
+            nlat,
+            gridtype,
+            rsphere,
+            legfunc,
+            precision,
+            missing_policy=missing_policy,
+            gridfill_kwargs=gridfill_kwargs,
+            lat_order=lat_order,
+            max_ntrunc=max_ntrunc,
+        )
         self._setup_cached_arrays()
         self._setup_method_aliases()
         return self
@@ -187,6 +231,10 @@ class VectorWind:
         rsphere: float = 6.3712e6,
         legfunc: LegFunc = "stored",
         precision: Literal["auto", "single", "double"] = "auto",
+        missing_policy: MissingPolicy | None = None,
+        gridfill_kwargs: Mapping[str, Any] | None = None,
+        lat_order: LatOrderMode = "auto",
+        max_ntrunc: int | None = None,
     ) -> "VectorWind":
         """Create an instance from C-order ``(*extra_dims, nlat, nlon)`` arrays."""
         self = cls.__new__(cls)
@@ -211,7 +259,8 @@ class VectorWind:
                 f"Got (nlat={nlat}, nlon={nlon}). "
                 f"Minimum requirements: nlat ≥ 3, nlon ≥ 4"
             )
-        self._validate_finite_arrays(u_arr, v_arr)
+        if missing_policy in (None, "error"):
+            self._validate_finite_arrays(u_arr, v_arr)
 
         if u_arr.ndim == 2:
             self.u = u_arr
@@ -236,7 +285,18 @@ class VectorWind:
                 else np.ascontiguousarray(v_arr).reshape(nt, nlat, nlon)
             )
 
-        self._initialize_spharmt(nlon, nlat, gridtype, rsphere, legfunc, precision)
+        self._initialize_spharmt(
+            nlon,
+            nlat,
+            gridtype,
+            rsphere,
+            legfunc,
+            precision,
+            missing_policy=missing_policy,
+            gridfill_kwargs=gridfill_kwargs,
+            lat_order=lat_order,
+            max_ntrunc=max_ntrunc,
+        )
         self._setup_cached_arrays()
         self._c_uv_cache = (u_3d, v_3d, extra_shape)
         self._setup_method_aliases()
@@ -269,10 +329,11 @@ class VectorWind:
         """Cast grid-space public outputs back to the input precision."""
         array = np.asarray(data)
         precision = getattr(self, "_precision", "auto")
+        target_dtype: np.dtype[Any]
         if precision == "double":
-            target_dtype = np.float64
+            target_dtype = np.dtype(np.float64)
         elif precision == "single":
-            target_dtype = np.float32
+            target_dtype = np.dtype(np.float32)
         else:
             target_dtype = (
                 self._output_dtype if output_dtype is None else np.dtype(output_dtype)
@@ -429,6 +490,10 @@ class VectorWind:
         rsphere: float,
         legfunc: str,
         precision: Literal["auto", "single", "double"] = "auto",
+        missing_policy: MissingPolicy | None = None,
+        gridfill_kwargs: Mapping[str, Any] | None = None,
+        lat_order: LatOrderMode = "auto",
+        max_ntrunc: int | None = None,
     ) -> None:
         """
         Initialize spherical harmonic transform object with validation.
@@ -452,10 +517,15 @@ class VectorWind:
             )
 
         # Validate rsphere
-        if not isinstance(rsphere, (int, float)) or rsphere <= 0:
+        if (
+            isinstance(rsphere, bool)
+            or not isinstance(rsphere, (int, float))
+            or not math.isfinite(rsphere)
+            or rsphere <= 0
+        ):
             raise ValueError(
                 f"Invalid sphere radius: {rsphere}. "
-                f"Must be a positive number (in meters)"
+                f"Must be a finite positive number (in meters)"
             )
 
         # Validate legfunc
@@ -469,17 +539,24 @@ class VectorWind:
         self.gridtype = gridtype_lower
         self.rsphere = rsphere
         self.legfunc = legfunc
+        spharm_missing_policy: MissingPolicy = (
+            "ignore" if missing_policy is None else missing_policy
+        )
 
         try:
-            # Input finiteness is validated once at VectorWind construction time.
+            # When missing_policy is omitted, input finiteness is validated once at
+            # VectorWind construction time so Spharmt can use the fast "ignore" path.
             self.s = Spharmt(
                 nlon=nlon,
                 nlat=nlat,
-                gridtype=self.gridtype,
+                gridtype=cast(GridType, self.gridtype),
                 rsphere=rsphere,
-                legfunc=legfunc,
+                legfunc=cast(LegFunc, legfunc),
                 precision=precision,
-                missing_policy="ignore",
+                lat_order=lat_order,
+                missing_policy=spharm_missing_policy,
+                gridfill_kwargs=gridfill_kwargs,
+                max_ntrunc=max_ntrunc,
             )
         except Exception as e:
             # Provide more informative error messages
@@ -491,8 +568,7 @@ class VectorWind:
                 ) from e
             elif "spharm" in str(e).lower():
                 raise ValueError(
-                    f"Spherical harmonic initialization failed: {e}. "
-                    f"Please ensure spharm module is properly compiled."
+                    f"Spherical harmonic initialization failed: {e}"
                 ) from e
             else:
                 raise ValueError(
@@ -515,14 +591,13 @@ class VectorWind:
             tuple[str, int], np.ndarray | tuple[np.ndarray, np.ndarray]
         ] = {}
         self._c_uv_cache: tuple[np.ndarray, np.ndarray, tuple[int, ...]] | None = None
-        self._vector_analysis_layout_cache: (
-            tuple[np.ndarray, np.ndarray, tuple[int, ...]] | None
-        ) = None
 
     def _latitude_values(self) -> np.ndarray:
         """Return latitude coordinates for this wind grid."""
         key = (self.gridtype, self.s.nlat)
-        cache = getattr(self, "_latitude_cache", None)
+        cache: dict[tuple[str, int], np.ndarray] | None = getattr(
+            self, "_latitude_cache", None
+        )
         if cache is None:
             cache = {}
             self._latitude_cache = cache
@@ -540,8 +615,9 @@ class VectorWind:
             dlat = 180.0 / nlat
             lat = np.arange(90 - dlat / 2.0, -90, -dlat)
 
-        cache[key] = np.asarray(lat)
-        return cache[key]
+        result = np.asarray(lat)
+        cache[key] = result
+        return result
 
     def _coriolis_values(
         self, omega: float | None, dtype: np.dtype | None = None
@@ -557,7 +633,9 @@ class VectorWind:
 
         output_dtype = self._output_dtype if dtype is None else np.dtype(dtype)
         key = (self.gridtype, self.s.nlat, omega_value, output_dtype.str)
-        cache = getattr(self, "_coriolis_cache", None)
+        cache: dict[tuple[str, int, float, str], np.ndarray] | None = getattr(
+            self, "_coriolis_cache", None
+        )
         if cache is None:
             cache = {}
             self._coriolis_cache = cache
@@ -566,10 +644,11 @@ class VectorWind:
         if coriolis is not None:
             return coriolis
 
-        coriolis = 2.0 * omega_value * np.sin(np.deg2rad(self._latitude_values()))
-        coriolis = coriolis.astype(output_dtype, copy=False)
-        cache[key] = coriolis
-        return coriolis
+        coriolis_arr: np.ndarray = (
+            2.0 * omega_value * np.sin(np.deg2rad(self._latitude_values()))
+        ).astype(output_dtype, copy=False)
+        cache[key] = coriolis_arr
+        return coriolis_arr
 
     # ------------------------------------------------------------------
     # Internal numerical helpers. These avoid public dtype restoration
@@ -607,7 +686,9 @@ class VectorWind:
             omega_value = 7.292e-05 if omega is None else float(omega)
         except (TypeError, ValueError):
             raise ValueError(f"invalid value for omega: {omega!r}")
-        ntrunc = self.s._validate_ntrunc(truncation, self.s.nlat - 1)
+        ntrunc = self.s._validate_ntrunc(
+            truncation, getattr(self.s, "max_ntrunc", self.s.nlat - 1)
+        )
         key = (self.gridtype, self.s.nlat, self.s.nlon, omega_value, ntrunc)
         cache = getattr(self, "_planetary_vorticity_spec_cache", None)
         if cache is None:
@@ -660,11 +741,17 @@ class VectorWind:
 
     def _spectral_cache_key_trunc(self, truncation: int | None) -> int:
         """Normalize truncation for spectral cache lookup."""
-        return (self.s.nlat - 1) if truncation is None else int(truncation)
+        return (
+            getattr(self.s, "max_ntrunc", self.s.nlat - 1)
+            if truncation is None
+            else int(truncation)
+        )
 
     def _c_uv_inputs(self) -> tuple[np.ndarray, np.ndarray, tuple[int, ...]]:
         """Return cached C-order ``(nt, nlat, nlon)`` (or 2D) wind arrays."""
-        cache = getattr(self, "_c_uv_cache", None)
+        cache: tuple[np.ndarray, np.ndarray, tuple[int, ...]] | None = getattr(
+            self, "_c_uv_cache", None
+        )
         if cache is not None:
             return cache
 
@@ -696,6 +783,16 @@ class VectorWind:
             return grid_c
         return np.moveaxis(grid_c, 0, -1).reshape((nlat, nlon) + extra_shape)
 
+    @overload
+    def _vector_analysis_spectral_c(
+        self, truncation: int | None = None, component: None = None
+    ) -> tuple[np.ndarray, np.ndarray, tuple[int, ...]]: ...
+
+    @overload
+    def _vector_analysis_spectral_c(
+        self, truncation: int | None = None, component: Literal["vrt", "div"] = ...
+    ) -> tuple[np.ndarray, tuple[int, ...]]: ...
+
     def _vector_analysis_spectral_c(
         self, truncation: int | None = None, component: str | None = None
     ) -> (
@@ -710,15 +807,17 @@ class VectorWind:
             cached = cache.get(("vrtdiv", key_trunc))
             if cached is not None:
                 _, _, extra_shape = self._c_uv_inputs()
-                vrtspec, divspec = cached  # type: ignore[misc]
+                vrtspec, divspec = cast(tuple[np.ndarray, np.ndarray], cached)
                 return vrtspec, divspec, extra_shape
 
             vrt_cached = cache.get(("vrt", key_trunc))
             div_cached = cache.get(("div", key_trunc))
             if vrt_cached is not None and div_cached is not None:
                 _, _, extra_shape = self._c_uv_inputs()
-                cache[("vrtdiv", key_trunc)] = (vrt_cached, div_cached)  # type: ignore[assignment]
-                return vrt_cached, div_cached, extra_shape  # type: ignore[return-value]
+                vrt_arr = cast(np.ndarray, vrt_cached)
+                div_arr = cast(np.ndarray, div_cached)
+                cache[("vrtdiv", key_trunc)] = (vrt_arr, div_arr)
+                return vrt_arr, div_arr, extra_shape
 
             u_c, v_c, extra_shape = self._c_uv_inputs()
             vrtspec, divspec = self.s.getvrtdivspec(u_c, v_c, ntrunc=truncation)
@@ -731,12 +830,13 @@ class VectorWind:
             cached_comp = cache.get((component, key_trunc))
             if cached_comp is not None:
                 _, _, extra_shape = self._c_uv_inputs()
-                return cached_comp, extra_shape  # type: ignore[return-value]
+                return cast(np.ndarray, cached_comp), extra_shape
 
             full = cache.get(("vrtdiv", key_trunc))
             if full is not None:
                 _, _, extra_shape = self._c_uv_inputs()
-                spec = full[0] if component == "vrt" else full[1]  # type: ignore[index]
+                full_pair = cast(tuple[np.ndarray, np.ndarray], full)
+                spec = full_pair[0] if component == "vrt" else full_pair[1]
                 cache[(component, key_trunc)] = spec
                 return spec, extra_shape
 
@@ -750,93 +850,27 @@ class VectorWind:
 
         raise ValueError(f"unsupported component: {component!r}")
 
-    def _vector_analysis_layout_inputs(
-        self,
-    ) -> tuple[np.ndarray, np.ndarray, tuple[int, ...]]:
-        """Return one cached Fortran-ready flattened wind-field pair."""
-        cache = getattr(self, "_vector_analysis_layout_cache", None)
-        if cache is not None:
-            return cache
+    @overload
+    def _vector_analysis_spectral(
+        self, truncation: int | None = None, component: None = None
+    ) -> tuple[np.ndarray, np.ndarray]: ...
 
-        if self.u.ndim == 2:
-            extra_shape: tuple[int, ...] = ()
-            layout_u = np.asfortranarray(np.expand_dims(self.u, 2), dtype=np.float32)
-            layout_v = np.asfortranarray(np.expand_dims(self.v, 2), dtype=np.float32)
-        else:
-            extra_shape = tuple(self.u.shape[2:])
-            nt = int(np.prod(extra_shape, dtype=int))
-            # Preserve the existing C-order flatten semantics, then convert once
-            # to a Fortran-contiguous 3D layout for repeated vector analysis.
-            layout_u = np.asfortranarray(
-                self.u.reshape(self.u.shape[0], self.u.shape[1], nt),
-                dtype=np.float32,
-            )
-            layout_v = np.asfortranarray(
-                self.v.reshape(self.v.shape[0], self.v.shape[1], nt),
-                dtype=np.float32,
-            )
-
-        cache = (layout_u, layout_v, extra_shape)
-        self._vector_analysis_layout_cache = cache
-        return cache
+    @overload
+    def _vector_analysis_spectral(
+        self, truncation: int | None = None, component: Literal["vrt", "div"] = ...
+    ) -> np.ndarray: ...
 
     def _vector_analysis_spectral(
         self, truncation: int | None = None, component: str | None = None
     ) -> np.ndarray | tuple[np.ndarray, np.ndarray]:
-        """Return cached-layout vector-analysis spectra for wind-derived diagnostics."""
-        if component is None and not hasattr(
-            self.s, "_analyze_vector_harmonics_flattened"
-        ):
-            return self.s.getvrtdivspec(self.u, self.v, ntrunc=truncation)
-        if component == "vrt" and not hasattr(
-            self.s, "_analyze_vector_harmonic_component_flattened"
-        ):
-            return self.s.getvrtspec(self.u, self.v, ntrunc=truncation)
-        if component == "div" and not hasattr(
-            self.s, "_analyze_vector_harmonic_component_flattened"
-        ):
-            return self.s.getdivspec(self.u, self.v, ntrunc=truncation)
-
-        layout_u, layout_v, extra_shape = self._vector_analysis_layout_inputs()
-
+        """Return vector-analysis spectra for wind-derived diagnostics."""
         if component is None:
-            br, bi, cr, ci, _, ntrunc = self.s._analyze_vector_harmonics_flattened(
-                layout_u,
-                layout_v,
-                extra_shape,
-                truncation,
-                "vector wind analysis",
-            )
-            vrtspec, divspec = spharm_mod._spherepack.twodtooned_vrtdiv(
-                br, bi, cr, ci, ntrunc, self.s.rsphere
-            )
-            return (
-                self.s._restore_spectral_shape(vrtspec, extra_shape),
-                self.s._restore_spectral_shape(divspec, extra_shape),
-            )
-
-        coeff_r, coeff_i, _, ntrunc = (
-            self.s._analyze_vector_harmonic_component_flattened(
-                layout_u,
-                layout_v,
-                extra_shape,
-                truncation,
-                "vector wind analysis",
-                component,
-            )
-        )
+            return self.s.getvrtdivspec(self.u, self.v, ntrunc=truncation)
         if component == "vrt":
-            dataspec = spharm_mod._spherepack.twodtooned_vrt(
-                coeff_r, coeff_i, ntrunc, self.s.rsphere
-            )
-        elif component == "div":
-            dataspec = spharm_mod._spherepack.twodtooned_div(
-                coeff_r, coeff_i, ntrunc, self.s.rsphere
-            )
-        else:
-            raise ValueError(f"unsupported component: {component!r}")
-
-        return self.s._restore_spectral_shape(dataspec, extra_shape)
+            return self.s.getvrtspec(self.u, self.v, ntrunc=truncation)
+        if component == "div":
+            return self.s.getdivspec(self.u, self.v, ntrunc=truncation)
+        raise ValueError(f"unsupported component: {component!r}")
 
     # ------------------------------------------------------------------
     # Public API
@@ -1121,7 +1155,7 @@ class VectorWind:
         key_trunc = self._spectral_cache_key_trunc(truncation)
         cached = cache.get(("vrtdiv", key_trunc))
         if cached is not None:
-            vrtspec, divspec = cached  # type: ignore[misc]
+            vrtspec, divspec = cast(tuple[np.ndarray, np.ndarray], cached)
             _, _, extra_shape = self._c_uv_inputs()
             psi, chi = self.s._spectogrd_pair(
                 self.s._invlapspec(vrtspec, "sfvp"),
@@ -1193,10 +1227,12 @@ class VectorWind:
         key_trunc = self._spectral_cache_key_trunc(truncation)
         cached = cache.get(("vrt", key_trunc))
         if cached is None and ("vrtdiv", key_trunc) in cache:
-            cached = cache[("vrtdiv", key_trunc)][0]  # type: ignore[index]
+            cached = cast(tuple[np.ndarray, np.ndarray], cache[("vrtdiv", key_trunc)])[0]
         if cached is not None:
             _, _, extra_shape = self._c_uv_inputs()
-            psi = self.s.spectogrd(self.s._invlapspec(cached, "streamfunction"))
+            psi = self.s.spectogrd(
+                self.s._invlapspec(cast(np.ndarray, cached), "streamfunction")
+            )
         else:
             getpsi_fn = getattr(self.s, "getpsi", None)
             if getpsi_fn is not None:
@@ -1252,10 +1288,12 @@ class VectorWind:
         key_trunc = self._spectral_cache_key_trunc(truncation)
         cached = cache.get(("div", key_trunc))
         if cached is None and ("vrtdiv", key_trunc) in cache:
-            cached = cache[("vrtdiv", key_trunc)][1]  # type: ignore[index]
+            cached = cast(tuple[np.ndarray, np.ndarray], cache[("vrtdiv", key_trunc)])[1]
         if cached is not None:
             _, _, extra_shape = self._c_uv_inputs()
-            chi = self.s.spectogrd(self.s._invlapspec(cached, "velocitypotential"))
+            chi = self.s.spectogrd(
+                self.s._invlapspec(cast(np.ndarray, cached), "velocitypotential")
+            )
         else:
             getchi_fn = getattr(self.s, "getchi", None)
             if getchi_fn is not None:
