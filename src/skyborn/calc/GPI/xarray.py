@@ -10,6 +10,7 @@ import warnings
 import numpy as np
 import xarray as xr
 
+from .._xarray_coords import detect_axis_indices
 from .core import pi_log_decomposition as _pi_log_decomposition_core
 from .core import potential_intensity as _potential_intensity_core
 
@@ -151,83 +152,7 @@ def _detect_atmospheric_dimensions(
         If level dimension cannot be identified
     """
     dims = data_array.dims
-
-    # Common dimension name patterns
-    lon_names = {
-        "lon",
-        "longitude",
-        "x",
-        "X",
-        "LON",
-        "XLON",
-        "LONS",
-        "LONG",
-        "LONGITUDE",
-        "mlon",
-    }
-    lat_names = {
-        "lat",
-        "latitude",
-        "y",
-        "Y",
-        "LAT",
-        "YLAT",
-        "LATS",
-        "LATI",
-        "LATITUDE",
-        "nlat",
-    }
-    lev_names = {
-        "level",
-        "lev",
-        "plev",
-        "plevel",
-        "p",
-        "plevs",
-        "pressure",
-        "pressure_level",
-        "z",
-        "Z",
-        "LEV",
-        "PRES",
-        "LEVEL",
-        "PLEVEL",
-        "PRES_LEVEL",
-        "HEIGHT",
-        "height",
-        "altitude",
-        "ALTITUDE",
-        "depth",
-        "DEPTH",
-        "isobaric",
-        "ISOBARIC",
-        "model_level",
-        "PRESSURE_LEVEL",
-        "PRESSURE",
-    }
-    time_names = {"time", "t", "T", "year", "month", "yr", "mn", "season"}
-
-    dims_found = {"xdim": None, "ydim": None, "levdim": None, "timedim": None}
-    dim_types = [
-        (lon_names, "xdim"),
-        (lat_names, "ydim"),
-        (lev_names, "levdim"),
-        (time_names, "timedim"),
-    ]
-
-    for i, dim_name in enumerate(dims):
-        dim_lower = dim_name.lower()
-        for names, var_name in dim_types:
-            if any(name in dim_lower for name in names):
-                dims_found[var_name] = i
-                break
-
-    xdim, ydim, levdim, timedim = (
-        dims_found["xdim"],
-        dims_found["ydim"],
-        dims_found["levdim"],
-        dims_found["timedim"],
-    )
+    xdim, ydim, levdim, timedim = detect_axis_indices(data_array)
 
     # Level dimension is required
     if levdim is None:

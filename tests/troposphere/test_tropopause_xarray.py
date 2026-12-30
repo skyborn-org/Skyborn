@@ -191,6 +191,71 @@ class TestDetectAtmosphericDimensions:
             # Just ensure the function doesn't crash
             assert levdim == 1  # level should always be detected
 
+    def test_collision_dimension_names_do_not_misassign_axes(self):
+        """Test ERA5/CMIP6 metadata dims (expver, year, day, step, horizon) do not collide."""
+        # 'year' and 'yr' must resolve as time, not latitude via 'y' substring
+        for time_name in ("year", "yr"):
+            temp = xr.DataArray(
+                np.random.rand(2, 5, 10, 15), dims=[time_name, "level", "lat", "lon"]
+            )
+            assert _detect_atmospheric_dimensions(temp) == (3, 2, 1, 0)
+
+        # Unrecognized ERA5/CMIP6 metadata dims must not match x, y, or z substrings
+        for extra_dim in ("expver", "day", "step", "horizon"):
+            temp_before = xr.DataArray(
+                np.random.rand(2, 5, 10, 15), dims=[extra_dim, "level", "lat", "lon"]
+            )
+            assert _detect_atmospheric_dimensions(temp_before) == (3, 2, 1, None)
+
+            temp_after = xr.DataArray(
+                np.random.rand(5, 10, 15, 2), dims=["level", "lat", "lon", extra_dim]
+            )
+            assert _detect_atmospheric_dimensions(temp_after) == (2, 1, 0, None)
+
+        # 'horizon' or 'step' alone must not be mistaken for a vertical level
+        for non_lev in ("horizon", "step"):
+            temp_no_lev = xr.DataArray(
+                np.random.rand(2, 10, 15), dims=[non_lev, "lat", "lon"]
+            )
+            with pytest.raises(
+                ValueError, match="Could not auto-detect level dimension"
+            ):
+                _detect_atmospheric_dimensions(temp_no_lev)
+
+    def test_cf_attributes_detect_custom_and_conflicting_dimensions(self):
+        """Test CF metadata detects custom dims and takes priority over bare names."""
+        temp_cf = xr.DataArray(
+            np.random.rand(2, 5, 10, 15),
+            dims=["custom_t", "custom_v", "custom_j", "custom_i"],
+            coords={
+                "custom_t": ("custom_t", [0, 1], {"units": "hours since 2000-01-01"}),
+                "custom_v": ("custom_v", [100, 200, 300, 500, 1000], {"units": "hPa"}),
+                "custom_j": (
+                    "custom_j",
+                    np.linspace(-90, 90, 10),
+                    {"standard_name": "latitude"},
+                ),
+                "custom_i": (
+                    "custom_i",
+                    np.linspace(0, 360, 15),
+                    {"axis": "X"},
+                ),
+            },
+        )
+        assert _detect_atmospheric_dimensions(temp_cf) == (3, 2, 1, 0)
+
+        # CF attributes beat conflicting single-letter bare names
+        temp_conflict = xr.DataArray(
+            np.random.rand(5, 10, 15),
+            dims=["z", "x", "y"],
+            coords={
+                "z": ("z", [100, 200, 300, 500, 1000], {"axis": "Z"}),
+                "x": ("x", np.linspace(-90, 90, 10), {"units": "degrees_north"}),
+                "y": ("y", np.linspace(0, 360, 15), {"units": "degrees_east"}),
+            },
+        )
+        assert _detect_atmospheric_dimensions(temp_conflict) == (2, 1, 0, None)
+
 
 class TestTropWmoInputValidation:
     """Test input validation for trop_wmo function."""

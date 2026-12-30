@@ -119,13 +119,72 @@ class TestDetectSpatialDimensions:
             _detect_spatial_dimensions(data)
 
     def test_partial_name_matching(self):
-        """Test that partial name matching works correctly."""
-        # Names containing lon/lat should match
+        """Test that bare partial names do not match without CF metadata, but CF attrs work."""
+        # Bare partial names containing lon/lat substrings must not match
         data = xr.DataArray(np.random.rand(10, 15), dims=["mylat", "mylon"])
-        xdim, ydim = _detect_spatial_dimensions(data)
+        with pytest.raises(
+            ValueError, match="Could not auto-detect both longitude and latitude"
+        ):
+            _detect_spatial_dimensions(data)
 
-        assert xdim == 1  # mylon dimension
-        assert ydim == 0  # mylat dimension
+        # Custom names with CF metadata are detected cleanly
+        data_cf = xr.DataArray(
+            np.random.rand(10, 15),
+            dims=["mylat", "mylon"],
+            coords={
+                "mylat": (
+                    "mylat",
+                    np.linspace(-90, 90, 10),
+                    {"standard_name": "latitude"},
+                ),
+                "mylon": (
+                    "mylon",
+                    np.linspace(0, 360, 15),
+                    {"standard_name": "longitude"},
+                ),
+            },
+        )
+        xdim, ydim = _detect_spatial_dimensions(data_cf)
+        assert xdim == 1
+        assert ydim == 0
+
+    def test_collision_dimension_names_do_not_misassign_spatial_axes(self):
+        """Test ERA5/CMIP6 metadata dims (expver, year, day, step, horizon) do not collide."""
+        for extra_dim in ("expver", "year", "day", "step", "horizon"):
+            # Extra dim before lat/lon
+            data_before = xr.DataArray(
+                np.random.rand(2, 10, 15), dims=[extra_dim, "lat", "lon"]
+            )
+            assert _detect_spatial_dimensions(data_before) == (2, 1)
+
+            # Extra dim after lat/lon must not overwrite detected axes
+            data_after = xr.DataArray(
+                np.random.rand(10, 15, 2), dims=["lat", "lon", extra_dim]
+            )
+            assert _detect_spatial_dimensions(data_after) == (1, 0)
+
+        # Collision dims alone must raise ValueError instead of matching x/y
+        data_only_collisions = xr.DataArray(
+            np.random.rand(2, 3), dims=["day", "expver"]
+        )
+        with pytest.raises(
+            ValueError, match="Could not auto-detect both longitude and latitude"
+        ):
+            _detect_spatial_dimensions(data_only_collisions)
+
+    def test_cf_attributes_override_conflicting_bare_names(self):
+        """Test CF attributes take priority over conflicting bare dimension names."""
+        data = xr.DataArray(
+            np.random.rand(10, 15),
+            dims=["x", "y"],
+            coords={
+                "x": ("x", np.linspace(-90, 90, 10), {"axis": "Y"}),
+                "y": ("y", np.linspace(0, 360, 15), {"axis": "X"}),
+            },
+        )
+        xdim, ydim = _detect_spatial_dimensions(data)
+        assert xdim == 1
+        assert ydim == 0
 
 
 class TestExtractCoordinates:
@@ -247,6 +306,40 @@ class TestExtractCoordinates:
             np.testing.assert_array_equal(glon, self.lon_coords)
             np.testing.assert_array_equal(glat, self.lat_coords)
 
+    def test_unrelated_collision_coords_do_not_overwrite_spatial_coords(self):
+        """Test expver/year/day/step/horizon coordinates do not overwrite glon/glat."""
+        data = xr.DataArray(
+            np.random.rand(2, 2, 10, 15),
+            dims=["expver", "day", "lat", "lon"],
+            coords={
+                "lat": self.lat_coords,
+                "lon": self.lon_coords,
+                "expver": np.array([1, 5]),
+                "day": np.array([1, 2]),
+                "year": 2024,
+                "step": 6,
+                "horizon": 12,
+            },
+        )
+        glon, glat = _extract_coordinates(data)
+        np.testing.assert_array_equal(glon, self.lon_coords)
+        np.testing.assert_array_equal(glat, self.lat_coords)
+
+    def test_cf_attributed_custom_coordinates_extracted(self):
+        """Test CF-attributed custom spatial coordinates are resolved cleanly."""
+        data = xr.DataArray(
+            np.random.rand(10, 15),
+            dims=["grid_j", "grid_i"],
+            coords={
+                "grid_j": ("grid_j", self.lat_coords, {"units": "degrees_north"}),
+                "grid_i": ("grid_i", self.lon_coords, {"units": "degrees_east"}),
+                "expver": 1,
+            },
+        )
+        glon, glat = _extract_coordinates(data)
+        np.testing.assert_array_equal(glon, self.lon_coords)
+        np.testing.assert_array_equal(glat, self.lat_coords)
+
 
 class TestCreateDimOrderString:
     """Test the _create_dim_order_string function."""
@@ -311,8 +404,25 @@ class TestCreateDimOrderString:
             )
             dim_order = _create_dim_order_string(data, xdim=2, ydim=1)
 
-            expected = "tyx" if level_name in {"height", "altitude"} else "zyx"
-            assert dim_order == expected, f"Failed for level name: {level_name}"
+            assert dim_order == "zyx", f"Failed for level name: {level_name}"
+
+    def test_collision_dims_and_cf_vertical_dim_order(self):
+        """Test step/horizon do not misclassify as vertical and CF vertical attrs map to 'z'."""
+        for extra_dim in ("expver", "year", "day", "step", "horizon"):
+            data = xr.DataArray(
+                np.random.rand(2, 10, 15), dims=[extra_dim, "lat", "lon"]
+            )
+            assert _create_dim_order_string(data, xdim=2, ydim=1) == "tyx"
+
+        data_cf = xr.DataArray(
+            np.random.rand(2, 5, 10, 15),
+            dims=["custom_t", "custom_v", "lat", "lon"],
+            coords={
+                "custom_t": ("custom_t", [0, 1], {"axis": "T"}),
+                "custom_v": ("custom_v", [1000, 850, 700, 500, 200], {"units": "hPa"}),
+            },
+        )
+        assert _create_dim_order_string(data_cf, xdim=3, ydim=2) == "tzyx"
 
     def test_mixed_dimension_ordering(self):
         """Test various dimension orderings."""
@@ -855,14 +965,22 @@ class TestEdgeCasesAndErrors:
             assert isinstance(result, xr.Dataset)
 
     def test_partial_coordinate_matching(self):
-        """Test coordinate name matching with partial matches."""
-        # Names containing lat/lon as substrings
+        """Test custom coordinate names require CF metadata rather than substring matching."""
+        # Custom names with CF metadata work end-to-end
         z = xr.DataArray(
             np.random.rand(10, 15),
             dims=["mylat", "mylon"],
             coords={
-                "mylat": np.linspace(-90, 90, 10),
-                "mylon": np.linspace(0, 360, 15),
+                "mylat": (
+                    "mylat",
+                    np.linspace(-90, 90, 10),
+                    {"standard_name": "latitude"},
+                ),
+                "mylon": (
+                    "mylon",
+                    np.linspace(0, 360, 15),
+                    {"standard_name": "longitude"},
+                ),
             },
         )
 
@@ -876,7 +994,6 @@ class TestEdgeCasesAndErrors:
 
             result = geostrophic_wind(z)
 
-            # Should work with partial name matching
             assert isinstance(result, xr.Dataset)
             mock_interface.assert_called_once()
 

@@ -376,6 +376,69 @@ class TestDimensionDetection:
         with pytest.raises(ValueError, match="need time, lat, and lon dimensions"):
             _detect_atmospheric_dimensions(data)
 
+    def test_collision_dimension_names_do_not_misassign_axes(self):
+        """Test ERA5/CMIP6 metadata dims (expver, year, day, step, horizon) do not collide."""
+        from skyborn.calc.GPI.xarray import _detect_atmospheric_dimensions
+
+        # 'year' must resolve as time, not latitude via 'y' substring
+        data_year = xr.DataArray(
+            np.zeros((2, 3, 4, 5)), dims=["year", "level", "lat", "lon"]
+        )
+        assert _detect_atmospheric_dimensions(data_year) == (3, 2, 1, 0)
+
+        # Unrecognized ERA5/CMIP6 metadata dimensions must not match single-letter tokens
+        for bad_dim in ("expver", "day", "step", "horizon"):
+            data_missing_time = xr.DataArray(
+                np.zeros((2, 3, 4, 5)), dims=[bad_dim, "level", "lat", "lon"]
+            )
+            with pytest.raises(ValueError, match="need time, lat, and lon dimensions"):
+                _detect_atmospheric_dimensions(data_missing_time)
+
+        # Extra unrecognized dimensions after valid axes must not overwrite detected axes
+        for extra_dim in ("expver", "day", "step", "horizon"):
+            data_5d = xr.DataArray(
+                np.zeros((2, 3, 4, 5, 2)),
+                dims=["time", "level", "lat", "lon", extra_dim],
+            )
+            assert _detect_atmospheric_dimensions(data_5d) == (3, 2, 1, 0)
+
+    def test_cf_attributes_detect_custom_and_conflicting_dimensions(self):
+        """Test CF metadata (standard_name, axis, units) detects custom dims and beats bare names."""
+        from skyborn.calc.GPI.xarray import _detect_atmospheric_dimensions
+
+        # Custom dimension names with CF metadata
+        data_cf = xr.DataArray(
+            np.zeros((2, 3, 4, 5)),
+            dims=["custom_t", "custom_v", "custom_j", "custom_i"],
+            coords={
+                "custom_t": ("custom_t", [0, 1], {"standard_name": "time"}),
+                "custom_v": ("custom_v", [1000.0, 500.0, 200.0], {"units": "hPa"}),
+                "custom_j": ("custom_j", [0.0, 10.0, 20.0, 30.0], {"axis": "Y"}),
+                "custom_i": (
+                    "custom_i",
+                    [0.0, 10.0, 20.0, 30.0, 40.0],
+                    {"units": "degrees_east"},
+                ),
+            },
+        )
+        assert _detect_atmospheric_dimensions(data_cf) == (3, 2, 1, 0)
+
+        # CF attributes take priority over conflicting bare names
+        data_conflict = xr.DataArray(
+            np.zeros((3, 4, 5)),
+            dims=["p", "x", "y"],
+            coords={
+                "p": ("p", [1000.0, 500.0, 200.0], {"axis": "Z"}),
+                "x": ("x", [0.0, 10.0, 20.0, 30.0], {"standard_name": "latitude"}),
+                "y": (
+                    "y",
+                    [0.0, 10.0, 20.0, 30.0, 40.0],
+                    {"standard_name": "longitude"},
+                ),
+            },
+        )
+        assert _detect_atmospheric_dimensions(data_conflict) == (2, 1, 0, None)
+
 
 @pytest.mark.skipif(not _has_xarray, reason="xarray not available")
 class Test3DCalculations:

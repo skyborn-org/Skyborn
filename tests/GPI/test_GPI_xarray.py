@@ -364,8 +364,12 @@ class TestGPIXarray:
 
         data = xarray_profile_data
 
-        # Test invalid dimension name by creating data with invalid dim
-        invalid_temp = data["temperature"].rename({"level": "invalid_dim"})
+        # Test invalid dimension name (without CF vertical metadata)
+        invalid_temp = xr.DataArray(
+            data["temperature"].values,
+            dims=["invalid_dim"],
+            attrs=data["temperature"].attrs,
+        )
         with pytest.raises(ValueError, match="Could not auto-detect level dimension"):
             potential_intensity_xr(
                 sst=data["sst"],
