@@ -99,9 +99,34 @@ def _sst_to_kelvin(sst: Any, sst_units: _SSTUnits) -> Any:
     raise ValueError(f"Unsupported sst_units={sst_units!r}; expected 'C' or 'K'.")
 
 
-def _compiled_float32_array(values: Any, *, order: str | None = None) -> np.ndarray:
+def _is_wider_than_float32(arr: np.ndarray) -> bool:
+    """Return True when an array uses a numeric dtype wider than float32."""
+    return arr.dtype.kind in ("f", "i", "u") and arr.dtype.itemsize > 4
+
+
+def _warn_float32_downcast(
+    downcast_sources: list[tuple[str, str]], *, stacklevel: int = 2
+) -> None:
+    """Emit one consolidated UserWarning describing inputs downcast to float32."""
+    if not downcast_sources:
+        return
+    formatted = ", ".join(f"{name} ({dtype})" for name, dtype in downcast_sources)
+    warnings.warn(
+        f"GPI compiled solver operates in float32 precision; downcasting {formatted} to float32. "
+        "Cast inputs explicitly with np.asarray(..., dtype=np.float32) to silence this warning.",
+        UserWarning,
+        stacklevel=stacklevel,
+    )
+
+
+def _compiled_float32_array(
+    values: Any, *, order: str | None = None, name: str | None = None
+) -> np.ndarray:
     """Materialize a float32 array with an explicit compiled-boundary layout."""
-    arr = np.asarray(values, dtype=np.float32)
+    raw = np.asarray(values)
+    if _is_wider_than_float32(raw):
+        _warn_float32_downcast([(name or "input", str(raw.dtype))], stacklevel=2)
+    arr = np.asarray(raw, dtype=np.float32)
 
     if order == "F":
         if arr.ndim <= 1:
@@ -169,9 +194,13 @@ def _validate_input_arrays(*arrays, names=None):
     validated = []
     has_missing = False
     missing_sources = []
+    downcast_sources: list[tuple[str, str]] = []
 
     for arr, name in zip(arrays, names):
-        arr = np.asarray(arr, dtype=np.float32)
+        raw = np.asarray(arr)
+        if _is_wider_than_float32(raw):
+            downcast_sources.append((name, str(raw.dtype)))
+        arr = np.asarray(raw, dtype=np.float32)
 
         if arr.size == 0:
             has_undef = False
@@ -207,6 +236,8 @@ def _validate_input_arrays(*arrays, names=None):
             )
 
         validated.append(arr)
+
+    _warn_float32_downcast(downcast_sources, stacklevel=2)
 
     if has_missing:
         print(
