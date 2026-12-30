@@ -122,7 +122,9 @@ class TestBackendLoading:
 
     def test_require_backend_raises_when_missing(self, monkeypatch):
         monkeypatch.setattr(causality_core, "_LIANG_BACKEND", None)
-        with pytest.raises(ImportError, match="backend is unavailable"):
+        with pytest.raises(
+            ImportError, match="backend is unavailable.*pip install skyborn-backend"
+        ):
             _require_liang_backend()
 
 
@@ -162,7 +164,7 @@ class TestAR1Functions:
         assert ar1_coeff > 0.5  # Should be high
 
     def test_ar1_fit_caps_coefficient_above_one(self, monkeypatch, capsys):
-        """AR(1) fitting should cap an out-of-range fitted coefficient."""
+        """AR(1) fitting should cap an out-of-range fitted coefficient and warn."""
 
         class FakeFit:
             params = np.array([0.0, 0.0, 1.5])
@@ -175,10 +177,11 @@ class TestAR1Functions:
                 return FakeFit()
 
         monkeypatch.setattr(causality_core, "ARIMA", FakeARIMA)
-        result = ar1_fit_evenly(np.arange(10.0))
+        with pytest.warns(UserWarning, match="greater than 1"):
+            result = ar1_fit_evenly(np.arange(10.0))
 
         assert result == 1.0 - np.spacing(1.0) ** (1 / 4)
-        assert "greater than 1" in capsys.readouterr().out
+        assert capsys.readouterr().out == ""
 
     def test_sm_ar1_sim(self):
         """Test AR(1) simulation function."""
@@ -274,7 +277,9 @@ class TestAR1Functions:
 
     def test_sm_ar1_sim_fortran_requires_compiled_backend(self, monkeypatch):
         monkeypatch.setattr(causality_core, "_LIANG_BACKEND", None)
-        with pytest.raises(ImportError, match="compiled AR"):
+        with pytest.raises(
+            ImportError, match="compiled AR.*pip install skyborn-backend"
+        ):
             sm_ar1_sim(32, 4, 0.6, 2.0, backend="fortran")
 
     def test_sm_ar1_sim_auto_falls_back_without_backend(self, monkeypatch):

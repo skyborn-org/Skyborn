@@ -29,6 +29,7 @@ Examples:
 
 from __future__ import annotations
 
+import logging
 import warnings
 
 __all__ = ["trop_wmo"]
@@ -39,6 +40,8 @@ import numpy.ma as ma
 import xarray as xr
 
 from . import core
+
+logger = logging.getLogger(__name__)
 
 # Type aliases
 DataArray = xr.DataArray
@@ -312,7 +315,7 @@ def trop_wmo(
     -----
     - This function is optimized for **ISOBARIC data** (constant pressure levels).
     - For model level data, first interpolate to pressure levels before using this function.
-    - Requires compiled Fortran extensions. Install with: pip install skyborn[fortran]
+    - Requires the compiled `skyborn-backend` wheel (`pip install skyborn-backend`).
     - The underlying algorithm follows the WMO (1957) tropopause definition.
 
     The function automatically:
@@ -368,9 +371,13 @@ def trop_wmo(
             },
         )
 
-        print(
-            f"Generated pressure from level coordinate '{level_dim_name}' "
-            f"with {len(pressure_levels)} levels ({pressure_levels.min():.1f}-{pressure_levels.max():.1f} {pressure_unit})"
+        logger.info(
+            "Generated pressure from level coordinate '%s' with %d levels (%.1f-%.1f %s)",
+            level_dim_name,
+            len(pressure_levels),
+            pressure_levels.min(),
+            pressure_levels.max(),
+            pressure_unit,
         )
 
     # Auto-detect dimensions if not provided

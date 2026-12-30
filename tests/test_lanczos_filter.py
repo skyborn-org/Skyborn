@@ -418,20 +418,34 @@ class TestAdditionalCoverage:
         filtered = lanczos_filter(data, cutoff_freq=0.1, window=21, dim=[0, 1])
         assert filtered.shape == data.shape
 
-    def test_constant_boundary_not_implemented(self):
-        """Test that constant boundary raises NotImplementedError."""
-        data = np.random.randn(100)
-        with pytest.raises(
-            NotImplementedError, match="constant boundary mode not yet implemented"
-        ):
-            lanczos_filter(
-                data,
-                cutoff_freq=0.1,
-                window=31,
-                pass_type="low",
-                boundary="constant",
-                fill_value=999.0,
-            )
+    def test_constant_boundary_finite_fill_value(self):
+        """Test constant boundary mode with a finite fill_value."""
+        data = np.full(100, 5.0)
+        filtered = lanczos_filter(
+            data,
+            cutoff_freq=0.1,
+            window=31,
+            pass_type="low",
+            boundary="constant",
+            fill_value=5.0,
+        )
+        assert filtered.dtype == np.float64
+        np.testing.assert_allclose(filtered, 5.0, rtol=1e-10)
+
+        # Using a distinct fill_value should pull boundary values toward fill_value
+        filtered_alt = lanczos_filter(
+            data,
+            cutoff_freq=0.1,
+            window=31,
+            pass_type="low",
+            boundary="constant",
+            fill_value=999.0,
+        )
+        assert filtered_alt.dtype == np.float64
+        assert np.all(np.isfinite(filtered_alt))
+        assert filtered_alt[0] > 100.0
+        assert filtered_alt[-1] > 100.0
+        np.testing.assert_allclose(filtered_alt[15:-15], 5.0, rtol=1e-10)
 
     @pytest.mark.skipif(not HAS_XARRAY, reason="xarray not available")
     def test_xarray_dict_cutoff_single_dim(self):
@@ -566,13 +580,27 @@ class TestInternalFunctions:
         filtered = lanczos_filter(da, cutoff_freq={"time": 0.1}, dim="time")
         assert filtered.shape == da.shape
 
-    def test_constant_boundary_error(self):
-        """Test that constant boundary raises NotImplementedError."""
-        # Line 164: constant boundary check
-        data = np.random.randn(100)
+    def test_constant_boundary_nan_fill_value(self):
+        """Test constant boundary mode propagates NaN at edges and preserves interior."""
+        rng = np.random.default_rng(42)
+        data = rng.standard_normal(100)
+        window = 31
+        half = window // 2
 
-        with pytest.raises(NotImplementedError, match="constant boundary mode"):
-            lanczos_filter(data, cutoff_freq=0.1, window=31, boundary="constant")
+        filtered = lanczos_filter(
+            data, cutoff_freq=0.1, window=window, boundary="constant", fill_value=np.nan
+        )
+        reflected = lanczos_filter(
+            data, cutoff_freq=0.1, window=window, boundary="reflect"
+        )
+
+        assert filtered.dtype == np.float64
+        assert np.all(np.isnan(filtered[:half]))
+        assert np.all(np.isnan(filtered[-half:]))
+        assert np.all(np.isfinite(filtered[half:-half]))
+        np.testing.assert_allclose(
+            filtered[half:-half], reflected[half:-half], rtol=1e-10, atol=1e-12
+        )
 
 
 class TestBandpassAutomaticWindow:
@@ -592,18 +620,34 @@ class TestBandpassAutomaticWindow:
 
 
 class TestXarrayConstantBoundary:
-    """Test xarray with constant boundary (line 164 alternative path)."""
+    """Test xarray with constant boundary mode."""
 
     @pytest.mark.skipif(not HAS_XARRAY, reason="xarray not available")
-    def test_xarray_constant_boundary_not_implemented(self):
-        """Test that xarray also raises error for constant boundary."""
-        data = np.random.randn(100, 50)
+    def test_xarray_constant_boundary(self):
+        """Test that xarray supports constant boundary mode with NaN and finite fill."""
+        rng = np.random.default_rng(7)
+        data = rng.standard_normal((80, 10))
         da = xr.DataArray(data, dims=["time", "space"])
 
-        with pytest.raises(NotImplementedError, match="constant boundary mode"):
-            lanczos_filter(
-                da, cutoff_freq=0.1, window=31, dim="time", boundary="constant"
-            )
+        filtered_nan = lanczos_filter(
+            da, cutoff_freq=0.1, window=21, dim="time", boundary="constant"
+        )
+        assert isinstance(filtered_nan, xr.DataArray)
+        assert filtered_nan.dims == da.dims
+        assert filtered_nan.dtype == np.float64
+        assert np.all(np.isnan(filtered_nan.values[:10, :]))
+        assert np.all(np.isnan(filtered_nan.values[-10:, :]))
+        assert np.all(np.isfinite(filtered_nan.values[10:-10, :]))
+
+        filtered_zero = lanczos_filter(
+            da,
+            cutoff_freq=0.1,
+            window=21,
+            dim="time",
+            boundary="constant",
+            fill_value=0.0,
+        )
+        assert np.all(np.isfinite(filtered_zero.values))
 
 
 class TestNumpyListDimension:
@@ -684,18 +728,38 @@ class TestApply2DFilterDirect:
 
 
 class TestConstantBoundaryAllPaths:
-    """Ensure constant boundary error is raised in all code paths."""
+    """Ensure constant boundary mode works in 1D and 2D code paths."""
 
     def test_constant_boundary_in_apply_1d_filter(self):
-        """Test constant boundary raises error in _apply_1d_filter (line 164)."""
+        """Test constant boundary in _apply_1d_filter for 1D and 2D arrays."""
         from skyborn.calc.filter.lanczos import _apply_1d_filter, lanczos_weights
 
-        data = np.random.randn(100)
+        data = np.ones(100, dtype=np.float32)
         weights = lanczos_weights(0.1, 31, "low")
 
-        # Call _apply_1d_filter directly with constant boundary
-        with pytest.raises(NotImplementedError, match="constant boundary mode"):
-            _apply_1d_filter(data, weights, axis=0, boundary="constant", fill_value=0.0)
+        filtered_1d = _apply_1d_filter(
+            data, weights, axis=0, boundary="constant", fill_value=0.0
+        )
+        assert filtered_1d.shape == data.shape
+        assert filtered_1d.dtype == np.float64
+        assert np.all(np.isfinite(filtered_1d))
+        assert filtered_1d[0] < 1.0
+        np.testing.assert_allclose(filtered_1d[15:-15], 1.0, rtol=1e-10)
+
+        data_2d = np.ones((40, 50), dtype=np.float64)
+        filtered_2d = lanczos_filter(
+            data_2d,
+            cutoff_freq=0.1,
+            window=11,
+            dim=(0, 1),
+            boundary="constant",
+            fill_value=np.nan,
+        )
+        assert filtered_2d.shape == data_2d.shape
+        assert filtered_2d.dtype == np.float64
+        assert np.all(np.isnan(filtered_2d[:5, :]))
+        assert np.all(np.isnan(filtered_2d[:, :5]))
+        np.testing.assert_allclose(filtered_2d[5:-5, 5:-5], 1.0, rtol=1e-10)
 
 
 class TestFortranRuntimeError:
@@ -800,7 +864,9 @@ class TestFortranErrorPath:
             with mock.patch.object(
                 lanczos._lanczos_core, "compute_lanczos_weights", mock_compute
             ):
-                with pytest.raises(RuntimeError, match="failed with error code"):
+                with pytest.raises(
+                    RuntimeError, match="skyborn-backend.*failed with error code"
+                ):
                     lanczos.lanczos_weights(0.1, 31, "low")
         finally:
             # Restore original function
@@ -808,21 +874,22 @@ class TestFortranErrorPath:
 
 
 class TestConstantBoundaryPath:
-    """Test constant boundary NotImplementedError path (line 164)."""
+    """Test constant boundary mode along non-default axis."""
 
     def test_constant_boundary_in_internal_function(self):
-        """Test that constant boundary raises NotImplementedError in _apply_1d_filter."""
-        # Line 164 should be covered by calling _apply_1d_filter directly
+        """Test constant boundary in _apply_1d_filter along axis=0 of a 2D array."""
         from skyborn.calc.filter.lanczos import _apply_1d_filter, lanczos_weights
 
-        data = np.random.randn(100)
-        weights = lanczos_weights(0.1, 31, "low")
+        data = np.ones((60, 10), dtype=np.float64)
+        weights = lanczos_weights(0.1, 21, "low")
 
-        # This should hit line 164
-        with pytest.raises(
-            NotImplementedError, match="constant boundary mode not yet implemented"
-        ):
-            _apply_1d_filter(data, weights, axis=0, boundary="constant", fill_value=0.0)
+        filtered = _apply_1d_filter(
+            data, weights, axis=0, boundary="constant", fill_value=0.0
+        )
+        assert filtered.shape == data.shape
+        assert filtered.dtype == np.float64
+        assert np.all(filtered[0, :] < 1.0)
+        np.testing.assert_allclose(filtered[10:-10, :], 1.0, rtol=1e-10)
 
 
 class TestDimConversionPath:
@@ -901,22 +968,25 @@ class TestAllEdgePaths:
         # Verify all error paths are in the code
         assert "except ImportError:" in source  # Line 19
         assert "RuntimeError" in source  # Line 97
-        assert "NotImplementedError" in source  # Line 164
+        assert "Unknown boundary mode" in source
         assert "elif not isinstance(dim, (list, tuple)):" in source  # Line 338
 
 
 class TestUnknownBoundaryMode:
-    """Test unknown boundary mode error (line 164)."""
+    """Test unknown boundary mode error."""
 
     def test_unknown_boundary_raises_value_error(self):
-        """Test that unknown boundary mode raises ValueError at line 164."""
+        """Test that unknown boundary mode raises ValueError listing all valid modes."""
         from skyborn.calc.filter.lanczos import _apply_1d_filter, lanczos_weights
 
         data = np.random.randn(100)
         weights = lanczos_weights(0.1, 31, "low")
 
         # Pass an invalid boundary mode that's not 'reflect', 'periodic', or 'constant'
-        with pytest.raises(ValueError, match="Unknown boundary mode"):
+        with pytest.raises(
+            ValueError,
+            match="Unknown boundary mode.*'reflect'.*'periodic'.*'constant'",
+        ):
             _apply_1d_filter(
                 data, weights, axis=0, boundary="invalid_mode", fill_value=0.0
             )

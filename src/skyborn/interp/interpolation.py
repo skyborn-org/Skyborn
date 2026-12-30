@@ -1243,8 +1243,8 @@ def _require_compiled_interp(function_name: str, *handles) -> None:
 
     if not any(handle is not None for handle in handles):
         raise RuntimeError(
-            f"{function_name} requires the compiled Fortran backend in "
-            "`skyborn.interp.fortran`."
+            f"{function_name} requires the compiled `skyborn-backend` "
+            "interpolation backend (`pip install skyborn-backend`)."
         )
 
 
@@ -1256,13 +1256,13 @@ def _reject_lazy_or_unit_backed_inputs(function_name: str, *arrays) -> None:
     if any(_is_dask_backed(array) for array in active_arrays):
         raise NotImplementedError(
             f"{function_name} no longer provides a Dask fallback path. "
-            "Use eager NumPy/xarray inputs backed by the compiled Fortran kernels."
+            "Use eager NumPy/xarray inputs backed by the compiled `skyborn-backend` kernels."
         )
 
     if any(_is_pint_backed(array) for array in active_arrays):
         raise NotImplementedError(
             f"{function_name} no longer provides a Pint/MetPy fallback path. "
-            "Use eager NumPy/xarray inputs backed by the compiled Fortran kernels."
+            "Use eager NumPy/xarray inputs backed by the compiled `skyborn-backend` kernels."
         )
 
 
