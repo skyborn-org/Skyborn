@@ -13,6 +13,12 @@ from __future__ import annotations
 import numpy as np
 import xarray as xr
 
+from skyborn._units import (
+    attach_pint_units,
+    convert_level_to_coord_units,
+    normalize_input,
+)
+
 VI_MAX = 0.145  # Maximum ventilation index for nonzero vPI
 
 # Thermodynamic constants used by the Chavas et al. (2025) entropy deficit.
@@ -63,22 +69,12 @@ def _with_default_units(da: xr.DataArray, units: str) -> xr.DataArray:
 
 def _temperature_to_kelvin(da: xr.DataArray) -> xr.DataArray:
     """Return temperature in Kelvin, assuming Kelvin when units are missing."""
-    units = str(da.attrs.get("units", "K")).strip().lower()
-    celsius_units = {"c", "°c", "degc", "degree_celsius", "degrees_celsius"}
-    if units in celsius_units or units in {"celsius", "degrees celsius"}:
-        out = da + 273.15
-        out.attrs = {**da.attrs, "units": "K"}
-        return out
-    return da
+    return normalize_input(da, "K", name="temperature").value
 
 
 def _mixing_ratio_from_specific_humidity(q: xr.DataArray) -> xr.DataArray:
     """Convert specific humidity [kg/kg] to water-vapor mixing ratio [kg/kg]."""
-    units_attr = str(q.attrs.get("units", "kg/kg")).strip().lower()
-    if units_attr in {"g/kg", "g kg-1", "g kg^-1"}:
-        q_kg = q * 1e-3
-    else:
-        q_kg = q
+    q_kg = normalize_input(q, "kg/kg", name="specific_humidity").value
     return q_kg / (1.0 - q_kg)
 
 
@@ -182,17 +178,38 @@ def vertical_wind_shear(
     xr.DataArray
         Wind shear magnitude in m/s with pressure-level dimension removed.
     """
-    u200 = _drop_scalar_coord(ds[u_var].sel({level_coord: 200}), level_coord)
-    u850 = _drop_scalar_coord(ds[u_var].sel({level_coord: 850}), level_coord)
-    v200 = _drop_scalar_coord(ds[v_var].sel({level_coord: 200}), level_coord)
-    v850 = _drop_scalar_coord(ds[v_var].sel({level_coord: 850}), level_coord)
+    level_da = ds[level_coord]
+    lev_200 = convert_level_to_coord_units(200.0, "hPa", level_da, name=level_coord)
+    lev_850 = convert_level_to_coord_units(850.0, "hPa", level_da, name=level_coord)
 
-    vws = np.hypot(u200 - u850, v200 - v850)
+    u200_n = normalize_input(
+        _drop_scalar_coord(ds[u_var].sel({level_coord: lev_200}), level_coord),
+        "m/s",
+        name=u_var,
+    )
+    u850_n = normalize_input(
+        _drop_scalar_coord(ds[u_var].sel({level_coord: lev_850}), level_coord),
+        "m/s",
+        name=u_var,
+    )
+    v200_n = normalize_input(
+        _drop_scalar_coord(ds[v_var].sel({level_coord: lev_200}), level_coord),
+        "m/s",
+        name=v_var,
+    )
+    v850_n = normalize_input(
+        _drop_scalar_coord(ds[v_var].sel({level_coord: lev_850}), level_coord),
+        "m/s",
+        name=v_var,
+    )
+    any_pint = u200_n.was_pint or u850_n.was_pint or v200_n.was_pint or v850_n.was_pint
+
+    vws = np.hypot(u200_n.value - u850_n.value, v200_n.value - v850_n.value)
     vws.attrs = {
         "long_name": "Vertical Wind Shear (200-850 hPa)",
         "units": "m/s",
     }
-    return vws
+    return attach_pint_units(vws, "m / s") if any_pint else vws
 
 
 def entropy_deficit(
@@ -230,11 +247,29 @@ def entropy_deficit(
     xr.DataArray
         Dimensionless entropy deficit.
     """
-    t600 = _temperature_to_kelvin(
-        _drop_scalar_coord(ds[t_var].sel({level_coord: 600}), level_coord)
+    lev_600 = convert_level_to_coord_units(
+        600.0, "hPa", ds[level_coord], name=level_coord
     )
-    q600 = _drop_scalar_coord(ds[q_var].sel({level_coord: 600}), level_coord)
-    mixing_ratio_600 = _mixing_ratio_from_specific_humidity(q600)
+    t600_n = normalize_input(
+        _drop_scalar_coord(ds[t_var].sel({level_coord: lev_600}), level_coord),
+        "K",
+        name=t_var,
+    )
+    q600_n = normalize_input(
+        _drop_scalar_coord(ds[q_var].sel({level_coord: lev_600}), level_coord),
+        "kg/kg",
+        name=q_var,
+    )
+    asdeq_n = normalize_input(
+        air_sea_disequilibrium,
+        "J / (kg * K)",
+        name="air_sea_disequilibrium",
+    )
+    any_pint = t600_n.was_pint or q600_n.was_pint or asdeq_n.was_pint
+
+    t600 = t600_n.value
+    q600 = q600_n.value
+    mixing_ratio_600 = q600 / (1.0 - q600)
 
     sat_pressure_600 = _saturation_vapor_pressure(t600)
     moist_entropy_600 = _moist_entropy(
@@ -243,12 +278,12 @@ def entropy_deficit(
     saturation_entropy_600 = _saturation_entropy(
         PRESSURE_600_HPA, t600, saturation_pressure=sat_pressure_600
     )
-    chi = (saturation_entropy_600 - moist_entropy_600) / air_sea_disequilibrium
+    chi = (saturation_entropy_600 - moist_entropy_600) / asdeq_n.value
 
     chi = chi.where(np.isfinite(chi) & (chi > 0))
     chi = chi.clip(max=10.0)
     chi.attrs = {"long_name": "Entropy Deficit (Chi)", "units": "1"}
-    return chi
+    return attach_pint_units(chi, "dimensionless") if any_pint else chi
 
 
 def ventilation_index(
@@ -307,16 +342,21 @@ def air_sea_disequilibrium(
     xr.DataArray
         Air-sea entropy disequilibrium [J kg^-1 K^-1].
     """
-    sst_k = _temperature_to_kelvin(sst)
-    outflow_temperature_k = _temperature_to_kelvin(outflow_temperature)
-    asdeq = pi**2 * (1.0 / ckcd) * outflow_temperature_k
+    pi_n = normalize_input(pi, "m/s", name="pi")
+    sst_n = normalize_input(sst, "K", name="sst")
+    outflow_n = normalize_input(outflow_temperature, "K", name="outflow_temperature")
+    any_pint = pi_n.was_pint or sst_n.was_pint or outflow_n.was_pint
+
+    sst_k = sst_n.value
+    outflow_temperature_k = outflow_n.value
+    asdeq = pi_n.value**2 * (1.0 / ckcd) * outflow_temperature_k
     asdeq = asdeq / (sst_k * (sst_k - outflow_temperature_k))
     asdeq = asdeq.where(np.isfinite(asdeq) & (asdeq > 0))
     asdeq.attrs = {
         "long_name": "Air-Sea Entropy Disequilibrium",
         "units": "J kg^-1 K^-1",
     }
-    return asdeq
+    return attach_pint_units(asdeq, "J / (kg * K)") if any_pint else asdeq
 
 
 def ventilated_pi(
