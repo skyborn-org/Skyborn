@@ -690,16 +690,19 @@ class VectorWind:
             truncation, getattr(self.s, "max_ntrunc", self.s.nlat - 1)
         )
         key = (self.gridtype, self.s.nlat, self.s.nlon, omega_value, ntrunc)
-        cache = getattr(self, "_planetary_vorticity_spec_cache", None)
+        cache: dict[tuple[str, int, int, float, int], np.ndarray] | None = getattr(
+            self, "_planetary_vorticity_spec_cache", None
+        )
         if cache is None:
             cache = {}
             self._planetary_vorticity_spec_cache = cache
 
-        fspec = cache.get(key)
+        fspec: np.ndarray | None = cache.get(key)
         if fspec is None:
             coriolis = self._coriolis_values(omega_value, dtype=self._output_dtype)
             grid = np.broadcast_to(coriolis[:, np.newaxis], (self.s.nlat, self.s.nlon))
-            fspec = self.s.grdtospec(grid, ntrunc=ntrunc)
+            computed: np.ndarray = self.s.grdtospec(grid, ntrunc=ntrunc)
+            fspec = computed
             cache[key] = fspec
 
         if spectral_ndim <= 0:
@@ -727,7 +730,8 @@ class VectorWind:
         except ValueError:
             raise ValueError("input field is not compatible")
 
-        return self.s.getgrad(chi_spec)
+        result: tuple[np.ndarray, np.ndarray] = self.s.getgrad(chi_spec)
+        return result
 
     def _get_spectral_cache(
         self,
@@ -865,11 +869,16 @@ class VectorWind:
     ) -> np.ndarray | tuple[np.ndarray, np.ndarray]:
         """Return vector-analysis spectra for wind-derived diagnostics."""
         if component is None:
-            return self.s.getvrtdivspec(self.u, self.v, ntrunc=truncation)
+            vrtdiv: tuple[np.ndarray, np.ndarray] = self.s.getvrtdivspec(
+                self.u, self.v, ntrunc=truncation
+            )
+            return vrtdiv
         if component == "vrt":
-            return self.s.getvrtspec(self.u, self.v, ntrunc=truncation)
+            vrt: np.ndarray = self.s.getvrtspec(self.u, self.v, ntrunc=truncation)
+            return vrt
         if component == "div":
-            return self.s.getdivspec(self.u, self.v, ntrunc=truncation)
+            div: np.ndarray = self.s.getdivspec(self.u, self.v, ntrunc=truncation)
+            return div
         raise ValueError(f"unsupported component: {component!r}")
 
     # ------------------------------------------------------------------

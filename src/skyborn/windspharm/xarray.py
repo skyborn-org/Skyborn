@@ -1058,6 +1058,7 @@ class ReducedVectorWind:
         self.gridtype = self._api.gridtype
         self.rsphere = self._api.rsphere
         self.legfunc = self._api.legfunc
+        self.max_ntrunc = self._api.max_ntrunc
         self.s = self._api.s
 
     def _validate_coordinates(self, u: DataArray, v: DataArray) -> None:

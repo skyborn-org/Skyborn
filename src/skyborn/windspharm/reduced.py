@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Literal, cast
+import inspect
+import math
+from typing import Any, Literal, cast
 
 import numpy as np
 
@@ -10,6 +12,9 @@ from skyborn.spharm import ReducedGaussianSpharmt, gaussian_lats_wts
 
 ArrayLike = np.ndarray | np.ma.MaskedArray
 MissingPolicy = Literal["ignore", "error", "fill"]
+_REDUCED_SPHARM_SUPPORTS_MAX_NTRUNC = (
+    "max_ntrunc" in inspect.signature(ReducedGaussianSpharmt.__init__).parameters
+)
 
 
 class ReducedVectorWind:
@@ -85,6 +90,16 @@ class ReducedVectorWind:
             ValueError: If ``u``, ``v``, or ``pl`` fails validation.
         """
         self.pl = self._validate_pl(pl)
+        if (
+            isinstance(rsphere, bool)
+            or not isinstance(rsphere, (int, float, np.number))
+            or not math.isfinite(float(rsphere))
+            or float(rsphere) <= 0.0
+        ):
+            raise ValueError(
+                f"rsphere must be a finite positive number, got {rsphere}"
+            )
+        validated_max_ntrunc = self._validate_max_ntrunc(len(self.pl), max_ntrunc)
         self._output_dtype = self._infer_output_dtype(u, v)
         self._precision = ReducedGaussianSpharmt._validate_precision(precision)
         self.u = self._process_input_array(u, "u")
@@ -98,13 +113,19 @@ class ReducedVectorWind:
         spharm_missing_policy: MissingPolicy = (
             "ignore" if missing_policy is None else missing_policy
         )
-        self.s = ReducedGaussianSpharmt(
-            self.pl,
-            rsphere=rsphere,
-            legfunc=legfunc,
-            precision=precision,
-            missing_policy=spharm_missing_policy,
-            max_ntrunc=max_ntrunc,
+        spharm_kwargs: dict[str, Any] = {
+            "rsphere": rsphere,
+            "legfunc": legfunc,
+            "precision": precision,
+            "missing_policy": spharm_missing_policy,
+        }
+        if _REDUCED_SPHARM_SUPPORTS_MAX_NTRUNC:
+            spharm_kwargs["max_ntrunc"] = max_ntrunc
+        self.s = ReducedGaussianSpharmt(self.pl, **spharm_kwargs)
+        self.max_ntrunc: int = (
+            int(self.s.max_ntrunc)
+            if hasattr(self.s, "max_ntrunc")
+            else validated_max_ntrunc
         )
         if missing_policy == "fill":
             self.u, self.v = self.s._preprocess_uv_missing(
@@ -123,6 +144,22 @@ class ReducedVectorWind:
         self._spectral_cache: dict[
             tuple[str, int], np.ndarray | tuple[np.ndarray, np.ndarray]
         ] = {}
+
+    @staticmethod
+    def _validate_max_ntrunc(nlat: int, max_ntrunc: int | None) -> int:
+        default_max = nlat - 1
+        if max_ntrunc is None:
+            return default_max
+        if isinstance(max_ntrunc, bool) or not isinstance(
+            max_ntrunc, (int, np.integer)
+        ):
+            raise ValueError(f"max_ntrunc must be an integer, got {max_ntrunc!r}")
+        value = int(max_ntrunc)
+        if value < 0 or value > default_max:
+            raise ValueError(
+                f"max_ntrunc must be between 0 and {default_max}, got {value}"
+            )
+        return value
 
     @staticmethod
     def _validate_pl(pl: ArrayLike) -> np.ndarray:
@@ -175,9 +212,10 @@ class ReducedVectorWind:
     def _restore_grid(
         self, datagrid: np.ndarray, output_dtype: np.dtype | None = None
     ) -> np.ndarray:
-        return self.s._restore_grid_shape(
+        restored: np.ndarray = self.s._restore_grid_shape(
             datagrid, self._extra_shape, self._resolved_output_dtype(output_dtype)
         )
+        return restored
 
     @staticmethod
     def _process_input_array(arr: ArrayLike, name: str) -> np.ndarray:
@@ -306,7 +344,9 @@ class ReducedVectorWind:
         if cached is not None:
             return cached
 
-        dataspec = self.s._analyze_scalar(self._planetary_vorticity_grid(omega), ntrunc)
+        dataspec: np.ndarray = self.s._analyze_scalar(
+            self._planetary_vorticity_grid(omega), ntrunc
+        )
         self._planetary_vorticity_spec_cache[key] = dataspec
         return dataspec
 
@@ -314,7 +354,14 @@ class ReducedVectorWind:
         return self._planetary_vorticity_values(omega=omega, shape=(self.u.shape[0],))
 
     def _ntrunc(self, truncation: int | None) -> int:
-        return self.s._validate_ntrunc(truncation)
+        if truncation is None:
+            return self.max_ntrunc
+        ntrunc = int(self.s._validate_ntrunc(truncation))
+        if ntrunc > self.max_ntrunc:
+            raise ValueError(
+                f"ntrunc ({ntrunc}) cannot exceed max_ntrunc ({self.max_ntrunc})"
+            )
+        return ntrunc
 
     def _spectogrd_pair(
         self,
@@ -444,11 +491,12 @@ class ReducedVectorWind:
         self, truncation: int | None = None
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         """Return irrotational and non-divergent wind components."""
-        vrtspec, divspec = self._vector_analysis_spectral(truncation)
+        ntrunc = self._ntrunc(truncation)
+        vrtspec, divspec = self._vector_analysis_spectral(ntrunc)
         psispec = self.s._invlap(vrtspec)
         chispec = self.s._invlap(divspec)
         u_chi, v_chi, v_psi, u_psi = self.s._synthesize_gradient_pair(
-            chispec, psispec, truncation
+            chispec, psispec, ntrunc
         )
         return (
             self._restore_grid(u_chi),
@@ -461,29 +509,30 @@ class ReducedVectorWind:
         self, truncation: int | None = None
     ) -> tuple[np.ndarray, np.ndarray]:
         """Return irrotational wind component."""
-        divspec = self._divergence_spectral(truncation)
-        u_chi, v_chi = self.s._synthesize_gradient(self.s._invlap(divspec), truncation)
+        ntrunc = self._ntrunc(truncation)
+        divspec = self._divergence_spectral(ntrunc)
+        u_chi, v_chi = self.s._synthesize_gradient(self.s._invlap(divspec), ntrunc)
         return self._restore_grid(u_chi), self._restore_grid(v_chi)
 
     def nondivergentcomponent(
         self, truncation: int | None = None
     ) -> tuple[np.ndarray, np.ndarray]:
         """Return non-divergent wind component."""
-        vrtspec = self._vorticity_spectral(truncation)
+        ntrunc = self._ntrunc(truncation)
+        vrtspec = self._vorticity_spectral(ntrunc)
         psispec = self.s._invlap(vrtspec)
-        v_psi, u_psi = self.s._synthesize_gradient(psispec, truncation)
+        v_psi, u_psi = self.s._synthesize_gradient(psispec, ntrunc)
         return self._restore_grid(-u_psi), self._restore_grid(v_psi)
 
     def gradient(
         self, chi: ArrayLike, truncation: int | None = None
     ) -> tuple[np.ndarray, np.ndarray]:
         """Return vector gradient of a packed scalar field."""
+        ntrunc = self._ntrunc(truncation)
         output_dtype = self._infer_output_dtype(chi)
         field = self._validate_scalar_field(chi, "chi")
-        chi_spec = self.s._analyze_scalar(
-            self._normalize_grid_backend(field), truncation
-        )
-        u_chi, v_chi = self.s._synthesize_gradient(chi_spec, truncation)
+        chi_spec = self.s._analyze_scalar(self._normalize_grid_backend(field), ntrunc)
+        u_chi, v_chi = self.s._synthesize_gradient(chi_spec, ntrunc)
         return (
             self._restore_grid(u_chi, output_dtype),
             self._restore_grid(v_chi, output_dtype),
@@ -491,22 +540,24 @@ class ReducedVectorWind:
 
     def truncate(self, field: ArrayLike, truncation: int | None = None) -> np.ndarray:
         """Apply spectral truncation to a packed scalar field."""
+        ntrunc = self._ntrunc(truncation)
         output_dtype = self._infer_output_dtype(field)
         scalar = self._validate_scalar_field(field, "field")
         field_spec = self.s._analyze_scalar(
-            self._normalize_grid_backend(scalar), truncation
+            self._normalize_grid_backend(scalar), ntrunc
         )
-        return self._spectogrd(field_spec, truncation, output_dtype)
+        return self._spectogrd(field_spec, ntrunc, output_dtype)
 
     def rossbywavesource(
         self, truncation: int | None = None, omega: float | None = None
     ) -> np.ndarray:
         """Return Rossby wave source on the packed reduced grid."""
-        vrtspec, divspec = self._vector_analysis_spectral(truncation)
-        vrt, div = self.s._synthesize_scalar_pair(vrtspec, divspec, truncation)
+        ntrunc = self._ntrunc(truncation)
+        vrtspec, divspec = self._vector_analysis_spectral(ntrunc)
+        vrt, div = self.s._synthesize_scalar_pair(vrtspec, divspec, ntrunc)
         eta = vrt + self._planetary_vorticity_grid(omega=omega)
-        uchi, vchi = self.s._synthesize_gradient(self.s._invlap(divspec), truncation)
-        etaspec = vrtspec + self._planetary_vorticity_spec(truncation, omega=omega)
-        etax, etay = self.s._synthesize_gradient(etaspec, truncation)
+        uchi, vchi = self.s._synthesize_gradient(self.s._invlap(divspec), ntrunc)
+        etaspec = vrtspec + self._planetary_vorticity_spec(ntrunc, omega=omega)
+        etax, etay = self.s._synthesize_gradient(etaspec, ntrunc)
         rws = -eta * div - (uchi * etax + vchi * etay)
         return self._restore_grid(rws)

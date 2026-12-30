@@ -142,7 +142,9 @@ def test_reduced_vectorwind_options_forwarding() -> None:
         ReducedVectorWind(ru_nan, rv, pl)
 
     rvw = ReducedVectorWind(ru_nan, rv, pl, max_ntrunc=3, missing_policy="fill")
-    assert rvw.s.max_ntrunc == 3
+    assert rvw.max_ntrunc == 3
+    if hasattr(rvw.s, "max_ntrunc"):
+        assert rvw.s.max_ntrunc == 3
     assert rvw.s.missing_policy == "fill"
     vrt = rvw.vorticity()
     assert vrt.shape == ru.shape
@@ -157,7 +159,9 @@ def test_reduced_vectorwind_options_forwarding() -> None:
     xr_rvw = XrReducedVectorWind(
         ru_da, rv_da, pl, max_ntrunc=3, missing_policy="fill"
     )
-    assert xr_rvw.s.max_ntrunc == 3
+    assert xr_rvw.max_ntrunc == 3
+    if hasattr(xr_rvw.s, "max_ntrunc"):
+        assert xr_rvw.s.max_ntrunc == 3
     assert xr_rvw.s.missing_policy == "fill"
     xr_vrt = xr_rvw.vorticity()
     assert xr_vrt.shape == ru_da.shape
