@@ -1,7 +1,5 @@
 """Tests for error handling in `windspharm`."""
 
-from __future__ import absolute_import
-
 import numpy as np
 import numpy.ma as ma
 import pytest

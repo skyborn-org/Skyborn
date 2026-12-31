@@ -44,8 +44,6 @@ Note:
     `_gridfill.pyx` and compiled during package installation.
 """
 
-from __future__ import absolute_import, print_function
-
 import warnings
 from typing import Any
 

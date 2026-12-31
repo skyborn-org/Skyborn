@@ -1,7 +1,5 @@
 """Test windspharm computations against reference solutions."""
 
-from __future__ import absolute_import
-
 import numpy as np
 import pytest
 

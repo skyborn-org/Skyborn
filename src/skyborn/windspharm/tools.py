@@ -71,12 +71,12 @@ def _order_dims(data: np.ndarray, dim_order: DimOrder) -> tuple[np.ndarray, DimO
     lat_pos = dim_order.lower().find("y")
 
     # Move longitude to front
-    data = np.rollaxis(data, lon_pos)
+    data = np.moveaxis(data, lon_pos, 0)
     if lat_pos < lon_pos:
         lat_pos += 1
 
     # Move latitude to front (after longitude)
-    data = np.rollaxis(data, lat_pos)
+    data = np.moveaxis(data, lat_pos, 0)
 
     # Create new dimension order string
     out_order = dim_order.replace("x", "").replace("y", "")
@@ -236,7 +236,7 @@ def recover_data(prepared_data: np.ndarray, recovery_info: RecoveryInfo) -> np.n
     # Apply dimension reordering
     for i in range(len(roll_dims)):
         # Roll axis to the front
-        data = np.rollaxis(data, roll_dims[i])
+        data = np.moveaxis(data, roll_dims[i], 0)
         # Update remaining roll positions
         roll_dims = np.where(roll_dims < roll_dims[i], roll_dims + 1, roll_dims)
 

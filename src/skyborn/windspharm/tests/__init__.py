@@ -1,7 +1,5 @@
 """Tests for the `windspharm` package."""
 
-from __future__ import absolute_import
-
 import pytest
 
 from skyborn import windspharm

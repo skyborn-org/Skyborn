@@ -1,7 +1,5 @@
 """Tests for the `windspharm.tools` module."""
 
-from __future__ import absolute_import
-
 import numpy as np
 from numpy.testing import assert_array_equal
 

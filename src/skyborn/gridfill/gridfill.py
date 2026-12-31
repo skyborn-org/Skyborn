@@ -44,8 +44,6 @@ Note:
     `_gridfill.pyx` and compiled during package installation.
 """
 
-from __future__ import absolute_import, print_function
-
 import warnings
 
 import numpy as np
@@ -53,9 +51,7 @@ import numpy.ma as ma
 from skybornbackend.gridfill._gridfill import (
     poisson_fill_corder as _poisson_fill_corder,
 )
-from skybornbackend.gridfill._gridfill import (
-    poisson_fill_grids as _poisson_fill_grids,
-)
+from skybornbackend.gridfill._gridfill import poisson_fill_grids as _poisson_fill_grids
 
 _DEFAULT_POISSON_FILL_GRIDS = _poisson_fill_grids
 
@@ -108,10 +104,10 @@ def _order_dims(grid: np.ndarray, xpos: int, ypos: int) -> tuple[np.ndarray, lis
             "x-coordinate and y-coordinate respectively"
         )
     outorder = [ypos, xpos] + outorder
-    grid = np.rollaxis(grid, xpos)
+    grid = np.moveaxis(grid, xpos, 0)
     if ypos < xpos:
         ypos += 1
-    grid = np.rollaxis(grid, ypos)
+    grid = np.moveaxis(grid, ypos, 0)
     return grid, outorder
 
 
@@ -189,7 +185,7 @@ def _recover_data(grid: np.ndarray, info: dict) -> np.ndarray:
         [info["intorder"].index(dim) for dim in range(info["origndim"] - 1, -1, -1)]
     )
     for i in range(rolldims.size):
-        grid = np.rollaxis(grid, rolldims[i])
+        grid = np.moveaxis(grid, rolldims[i], 0)
         rolldims = np.where(rolldims < rolldims[i], rolldims + 1, rolldims)
     return grid
 
