@@ -31,6 +31,13 @@ from importlib import import_module
 import numpy as np
 import xarray as xr
 
+from skyborn.calc._convective_helpers import (
+    _as_grid_float_array,
+    _as_numpy,
+    _pack_if_noncontiguous,
+    _wrap_xarray_result,
+)
+
 __all__ = [
     "calculate_cape_cin",
     "cape_profile",
@@ -47,58 +54,6 @@ __all__ = [
 ]
 
 _BACKEND = import_module("skybornbackend.calc.cape.cape_core")
-
-
-def _as_numpy(values):
-    """Extract a NumPy array from xarray-like or array-like inputs."""
-    return getattr(values, "values", values)
-
-
-def _as_grid_float_array(values, *, allow_f32_broadcast: bool = False) -> np.ndarray:
-    """Convert input to float64, preserving float32 1D-broadcast views for Rust."""
-    arr = np.asarray(_as_numpy(values))
-    if (
-        allow_f32_broadcast
-        and arr.dtype == np.float32
-        and arr.ndim == 3
-        and arr.strides[1] == 0
-        and arr.strides[2] == 0
-    ):
-        return arr
-    if arr.dtype != np.float64:
-        arr = np.asarray(arr, dtype=np.float64)
-    return arr
-
-
-def _pack_if_noncontiguous(
-    arr: np.ndarray, *, allow_broadcast_1d: bool = False
-) -> np.ndarray:
-    """Keep C/F-contiguous and Broadcast1D views zero-copy; pack strided views."""
-    if arr.flags.c_contiguous or arr.flags.f_contiguous:
-        return arr
-    if (
-        allow_broadcast_1d
-        and arr.ndim == 3
-        and arr.strides[1] == 0
-        and arr.strides[2] == 0
-    ):
-        return arr
-    return np.ascontiguousarray(arr, dtype=np.float64)
-
-
-def _wrap_xarray_result(pressure: xr.DataArray, values: np.ndarray) -> xr.DataArray:
-    """Preserve xarray metadata for a 2D CAPE result field."""
-    dims = list(pressure.dims[-2:])
-    coords = {}
-    for dim in dims:
-        if dim in pressure.coords:
-            coords[dim] = pressure.coords[dim]
-    return xr.DataArray(
-        values,
-        dims=dims or ["y", "x"],
-        coords=coords,
-        attrs={"units": "J kg-1", "long_name": "CAPE/CIN"},
-    )
 
 
 def _wrap_xarray_3d(pressure: xr.DataArray, values: np.ndarray) -> xr.DataArray:
@@ -250,7 +205,10 @@ def calculate_cape_cin(
     if np.ndim(p) == 3:
         out = cape_grid(p, t, td)
         if is_xarray:
-            out = tuple(_wrap_xarray_result(pressure, arr) for arr in out)
+            out = tuple(
+                _wrap_xarray_result(pressure, arr, units="J kg-1", long_name="CAPE/CIN")
+                for arr in out
+            )
         return out
 
     raise ValueError(f"pressure must be 1D or 3D, got shape {np.shape(p)}")
@@ -450,7 +408,10 @@ def calculate_most_unstable_cape_cin(
     if np.ndim(p) == 3:
         out = most_unstable_cape_cin_grid(p, t, td, depth)
         if is_xarray:
-            out = tuple(_wrap_xarray_result(pressure, arr) for arr in out)
+            out = tuple(
+                _wrap_xarray_result(pressure, arr, units="J kg-1", long_name="CAPE/CIN")
+                for arr in out
+            )
         return out
 
     raise ValueError(f"pressure must be 1D or 3D, got shape {np.shape(p)}")
