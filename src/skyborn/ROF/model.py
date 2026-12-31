@@ -15,7 +15,6 @@ from typing import Literal
 import numpy as np
 import scipy.stats as stats
 
-from .preprocess import PreProcess
 from .utils import chi2_test
 
 __all__ = ["AttributionModel"]

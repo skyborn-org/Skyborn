@@ -155,30 +155,6 @@ class VectorWind:
         self._setup_method_aliases()
 
     @classmethod
-    def _from_owned_input(
-        cls,
-        u: ArrayLike,
-        v: ArrayLike,
-        gridtype: GridType = "regular",
-        rsphere: float = 6.3712e6,
-        legfunc: LegFunc = "stored",
-        precision: Literal["auto", "single", "double"] = "auto",
-    ) -> "VectorWind":
-        """Create an instance from validated wrapper-owned arrays."""
-        self = cls.__new__(cls)
-        self._output_dtype = self._infer_output_dtype(u, v)
-        self._precision = Spharmt._validate_precision(precision)
-        self.u = self._process_input_array(u, "u", copy=False)
-        self.v = self._process_input_array(v, "v", copy=False)
-        self._validate_input_data()
-        self._validate_dimensions()
-        nlat, nlon = self.u.shape[0], self.u.shape[1]
-        self._initialize_spharmt(nlon, nlat, gridtype, rsphere, legfunc, precision)
-        self._setup_cached_arrays()
-        self._setup_method_aliases()
-        return self
-
-    @classmethod
     def _from_c_order_input(
         cls,
         u_c: ArrayLike,

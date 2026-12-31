@@ -46,16 +46,12 @@ Note:
 
 from __future__ import absolute_import, print_function
 
-import warnings
-
 import numpy as np
 import numpy.ma as ma
 from skybornbackend.gridfill._gridfill import (
     poisson_fill_corder as _poisson_fill_corder,
 )
-from skybornbackend.gridfill._gridfill import (
-    poisson_fill_grids as _poisson_fill_grids,
-)
+from skybornbackend.gridfill._gridfill import poisson_fill_grids as _poisson_fill_grids
 
 _DEFAULT_POISSON_FILL_GRIDS = _poisson_fill_grids
 

@@ -4,4 +4,4 @@ The implementation now lives in :mod:`skyborn.calc.causality`.
 """
 
 from skyborn.calc.causality import *
-from skyborn.calc.causality import __all__
+from skyborn.calc.causality import __all__ as __all__

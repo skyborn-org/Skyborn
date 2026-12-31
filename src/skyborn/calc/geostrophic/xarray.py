@@ -23,8 +23,6 @@ Examples:
 
 from __future__ import annotations
 
-import warnings
-
 __all__ = ["geostrophic_wind", "GeostrophicWind"]
 
 import numpy as np
@@ -132,7 +130,6 @@ def _extract_coordinates(data_array: DataArray) -> tuple[np.ndarray, np.ndarray]
     ValueError
         If longitude or latitude coordinates are not found
     """
-    dims = data_array.dims
     coords = data_array.coords
 
     # Find longitude and latitude coordinate names
@@ -293,10 +290,6 @@ def geostrophic_wind(
 
     # Create dimension order string
     dim_order = _create_dim_order_string(z, xdim, ydim)
-
-    # Store original coordinate information
-    original_coords = z.coords
-    original_dims = z.dims
 
     # Extract numpy array
     z_data = z.values
