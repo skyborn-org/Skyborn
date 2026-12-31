@@ -1,0 +1,40 @@
+# Pinned CI dependency constraints for reproducible test and coverage runs.
+# Environment markers select the latest wheel-backed releases for Python < 3.12
+# (e.g. Python 3.10) vs Python >= 3.12 (including Python 3.12 and 3.15, x86_64/ARM64).
+
+# Core scientific stack (Python < 3.12)
+numpy==2.2.6; python_version < "3.12"
+pandas==2.3.3; python_version < "3.12"
+xarray==2025.6.1; python_version < "3.12"
+matplotlib==3.10.9; python_version < "3.12"
+netCDF4==1.7.4; python_version < "3.12"
+scipy==1.15.3; python_version < "3.12"
+scikit-learn==1.7.2; python_version < "3.12"
+
+# Core scientific stack (Python >= 3.12)
+numpy==2.6.0; python_version >= "3.12"
+pandas==3.1.2; python_version >= "3.12"
+xarray==2026.12.0; python_version >= "3.12"
+matplotlib==3.11.2; python_version >= "3.12"
+netCDF4==1.7.6; python_version >= "3.12"
+scipy==1.18.1; python_version >= "3.12"
+scikit-learn==1.10.0; python_version >= "3.12"
+
+# Version-independent core scientific packages
+metpy==1.7.1
+tqdm==4.70.2
+statsmodels==0.15.0
+dask==2026.11.0
+
+# Internal Skyborn packages
+skyborn-plot==0.2.7
+skyborn-spharm==0.2.3
+skyborn-backend==0.2.4
+
+# Test and coverage tooling
+pytest==9.2.0
+pytest-cov==7.1.0
+pytest-xdist==3.9.0
+coverage==7.16.2; python_version < "3.12"
+coverage==7.18.1; python_version >= "3.12"
+pymannkendall==1.4.3
