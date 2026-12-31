@@ -26,7 +26,6 @@ def test_interface_module():
         _postprocess_results,
         _validate_dimensions,
         _validate_input_arrays,
-        potential_intensity,
     )
 
     tests_passed = 0
@@ -64,7 +63,7 @@ def test_interface_module():
         temp = np.array([210.0, 250.0, 270.0, 285.0, 300.0])
         mixr = np.array([0.001, 0.003, 0.005, 0.008, 0.012])
 
-        with warnings.catch_warnings(record=True) as w:
+        with warnings.catch_warnings(record=True):
             warnings.simplefilter("always")
             p_out, t_out, m_out = _ensure_pressure_ordering(pressure, temp, mixr)
 
@@ -256,20 +255,20 @@ def test_xarray_module():
     try:
         # Create sample xarray data
         levels = xr.DataArray([1000, 850, 700, 500], dims=["level"])
-        temp = xr.DataArray(
+        xr.DataArray(
             [[300, 285, 270, 250]],
             dims=["sample", "level"],
             coords={"level": levels},
             attrs={"units": "K"},
         )
-        mixr = xr.DataArray(
+        xr.DataArray(
             [[0.012, 0.008, 0.005, 0.003]],
             dims=["sample", "level"],
             coords={"level": levels},
             attrs={"units": "kg/kg"},
         )
-        sst = xr.DataArray([301.0], dims=["sample"], attrs={"units": "K"})
-        psl = xr.DataArray([101325.0], dims=["sample"], attrs={"units": "Pa"})
+        xr.DataArray([301.0], dims=["sample"], attrs={"units": "K"})
+        xr.DataArray([101325.0], dims=["sample"], attrs={"units": "Pa"})
 
         # Test that the function can be called (actual result depends on Fortran module)
         # We're just testing the interface here
@@ -304,6 +303,7 @@ def test_init_module():
     try:
         from skyborn.calc.GPI import xarray
 
+        assert xarray is not None
         print("PASS: Test __init__ imports (xarray module)")
         tests_passed += 1
     except Exception as e:
@@ -318,6 +318,10 @@ def test_init_module():
             potential_intensity,
         )
 
+        assert all(
+            callable(fn)
+            for fn in (log_decompose_pi, pi_log_decomposition, potential_intensity)
+        )
         print("PASS: Test direct core imports")
         tests_passed += 1
     except Exception as e:
@@ -332,6 +336,14 @@ def test_init_module():
             potential_intensity,
         )
 
+        assert all(
+            callable(fn)
+            for fn in (
+                _check_units,
+                _detect_atmospheric_dimensions,
+                potential_intensity,
+            )
+        )
         print("PASS: Test direct xarray imports")
         tests_passed += 1
     except Exception as e:
@@ -354,13 +366,15 @@ def calculate_coverage():
         cov.start()
 
         # Import all modules to get coverage
-        from skyborn.calc.GPI import __init__, xarray
+        import importlib
+
+        importlib.import_module("skyborn.calc.GPI")
+        importlib.import_module("skyborn.calc.GPI.xarray")
 
         # Execute various functions
         from skyborn.calc.GPI.core import (
             _ensure_pressure_ordering,
             _postprocess_results,
-            _validate_dimensions,
             _validate_input_arrays,
         )
 

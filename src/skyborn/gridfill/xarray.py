@@ -24,7 +24,7 @@ Examples:
 from __future__ import annotations
 
 import warnings
-from typing import Any
+from typing import Any, cast
 
 __all__ = ["fill", "fill_multiple", "validate_grid_coverage"]
 
@@ -102,7 +102,7 @@ def _find_spatial_coordinates(
     # Try to find by common dimension names
     if x_name is None or y_name is None:
         for name in data.dims:
-            name_lower = name.lower()
+            name_lower = str(name).lower()
             if y_name is None and name_lower in ["lat", "latitude", "y"]:
                 y_name = name
             elif x_name is None and name_lower in ["lon", "lng", "longitude", "x"]:
@@ -137,7 +137,7 @@ def _find_spatial_coordinates(
     except ValueError as e:
         raise ValueError(f"Coordinate dimension not found in data dimensions: {e}")
 
-    return y_name, x_name, y_dim, x_dim
+    return str(y_name), str(x_name), y_dim, x_dim
 
 
 def _detect_cyclic_longitude(lon_coord: xr.DataArray) -> bool:
@@ -375,7 +375,7 @@ def fill(
     if hasattr(data_values, "mask"):
         # Already a masked array
         filled_values, converged = gridfill.fill(
-            data_values,
+            cast(ma.MaskedArray, data_values),
             xdim=x_dim_idx,
             ydim=y_dim_idx,
             eps=eps,
@@ -582,7 +582,7 @@ def validate_grid_coverage(
         other_dims = [dim for dim in data.dims if dim not in [x_dim, y_dim]]
         if other_dims:
             slice_coverages = []
-            for coords in data.groupby(other_dims[0]):
+            for coords in data.groupby(str(other_dims[0])):
                 slice_data = coords[1]
                 slice_missing = (
                     np.isnan(slice_data.values)

@@ -175,7 +175,7 @@ class PreProcess:
 
         Cr = alpha1 * Ip + alpha2 * CE
 
-        return Cr
+        return np.asarray(Cr)
 
 
 if __name__ == "__main__":

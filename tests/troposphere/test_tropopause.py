@@ -5,7 +5,7 @@ This test suite provides 100% code coverage for the tropopause module,
 testing all functions, methods, and edge cases for the WMO tropopause calculation.
 """
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import numpy as np
 import numpy.ma as ma
@@ -326,7 +326,7 @@ class TestTropWmoPressureSorting:
             np.ones(3, dtype=bool),
         )
 
-        result = trop_wmo(
+        trop_wmo(
             self.temperature,
             self.unsorted_pressure,
             xdim=-1,
@@ -355,7 +355,7 @@ class TestTropWmoPressureSorting:
             np.ones(3, dtype=bool),
         )
 
-        result = trop_wmo(
+        trop_wmo(
             self.temperature,
             self.unsorted_pressure,
             xdim=-1,
@@ -385,7 +385,7 @@ class TestTropWmoPressureSorting:
             np.ones((10, 15), dtype=bool),
         )
 
-        result = trop_wmo(
+        trop_wmo(
             temp_3d,
             unsorted_pressure,
             xdim=2,
@@ -856,7 +856,7 @@ class TestTropWmoProfile:
 
         mock_fortran.return_value = (250.0, 10000.0, 2, 1.8, True)
 
-        result = trop_wmo_profile(temp_int, pressure_int)
+        trop_wmo_profile(temp_int, pressure_int)
 
         # Check that arrays were converted to float32
         call_args = mock_fortran.call_args[0]
@@ -1079,7 +1079,7 @@ class TestTropWmoAdditionalCoverage:
         ) as mock_fortran:
             mock_fortran.return_value = (250.0, 10000.0, 2, 1.8, True)
 
-            result = trop_wmo_profile(temperature, pressure)
+            trop_wmo_profile(temperature, pressure)
 
             # Check that non-masked arrays are handled correctly
             call_args = mock_fortran.call_args[0]

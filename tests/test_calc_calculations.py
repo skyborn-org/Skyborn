@@ -1501,7 +1501,6 @@ class TestEmergentConstraintsIntegration:
 
         # Create correlated target with specified correlation
         independent_noise = np.random.normal(0, 0.3, n_models)
-        correlated_noise = correlation * (constraint_models - true_constraint) / 0.5
         target_models = (
             true_target
             + 1.5 * (constraint_models - true_constraint)
@@ -1771,12 +1770,8 @@ class TestAdditionalCoverage:
         assert calculations_module._get_pearsonr().__name__ == "pearsonr"
 
     def test_emergent_constraint_remaining_branches(self):
-        x_models = xr.DataArray(
-            np.array([1.0, np.nan, 1.0], dtype=np.float32), dims=["m"]
-        )
-        y_models = xr.DataArray(
-            np.array([2.0, 3.0, np.nan], dtype=np.float32), dims=["m"]
-        )
+        xr.DataArray(np.array([1.0, np.nan, 1.0], dtype=np.float32), dims=["m"])
+        xr.DataArray(np.array([2.0, 3.0, np.nan], dtype=np.float32), dims=["m"])
         constraint_grid = np.linspace(0.5, 1.5, 5, dtype=np.float32)
         target_grid = np.linspace(1.0, 3.0, 5, dtype=np.float32)
         obs_pdf = np.ones_like(constraint_grid, dtype=np.float32)

@@ -70,7 +70,7 @@ def chi2_test(d_cons: float, df: int) -> float:
     rien = stats.chi2.cdf(d_cons, df=df)
     pv_cons = 1.0 - rien
 
-    return pv_cons
+    return float(pv_cons)
 
 
 def project_vectors(nt: int, X: np.ndarray) -> np.ndarray:
@@ -100,7 +100,7 @@ def project_vectors(nt: int, X: np.ndarray) -> np.ndarray:
     # Apply projection to input data
     projected_X = np.dot(projection_matrix, X)
 
-    return projected_X
+    return np.asarray(projected_X)
 
 
 def unproject_vectors(nt: int, Xc: np.ndarray) -> np.ndarray:
@@ -127,7 +127,7 @@ def unproject_vectors(nt: int, Xc: np.ndarray) -> np.ndarray:
     # Apply inverse projection
     unprojected_X = np.dot(inverse_projection, Xc)
 
-    return unprojected_X
+    return np.asarray(unprojected_X)
 
 
 def SSM(X_dict: dict[str, np.ndarray], X_mm: np.ndarray) -> np.ndarray:
@@ -162,7 +162,7 @@ def SSM(X_dict: dict[str, np.ndarray], X_mm: np.ndarray) -> np.ndarray:
 
     # Full inter-model covariance (sum of outer products), as in Ribes et al. (2017).
     D = Xc - Xc_mm
-    return D @ D.T
+    return np.asarray(D @ D.T)
 
 
 def get_nruns(X_dict: dict[str, np.ndarray]) -> np.ndarray:
@@ -228,7 +228,7 @@ def Cm_estimate(
 
     Cm_pos_hat = (1.0 + (1.0 / nm)) * Cm_pos_hat
 
-    return Cm_pos_hat
+    return np.asarray(Cm_pos_hat)
 
 
 def Cv_estimate(X_dict: dict[str, np.ndarray], Cv: np.ndarray) -> np.ndarray:
@@ -254,7 +254,7 @@ def Cv_estimate(X_dict: dict[str, np.ndarray], Cv: np.ndarray) -> np.ndarray:
 
     Cv_estimate = (1.0 / (nm**2.0)) * Cv_all
 
-    return Cv_estimate
+    return np.asarray(Cv_estimate)
 
 
 if __name__ == "__main__":

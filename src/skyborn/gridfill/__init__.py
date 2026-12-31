@@ -64,8 +64,8 @@ Notes:
 from __future__ import absolute_import
 
 # Try to import xarray interface if xarray is available
-from . import xarray
-from .gridfill import fill
+from . import xarray as xarray
+from .gridfill import fill as fill
 
 # Note: xarray interface is available as a submodule:
 #   from skyborn.gridfill.xarray import fill

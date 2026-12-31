@@ -46,16 +46,14 @@ Note:
 
 from __future__ import absolute_import, print_function
 
-import warnings
+from typing import Any, cast
 
 import numpy as np
 import numpy.ma as ma
 from skybornbackend.gridfill._gridfill import (
     poisson_fill_corder as _poisson_fill_corder,
 )
-from skybornbackend.gridfill._gridfill import (
-    poisson_fill_grids as _poisson_fill_grids,
-)
+from skybornbackend.gridfill._gridfill import poisson_fill_grids as _poisson_fill_grids
 
 _DEFAULT_POISSON_FILL_GRIDS = _poisson_fill_grids
 
@@ -191,7 +189,7 @@ def _recover_data(grid: np.ndarray, info: dict) -> np.ndarray:
     for i in range(rolldims.size):
         grid = np.rollaxis(grid, rolldims[i])
         rolldims = np.where(rolldims < rolldims[i], rolldims + 1, rolldims)
-    return grid
+    return np.asarray(grid)
 
 
 def _print_convergence_verbose(
@@ -427,17 +425,18 @@ def fill(
         )
 
     # Fallback path preserved for callers/tests monkeypatching `_poisson_fill_grids`.
-    grids, info = _prep_data(grids, xdim, ydim)
+    prepared, info = _prep_data(grids, xdim, ydim)
 
     fill_value = 1.0e20
     try:
-        masks = grids.mask.astype(np.int32)
-        grids = grids.filled(fill_value=fill_value)
+        prepared_ma = cast(Any, prepared)
+        masks = prepared_ma.mask.astype(np.int32)
+        filled_grids = prepared_ma.filled(fill_value=fill_value)
     except AttributeError:
         raise TypeError("grids must be a masked array")
 
     niter, resmax = _poisson_fill_grids(
-        grids,
+        filled_grids,
         masks,
         relax,
         eps,
@@ -447,9 +446,9 @@ def fill(
         1 if initzonal_linear else 0,
         initial_value,
     )
-    grids = _recover_data(grids, info)
+    recovered = _recover_data(filled_grids, info)
     converged = np.logical_not(resmax > eps)
 
     if verbose:
         _print_convergence_verbose(converged, niter, resmax)
-    return grids, converged
+    return recovered, converged

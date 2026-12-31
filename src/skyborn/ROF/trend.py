@@ -11,7 +11,7 @@ def _trend_weights(nt: int) -> np.ndarray:
     unproj_matrix = unproject_vectors(nt, np.eye(nt - 1))
     X = np.vstack([np.ones(nt), np.arange(nt)]).T
     trend_row = (np.linalg.inv(X.T @ X) @ X.T)[1]
-    return trend_row @ unproj_matrix
+    return np.asarray(trend_row @ unproj_matrix)
 
 
 def calculate_trend(y: np.ndarray) -> float:

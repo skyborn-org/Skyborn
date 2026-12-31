@@ -760,7 +760,7 @@ class TestGeostrophicWindClass:
         )
         mock_geostrophic_wind.return_value = mock_dataset
 
-        gw = GeostrophicWind(self.z, missing_value=-888.0, keep_attrs=False)
+        GeostrophicWind(self.z, missing_value=-888.0, keep_attrs=False)
 
         # Check that custom parameters were passed
         mock_geostrophic_wind.assert_called_once_with(
@@ -815,7 +815,7 @@ class TestDimensionHandling:
             },
         )
 
-        result = geostrophic_wind(z_4d)
+        geostrophic_wind(z_4d)
 
         # Check that coordinates are properly extracted
         call_args = mock_interface.call_args

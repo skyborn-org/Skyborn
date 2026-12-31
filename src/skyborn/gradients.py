@@ -57,18 +57,18 @@ def calculate_gradient(
     ndim = field.ndim
 
     # Forward difference for left boundary
-    sl_0 = [slice(None)] * ndim
+    sl_0: list[slice | int] = [slice(None)] * ndim
     sl_0[axis] = 0
-    sl_1 = [slice(None)] * ndim
+    sl_1: list[slice | int] = [slice(None)] * ndim
     sl_1[axis] = 1
     gradient[tuple(sl_0)] = (field[tuple(sl_1)] - field[tuple(sl_0)]) / (
         distances[1] - distances[0]
     )
 
     # Backward difference for right boundary
-    sl_m1 = [slice(None)] * ndim
+    sl_m1: list[slice | int] = [slice(None)] * ndim
     sl_m1[axis] = -1
-    sl_m2 = [slice(None)] * ndim
+    sl_m2: list[slice | int] = [slice(None)] * ndim
     sl_m2[axis] = -2
     gradient[tuple(sl_m1)] = (field[tuple(sl_m1)] - field[tuple(sl_m2)]) / (
         distances[-1] - distances[-2]
@@ -176,4 +176,4 @@ def calculate_zonal_gradient(
     inv_cos = np.where(np.abs(cos_lat) > 1e-12, 1.0 / cos_lat, 0.0)
     bshape = [1] * field.ndim
     bshape[lat_axis] = latitudes.size
-    return grad_lon * inv_cos.reshape(bshape)
+    return np.asarray(grad_lon * inv_cos.reshape(bshape))

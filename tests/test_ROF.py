@@ -6,7 +6,7 @@ including attribution models, data preprocessing, trend analysis, and utility fu
 """
 
 import warnings
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
@@ -492,8 +492,8 @@ class TestUtilityFunctions:
 
     def test_speco_identity_matrix(self):
         """Test speco with identity matrix."""
-        I = np.eye(4)
-        eigenvectors, eigenvalues_diag = speco(I)
+        identity = np.eye(4)
+        eigenvectors, eigenvalues_diag = speco(identity)
 
         # For identity matrix, eigenvalues should all be 1
         eigenvals = np.diag(eigenvalues_diag)

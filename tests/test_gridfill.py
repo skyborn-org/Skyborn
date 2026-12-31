@@ -1067,7 +1067,7 @@ class TestGridfillXArray:
 
         # Use strict tolerance and low iteration limit
         with pytest.warns(UserWarning, match="gridfill did not converge"):
-            filled = xr_fill(da, eps=1e-10, itermax=5)
+            xr_fill(da, eps=1e-10, itermax=5)
 
     def test_xarray_history_preservation(self, sample_data):
         """Test that processing history is added to attributes."""

@@ -7,8 +7,6 @@ and oceanic data on spherical coordinates.
 
 import numpy as np
 import pytest
-import xarray as xr
-from numpy.testing import assert_array_almost_equal, assert_array_equal
 
 from skyborn.gradients import (
     EARTH_RADIUS,
@@ -347,7 +345,6 @@ class TestGradientsIntegration:
         """Test consistency between different gradient functions."""
         # Create simple field
         lats = np.linspace(-45, 45, 19)
-        lons = np.linspace(0, 360, 36)
         field = np.random.randn(19, 36)
 
         # Calculate meridional gradient using both functions

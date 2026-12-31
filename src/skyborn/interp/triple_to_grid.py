@@ -12,11 +12,7 @@ from .errors import ChunkError, CoordinateError, DimensionError
 
 _grid2triple_c_in = getattr(_grid2triple_backend, "grid2triple_c_in", None)
 _triple2grid1_batch = getattr(_triple2grid_backend, "triple2grid1_batch", None)
-from .missing_values import (
-    complex_dtypes,
-    float_dtypes,
-    msg_dtype,
-)
+from .missing_values import complex_dtypes, float_dtypes, msg_dtype
 
 supported_types = xr.DataArray | np.ndarray
 

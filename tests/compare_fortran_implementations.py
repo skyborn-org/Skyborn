@@ -12,7 +12,7 @@ https://github.com/QianyeSu/Meteorology-Fortran-Functions/blob/main/fortran/filt
 
 import numpy as np
 
-from skyborn.calc.filter import lanczos_highpass, lanczos_lowpass, lanczos_weights
+from skyborn.calc.filter import lanczos_lowpass, lanczos_weights
 
 
 def reference_fortran77_weights(nwt, fca, nsigma=1.0):

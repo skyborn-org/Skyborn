@@ -15,7 +15,6 @@ from typing import Literal
 import numpy as np
 import scipy.stats as stats
 
-from .preprocess import PreProcess
 from .utils import chi2_test
 
 __all__ = ["AttributionModel"]
@@ -153,11 +152,11 @@ class AttributionModel:
 
         # Estimate the true state of variables (y) and (Xi) y_star and X_star_i using the MLE y_star_hat and
         # Xi_star_hat, respectively
-        Xi_star_hat = np.zeros(self.X.shape)
+        Xi_star_hat = np.zeros_like(self.X, dtype=float)
         y_star_hat = self.y + np.linalg.multi_dot(
             [Cy, np.linalg.inv(Cy + Cx), (X - self.y)]
         )
-        for i in range(Xi_star_hat.shape[1]):
+        for i in range(self.X.shape[1]):
             Xi_star_hat[:, i] = self.X[:, i] + np.linalg.multi_dot(
                 [Cxi[i], np.linalg.inv(Cy + Cx), (self.y - X)]
             )
@@ -166,8 +165,8 @@ class AttributionModel:
         Cy_star_hat = np.linalg.inv(np.linalg.inv(Cy) + np.linalg.inv(Cx))
 
         # calculates variance for Xi_star_hat
-        Cxi_star_hat = np.zeros(Cxi.shape)
-        for i in range(Cxi_star_hat.shape[0]):
+        Cxi_star_hat = np.zeros_like(Cxi, dtype=float)
+        for i in range(Cxi.shape[0]):
             Cxi_temp = Cxi * 1.0
             # sum for every j different than i
             Cxi_temp[i] = 0.0
@@ -189,7 +188,7 @@ class AttributionModel:
             "%30s: %.7f (%.7f)"
             % (
                 "Internal variability only",
-                chi2_test(d_cons, self.nt),
+                chi2_test(float(d_cons), self.nt),
                 np.exp(d_cons / -2.0),
             )
         )
@@ -200,7 +199,7 @@ class AttributionModel:
         )
         print(
             "%30s: %.7f (%.7f)"
-            % ("All forcings", chi2_test(d_cons, self.nt), np.exp(d_cons / -2.0))
+            % ("All forcings", chi2_test(float(d_cons), self.nt), np.exp(d_cons / -2.0))
         )
 
         # (individual forcings)
@@ -216,7 +215,7 @@ class AttributionModel:
                 "%30s: %.7f (%.7f)"
                 % (
                     "Forcing no %d only" % (i + 1),
-                    chi2_test(d_cons, self.nt),
+                    chi2_test(float(d_cons), self.nt),
                     np.exp(d_cons / -2.0),
                 )
             )

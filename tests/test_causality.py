@@ -9,7 +9,7 @@ import warnings
 
 import numpy as np
 import pytest
-from numpy.testing import assert_allclose, assert_array_almost_equal
+from numpy.testing import assert_allclose
 from statsmodels.tsa.arima_process import arma_generate_sample
 
 import skyborn.calc.causality.core as causality_core

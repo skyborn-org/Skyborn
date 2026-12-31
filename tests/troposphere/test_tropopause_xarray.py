@@ -5,7 +5,7 @@ This test suite provides 100% code coverage for the tropopause_xarray module,
 testing all functions, methods, and edge cases.
 """
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import numpy as np
 import pytest
@@ -326,7 +326,7 @@ class TestTropWmo1DProfile:
                 "success": True,
             }
 
-            result = trop_wmo(self.temp_da)
+            trop_wmo(self.temp_da)
 
             # Check that pressure was generated correctly
             mock_profile.assert_called_once()
@@ -381,7 +381,6 @@ class TestTropWmoMultiDimensional:
 
         # Check that the mock was called correctly
         mock_trop.assert_called_once()
-        call_args = mock_trop.call_args
 
         # Verify dimensions
         assert isinstance(result, xr.Dataset)
@@ -501,7 +500,7 @@ class TestTropWmoMultiDimensional:
                 "success": np.ones((self.nlat, self.nlon), dtype=bool),
             }
 
-            result = trop_wmo(temp_da, xdim="lon", ydim="lat", levdim="level")
+            trop_wmo(temp_da, xdim="lon", ydim="lat", levdim="level")
 
             # Check that dimension indices were converted correctly
             call_args = mock_trop.call_args[1]
@@ -567,7 +566,6 @@ class TestTropWmoPressureHandling:
             # Check that sorted arrays were passed to the calculation
             call_args = mock_profile.call_args[0]
             sorted_pressure = call_args[1]
-            sorted_temp = call_args[0]
 
             # Pressure should be sorted in ascending order
             assert np.all(sorted_pressure[:-1] <= sorted_pressure[1:])
@@ -833,7 +831,7 @@ class TestTropWmoEdgeCases:
             }
 
             # Should work with string dimension names
-            result = trop_wmo(temp_da, levdim="plev", ydim="latitude", xdim="longitude")
+            trop_wmo(temp_da, levdim="plev", ydim="latitude", xdim="longitude")
 
             mock_trop.assert_called_once()
 
@@ -855,7 +853,7 @@ class TestTropWmoEdgeCases:
             }
 
             # Non-existent dimension should be treated as None
-            result = trop_wmo(temp_da, xdim="nonexistent")
+            trop_wmo(temp_da, xdim="nonexistent")
 
             # Should still work with auto-detection
             mock_trop.assert_called_once()
@@ -949,9 +947,7 @@ class TestTropWmoAdditionalXarrayCoverage:
             }
 
             # Test when dimension name doesn't exist in temperature dims
-            result = trop_wmo(
-                temp_da, xdim="nonexistent_dim", ydim="lat", levdim="level"
-            )
+            trop_wmo(temp_da, xdim="nonexistent_dim", ydim="lat", levdim="level")
 
             # Should still work (xdim becomes None)
             mock_trop.assert_called_once()
@@ -979,7 +975,7 @@ class TestTropWmoAdditionalXarrayCoverage:
             }
 
             # Should handle pressure without level coordinate
-            result = trop_wmo(temp_da, pressure=pressure_da, auto_sort_levels=True)
+            trop_wmo(temp_da, pressure=pressure_da, auto_sort_levels=True)
 
             mock_trop.assert_called_once()
 
@@ -1060,7 +1056,7 @@ class TestTropWmoAdditionalXarrayCoverage:
                 "success": np.ones((10, 15), dtype=bool),
             }
 
-            result = trop_wmo(temp_da, pressure=pressure_da, auto_sort_levels=True)
+            trop_wmo(temp_da, pressure=pressure_da, auto_sort_levels=True)
 
             mock_trop.assert_called_once()
 

@@ -147,9 +147,9 @@ class TestErrorsInteraction:
         coord_err = CoordinateError("coord")
         dim_err = DimensionError("dim")
 
-        assert type(chunk_err) != type(coord_err)
-        assert type(coord_err) != type(dim_err)
-        assert type(chunk_err) != type(dim_err)
+        assert type(chunk_err) is not type(coord_err)
+        assert type(coord_err) is not type(dim_err)
+        assert type(chunk_err) is not type(dim_err)
 
     def test_error_comparison(self):
         """Test error equality and comparison."""

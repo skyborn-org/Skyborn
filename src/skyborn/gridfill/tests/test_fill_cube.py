@@ -112,7 +112,7 @@ class CubeFillTest(object):
             assert issubclass(w[-1].category, UserWarning)
 
     def test_not_converged_result(self):
-        with warnings.catch_warnings(record=True) as w:
+        with warnings.catch_warnings(record=True):
             warnings.simplefilter("always")  # always trigger all warnings
             filled, notconverged = fill_cube(
                 self.cube,

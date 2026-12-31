@@ -27,10 +27,7 @@ from skyborn.plot._adapters.grid_prepare import (
     _wrap_periodic_grid_queries,
 )
 from skyborn.plot._artists.vector_artists import _build_open_arrow_segments_batch
-from skyborn.plot._shared.style import (
-    _ncl_arrow_edge_size_px,
-    _resolve_open_arrow_size,
-)
+from skyborn.plot._shared.style import _ncl_arrow_edge_size_px, _resolve_open_arrow_size
 from skyborn.plot.vector import (
     CurlyVectorKey,
     CurlyVectorPlotSet,

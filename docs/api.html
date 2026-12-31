@@ -116,7 +116,7 @@
     <pre class="api-sig"><code>SpharmTransform(nlon: int, nlat: int, rsphere: float=6371200.0, gridtype: GridType=&#x27;regular&#x27;, legfunc: LegendreFunc=&#x27;stored&#x27;, precision: PrecisionMode=&#x27;auto&#x27;, layout: LayoutMode=&#x27;c&#x27;, lat_order: LatOrderMode=&#x27;auto&#x27;, lat: Optional[FloatArray]=None, missing_policy: MissingPolicy=&#x27;error&#x27;, gridfill_kwargs: Optional[Mapping[str, Any]]=None)</code></pre>
     <p class="api-entry__desc">Create a Spharmt class instance.</p>
     <div class="param-table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Type &amp; Default</th><th>Description</th></tr></thead><tbody><tr><td class="param-name"><code>nlon</code></td><td class="param-type">int · required</td><td>Number of longitudes (must be &gt;= 4)</td></tr><tr><td class="param-name"><code>nlat</code></td><td class="param-type">int · required</td><td>Number of latitudes (must be &gt;= 3)</td></tr><tr><td class="param-name"><code>rsphere</code></td><td class="param-type">float · default: 6371200.0</td><td>Sphere radius in meters (default: Earth radius)</td></tr><tr><td class="param-name"><code>gridtype</code></td><td class="param-type">GridType · default: &#x27;regular&#x27;</td><td>Grid type - &#x27;regular&#x27; or &#x27;gaussian&#x27;</td></tr><tr><td class="param-name"><code>legfunc</code></td><td class="param-type">LegendreFunc · default: &#x27;stored&#x27;</td><td>Legendre function handling - &#x27;stored&#x27; or &#x27;computed&#x27;</td></tr><tr><td class="param-name"><code>precision</code></td><td class="param-type">PrecisionMode · default: &#x27;auto&#x27;</td><td>Public output precision mode. &#x27;auto&#x27; preserves input float32/float64 precision natively, &#x27;single&#x27; returns float32/complex64, and &#x27;double&#x27; returns float64/complex128.</td></tr><tr><td class="param-name"><code>layout</code></td><td class="param-type">LayoutMode · default: &#x27;c&#x27;</td><td>Array axis ordering - &#x27;legacy&#x27; for (lat, lon, ...), &#x27;c&#x27; for (..., lat, lon), or &#x27;auto&#x27; to infer from shape.</td></tr><tr><td class="param-name"><code>lat_order</code></td><td class="param-type">LatOrderMode · default: &#x27;auto&#x27;</td><td>Latitude coordinate direction - &#x27;north_to_south&#x27;/&#x27;N2S&#x27;, &#x27;south_to_north&#x27;/&#x27;S2N&#x27;, or &#x27;auto&#x27;.</td></tr><tr><td class="param-name"><code>lat</code></td><td class="param-type">Optional[FloatArray] · default: None</td><td>Optional 1D latitude array of length nlat used to auto-detect south-to-north ordering without reversing the caller&#x27;s array.</td></tr><tr><td class="param-name"><code>missing_policy</code></td><td class="param-type">MissingPolicy · default: &#x27;error&#x27;</td><td>Default missing/non-finite handling on analysis methods: &#x27;error&#x27; (default, fail fast on missing/non-finite data), &#x27;fill&#x27; (auto-fill via `gridfill` before transform), or &#x27;ignore&#x27; (zero-scan fast path).</td></tr><tr><td class="param-name"><code>gridfill_kwargs</code></td><td class="param-type">Optional[Mapping[str, Any]] · default: None</td><td>Optional default keyword arguments passed to `gridfill` / `gridfill_vector` when `missing_policy=&#x27;fill&#x27;`.</td></tr></tbody></table></div>
-    
+
   </div>
 </details>
 <details class="api-entry">
@@ -261,7 +261,7 @@
     <pre class="api-sig"><code>ReducedGaussianTransform(pl: IntArray, rsphere: float=6371200.0, legfunc: str=&#x27;stored&#x27;, precision: str=&#x27;auto&#x27;, layout: str=&#x27;c&#x27;, lat_order: str=&#x27;auto&#x27;, lat: Optional[FloatArray]=None, missing_policy: MissingPolicy=&#x27;error&#x27;, gridfill_kwargs: Optional[Mapping[str, Any]]=None)</code></pre>
     <p class="api-entry__desc">Modern C-order reduced-Gaussian transform class (defaults to ``layout=&quot;c&quot;``).</p>
     <div class="param-table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Type &amp; Default</th><th>Description</th></tr></thead><tbody><tr><td class="param-name"><code>pl</code></td><td class="param-type">IntArray · required</td><td>Modern C-order reduced-Gaussian transform class (defaults to ``layout=&quot;c&quot;``).</td></tr><tr><td class="param-name"><code>rsphere</code></td><td class="param-type">float · default: 6371200.0</td><td>Modern C-order reduced-Gaussian transform class (defaults to ``layout=&quot;c&quot;``).</td></tr><tr><td class="param-name"><code>legfunc</code></td><td class="param-type">str · default: &#x27;stored&#x27;</td><td>Modern C-order reduced-Gaussian transform class (defaults to ``layout=&quot;c&quot;``).</td></tr><tr><td class="param-name"><code>precision</code></td><td class="param-type">str · default: &#x27;auto&#x27;</td><td>Modern C-order reduced-Gaussian transform class (defaults to ``layout=&quot;c&quot;``).</td></tr><tr><td class="param-name"><code>layout</code></td><td class="param-type">str · default: &#x27;c&#x27;</td><td>Modern C-order reduced-Gaussian transform class (defaults to ``layout=&quot;c&quot;``).</td></tr><tr><td class="param-name"><code>lat_order</code></td><td class="param-type">str · default: &#x27;auto&#x27;</td><td>Modern C-order reduced-Gaussian transform class (defaults to ``layout=&quot;c&quot;``).</td></tr><tr><td class="param-name"><code>lat</code></td><td class="param-type">Optional[FloatArray] · default: None</td><td>Modern C-order reduced-Gaussian transform class (defaults to ``layout=&quot;c&quot;``).</td></tr><tr><td class="param-name"><code>missing_policy</code></td><td class="param-type">MissingPolicy · default: &#x27;error&#x27;</td><td>Modern C-order reduced-Gaussian transform class (defaults to ``layout=&quot;c&quot;``).</td></tr><tr><td class="param-name"><code>gridfill_kwargs</code></td><td class="param-type">Optional[Mapping[str, Any]] · default: None</td><td>Modern C-order reduced-Gaussian transform class (defaults to ``layout=&quot;c&quot;``).</td></tr></tbody></table></div>
-    
+
   </div>
 </details>
 <details class="api-entry">
@@ -388,7 +388,7 @@
     <pre class="api-sig"><code>VectorWind (xarray)(u: DataArray, v: DataArray, rsphere: float=6371200.0, legfunc: LegFunc=&#x27;stored&#x27;, gridtype: Optional[str]=None, precision: Literal[&#x27;auto&#x27;, &#x27;single&#x27;, &#x27;double&#x27;]=&#x27;auto&#x27;)</code></pre>
     <p class="api-entry__desc">Vector wind analysis using xarray DataArrays.</p>
     <div class="param-table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Type &amp; Default</th><th>Description</th></tr></thead><tbody><tr><td class="param-name"><code>u</code></td><td class="param-type">DataArray · required</td><td>Vector wind analysis using xarray DataArrays.</td></tr><tr><td class="param-name"><code>v</code></td><td class="param-type">DataArray · required</td><td>Vector wind analysis using xarray DataArrays.</td></tr><tr><td class="param-name"><code>rsphere</code></td><td class="param-type">float, default 6.3712e6</td><td>Earth radius in meters for spherical harmonic computations.</td></tr><tr><td class="param-name"><code>legfunc</code></td><td class="param-type">{&#x27;stored&#x27;, &#x27;computed&#x27;}, default &#x27;stored&#x27;</td><td>Legendre function computation method: - &#x27;stored&#x27;: precompute and store (faster, more memory) - &#x27;computed&#x27;: compute on-the-fly (slower, less memory)</td></tr><tr><td class="param-name"><code>gridtype</code></td><td class="param-type">{&#x27;regular&#x27;, &#x27;gaussian&#x27;}, optional · default: None</td><td>Explicit grid type override. If omitted, the grid type is inferred from latitude coordinates.</td></tr><tr><td class="param-name"><code>precision</code></td><td class="param-type">Literal[&#x27;auto&#x27;, &#x27;single&#x27;, &#x27;double&#x27;] · default: &#x27;auto&#x27;</td><td>Vector wind analysis using xarray DataArrays.</td></tr><tr><td class="param-name"><code>u, v</code></td><td class="param-type">xarray.DataArray</td><td>Zonal and meridional wind components. Must have the same dimensions, coordinates, and contain no missing values. Should include latitude and longitude dimensions with appropriate coordinate information.</td></tr></tbody></table></div>
-    
+
   </div>
 </details>
 <details class="api-entry">
@@ -448,7 +448,7 @@
     <pre class="api-sig"><code>VectorWind.helmholtz(truncation=None)</code></pre>
     <p class="api-entry__desc">Irrotational and non-divergent components of the vector wind.</p>
     <div class="param-table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Type &amp; Default</th><th>Description</th></tr></thead><tbody><tr><td class="param-name"><code>truncation</code></td><td class="param-type">any · default: None</td><td>Irrotational and non-divergent components of the vector wind.</td></tr></tbody></table></div>
-    
+
   </div>
 </details>
 <details class="api-entry">
@@ -493,7 +493,7 @@
     <pre class="api-sig"><code>VectorWind (standard)(u: ArrayLike, v: ArrayLike, gridtype: GridType=&#x27;regular&#x27;, rsphere: float=6371200.0, legfunc: LegFunc=&#x27;stored&#x27;, precision: Literal[&#x27;auto&#x27;, &#x27;single&#x27;, &#x27;double&#x27;]=&#x27;auto&#x27;)</code></pre>
     <p class="api-entry__desc">Initialize VectorWind instance with comprehensive data validation.</p>
     <div class="param-table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Type &amp; Default</th><th>Description</th></tr></thead><tbody><tr><td class="param-name"><code>u</code></td><td class="param-type">ArrayLike · required</td><td>Zonal wind component with latitude on axis 0 and longitude on axis 1.</td></tr><tr><td class="param-name"><code>v</code></td><td class="param-type">ArrayLike · required</td><td>Meridional wind component with the same shape as ``u``.</td></tr><tr><td class="param-name"><code>gridtype</code></td><td class="param-type">GridType · default: &#x27;regular&#x27;</td><td>Grid type - ``&quot;regular&quot;`` or ``&quot;gaussian&quot;``.</td></tr><tr><td class="param-name"><code>rsphere</code></td><td class="param-type">float · default: 6371200.0</td><td>Sphere radius in meters.</td></tr><tr><td class="param-name"><code>legfunc</code></td><td class="param-type">LegFunc · default: &#x27;stored&#x27;</td><td>Legendre function handling mode - ``&quot;stored&quot;`` or ``&quot;computed&quot;``.</td></tr><tr><td class="param-name"><code>precision</code></td><td class="param-type">Literal[&#x27;auto&#x27;, &#x27;single&#x27;, &#x27;double&#x27;] · default: &#x27;auto&#x27;</td><td>Public output precision mode. ``&quot;auto&quot;`` preserves the promoted input floating precision, ``&quot;single&quot;`` returns float32 outputs, and ``&quot;double&quot;`` returns float64 outputs.</td></tr></tbody></table></div>
-    
+
   </div>
 </details>
 <details class="api-entry">
@@ -508,7 +508,7 @@
     <pre class="api-sig"><code>ReducedVectorWind(u: ArrayLike, v: ArrayLike, pl: ArrayLike, rsphere: float=6371200.0, legfunc: str=&#x27;stored&#x27;, precision: str=&#x27;auto&#x27;)</code></pre>
     <p class="api-entry__desc">Create a reduced-Gaussian vector wind analysis wrapper.</p>
     <div class="param-table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Type &amp; Default</th><th>Description</th></tr></thead><tbody><tr><td class="param-name"><code>u</code></td><td class="param-type">ArrayLike · required</td><td>Packed zonal wind component with shape ``(sum(pl), ...)``.</td></tr><tr><td class="param-name"><code>v</code></td><td class="param-type">ArrayLike · required</td><td>Packed meridional wind component with the same shape as ``u``.</td></tr><tr><td class="param-name"><code>pl</code></td><td class="param-type">ArrayLike · required</td><td>Reduced Gaussian row lengths ordered north-to-south.</td></tr><tr><td class="param-name"><code>rsphere</code></td><td class="param-type">float · default: 6371200.0</td><td>Sphere radius in meters.</td></tr><tr><td class="param-name"><code>legfunc</code></td><td class="param-type">str · default: &#x27;stored&#x27;</td><td>Legendre function handling mode - ``&quot;stored&quot;`` or ``&quot;computed&quot;``.</td></tr><tr><td class="param-name"><code>precision</code></td><td class="param-type">str · default: &#x27;auto&#x27;</td><td>Public output precision mode. ``&quot;auto&quot;`` preserves the promoted input floating precision, ``&quot;single&quot;`` returns float32 outputs, and ``&quot;double&quot;`` returns float64 outputs.</td></tr></tbody></table></div>
-    
+
   </div>
 </details>
               </div>
@@ -735,7 +735,7 @@
     <pre class="api-sig"><code>cape.calculate_most_unstable_cape_cin(pressure: Union[np.ndarray, xr.DataArray], temperature: Union[np.ndarray, xr.DataArray], dewpoint: Union[np.ndarray, xr.DataArray], depth: float=300.0)</code></pre>
     <p class="api-entry__desc">Compute most unstable CAPE/CIN for 1D or 3D input.</p>
     <div class="param-table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Type &amp; Default</th><th>Description</th></tr></thead><tbody><tr><td class="param-name"><code>pressure</code></td><td class="param-type">Union[np.ndarray, xr.DataArray] · required</td><td>Compute most unstable CAPE/CIN for 1D or 3D input.</td></tr><tr><td class="param-name"><code>temperature</code></td><td class="param-type">Union[np.ndarray, xr.DataArray] · required</td><td>Compute most unstable CAPE/CIN for 1D or 3D input.</td></tr><tr><td class="param-name"><code>dewpoint</code></td><td class="param-type">Union[np.ndarray, xr.DataArray] · required</td><td>Compute most unstable CAPE/CIN for 1D or 3D input.</td></tr><tr><td class="param-name"><code>depth</code></td><td class="param-type">float · default: 300.0</td><td>Compute most unstable CAPE/CIN for 1D or 3D input.</td></tr></tbody></table></div>
-    
+
   </div>
 </details>
 <details class="api-entry">
@@ -892,7 +892,7 @@
     <pre class="api-sig"><code>Grid(lon: np.ndarray, lat: np.ndarray)</code></pre>
     <p class="api-entry__desc">Representation of a rectilinear grid.</p>
     <div class="param-table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Type &amp; Default</th><th>Description</th></tr></thead><tbody><tr><td class="param-name"><code>lon</code></td><td class="param-type">np.ndarray · required</td><td>Representation of a rectilinear grid.</td></tr><tr><td class="param-name"><code>lat</code></td><td class="param-type">np.ndarray · required</td><td>Representation of a rectilinear grid.</td></tr></tbody></table></div>
-    
+
   </div>
 </details>
 <details class="api-entry">
@@ -907,7 +907,7 @@
     <pre class="api-sig"><code>BilinearRegridder(source: Grid, target: Grid)</code></pre>
     <p class="api-entry__desc">Regrid with bilinear interpolation.</p>
     <div class="param-table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Type &amp; Default</th><th>Description</th></tr></thead><tbody><tr><td class="param-name"><code>source</code></td><td class="param-type">Grid · required</td><td>Regrid with bilinear interpolation.</td></tr><tr><td class="param-name"><code>target</code></td><td class="param-type">Grid · required</td><td>Regrid with bilinear interpolation.</td></tr></tbody></table></div>
-    
+
   </div>
 </details>
 <details class="api-entry">
@@ -922,7 +922,7 @@
     <pre class="api-sig"><code>ConservativeRegridder(source: Grid, target: Grid)</code></pre>
     <p class="api-entry__desc">Regrid with linear conservative regridding.</p>
     <div class="param-table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Type &amp; Default</th><th>Description</th></tr></thead><tbody><tr><td class="param-name"><code>source</code></td><td class="param-type">Grid · required</td><td>Regrid with linear conservative regridding.</td></tr><tr><td class="param-name"><code>target</code></td><td class="param-type">Grid · required</td><td>Regrid with linear conservative regridding.</td></tr></tbody></table></div>
-    
+
   </div>
 </details>
 <details class="api-entry">
@@ -937,7 +937,7 @@
     <pre class="api-sig"><code>NearestRegridder(source: Grid, target: Grid)</code></pre>
     <p class="api-entry__desc">Regrid with nearest neighbor interpolation.</p>
     <div class="param-table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Type &amp; Default</th><th>Description</th></tr></thead><tbody><tr><td class="param-name"><code>source</code></td><td class="param-type">Grid · required</td><td>Regrid with nearest neighbor interpolation.</td></tr><tr><td class="param-name"><code>target</code></td><td class="param-type">Grid · required</td><td>Regrid with nearest neighbor interpolation.</td></tr></tbody></table></div>
-    
+
   </div>
 </details>
 <details class="api-entry">
@@ -1275,7 +1275,7 @@
     <pre class="api-sig"><code>createFigure(figsize=(12, 8), dpi=300, subplotAdj=None, **kwargs)</code></pre>
     <p class="api-entry__desc"></p>
     <div class="param-table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Type &amp; Default</th><th>Description</th></tr></thead><tbody><tr><td class="param-name"><code>figsize</code></td><td class="param-type">any · default: (12, 8)</td><td>See signature above.</td></tr><tr><td class="param-name"><code>dpi</code></td><td class="param-type">any · default: 300</td><td>See signature above.</td></tr><tr><td class="param-name"><code>subplotAdj</code></td><td class="param-type">any · default: None</td><td>See signature above.</td></tr></tbody></table></div>
-    
+
   </div>
 </details>
               </div>
@@ -1312,7 +1312,7 @@
     <pre class="api-sig"><code>AttributionModel(X: ndarray, y: ndarray)</code></pre>
     <p class="api-entry__desc">A class for attribution models. The OLS implementation is heavily based on Aurelien Ribes (CNRM-GAME) scilab code (see more in &#x27;preprocess.py&#x27;). Also, Aurelien Ribes model proposed in 2017 is implemented following the reference: Ribes, Aurelien, et al. (2017) A new statistical approach to climate change detection and attribution. Climate Dynamics.</p>
     <div class="param-table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Type &amp; Default</th><th>Description</th></tr></thead><tbody><tr><td class="param-name"><code>X</code></td><td class="param-type">ndarray · required</td><td>A class for attribution models. The OLS implementation is heavily based on Aurelien Ribes (CNRM-GAME) scilab code (see more in &#x27;preprocess.py&#x27;). Also, Aurelien Ribes model proposed in 2017 is implemented following the reference: Ribes, Aurelien, et al. (2017) A new statistical approach to climate change detection and attribution. Climate Dynamics.</td></tr><tr><td class="param-name"><code>y</code></td><td class="param-type">ndarray · required</td><td>A class for attribution models. The OLS implementation is heavily based on Aurelien Ribes (CNRM-GAME) scilab code (see more in &#x27;preprocess.py&#x27;). Also, Aurelien Ribes model proposed in 2017 is implemented following the reference: Ribes, Aurelien, et al. (2017) A new statistical approach to climate change detection and attribution. Climate Dynamics.</td></tr></tbody></table></div>
-    
+
   </div>
 </details>
 <details class="api-entry">
@@ -1357,7 +1357,7 @@
     <pre class="api-sig"><code>PreProcess(y: ndarray, X: ndarray, Z: ndarray)</code></pre>
     <p class="api-entry__desc">A class to preprocess model data to be used in attribution methods like OLS, TLS and others. The script is heavily based on Aurelien Ribes (CNRM-GAME) scilab code, so for more information the user should consult the following reference: Ribes A., S. Planton, L. Terray (2012) Regularised optimal fingerprint for attribution. Part I: method, properties and idealised analysis. Climate Dynamics.</p>
     <div class="param-table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Type &amp; Default</th><th>Description</th></tr></thead><tbody><tr><td class="param-name"><code>y</code></td><td class="param-type">ndarray · required</td><td>A class to preprocess model data to be used in attribution methods like OLS, TLS and others. The script is heavily based on Aurelien Ribes (CNRM-GAME) scilab code, so for more information the user should consult the following reference: Ribes A., S. Planton, L. Terray (2012) Regularised optimal fingerprint for attribution. Part I: method, properties and idealised analysis. Climate Dynamics.</td></tr><tr><td class="param-name"><code>X</code></td><td class="param-type">ndarray · required</td><td>A class to preprocess model data to be used in attribution methods like OLS, TLS and others. The script is heavily based on Aurelien Ribes (CNRM-GAME) scilab code, so for more information the user should consult the following reference: Ribes A., S. Planton, L. Terray (2012) Regularised optimal fingerprint for attribution. Part I: method, properties and idealised analysis. Climate Dynamics.</td></tr><tr><td class="param-name"><code>Z</code></td><td class="param-type">ndarray · required</td><td>A class to preprocess model data to be used in attribution methods like OLS, TLS and others. The script is heavily based on Aurelien Ribes (CNRM-GAME) scilab code, so for more information the user should consult the following reference: Ribes A., S. Planton, L. Terray (2012) Regularised optimal fingerprint for attribution. Part I: method, properties and idealised analysis. Climate Dynamics.</td></tr></tbody></table></div>
-    
+
   </div>
 </details>
 <details class="api-entry">
