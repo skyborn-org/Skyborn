@@ -180,7 +180,7 @@ jobs:
                       f"Forbidden bytecode/compiled artifact in wheel {whl.name}: {name}"
                   )
                   assert not name.startswith(
-                      ("skyborn/gridfill/tests/", "skyborn/windspharm/tests/", "skyborn/windspharm/examples/")
+                      ("skyborn/windspharm/examples/",)
                   ), f"Excluded test/example path leaked into wheel: {name}"
                   assert wheel_allow.match(name), f"Disallowed wheel entry in {whl.name}: {name}"
           print(f"Verified pure-Python wheel allowlist ({len(names)} entries): {whl.name}")
@@ -196,7 +196,7 @@ jobs:
               r"\.readthedocs\.yaml|\.zenodo\.json|"
               r"requirements/[^/]+\.txt|"
               r"\.github/.+|"
-              r"src/skyborn/(?!gridfill/tests/|windspharm/tests/|windspharm/examples/).+\.py"
+              r"src/skyborn/(?!windspharm/examples/).+\.py"
               r")$"
           )
           forbidden_sdist_prefixes = (
@@ -207,8 +207,6 @@ jobs:
               "DATA/",
               "recipe/",
               "tools/",
-              "src/skyborn/gridfill/tests/",
-              "src/skyborn/windspharm/tests/",
               "src/skyborn/windspharm/examples/",
           )
           with tarfile.open(sdist, "r:gz") as tf:
