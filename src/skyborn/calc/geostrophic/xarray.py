@@ -30,41 +30,17 @@ __all__ = ["geostrophic_wind", "GeostrophicWind"]
 import numpy as np
 import xarray as xr
 
+from skyborn._units import attach_pint_units, is_pint_backed, normalize_input
+
+from .._xarray_coords import (
+    classify_dimension_axis,
+    detect_axis_indices,
+    detect_spatial_coordinate_names,
+)
 from . import core as interface
 
 # Type aliases
 DataArray = xr.DataArray
-
-_LON_NAMES_LOWER = (
-    "lon",
-    "longitude",
-    "x",
-    "xlon",
-    "lons",
-    "long",
-)
-_LAT_NAMES_LOWER = (
-    "lat",
-    "latitude",
-    "y",
-    "ylat",
-    "lats",
-    "lati",
-)
-_TIME_NAMES_LOWER = ("time", "t", "year", "month", "yr", "mn", "season")
-_LEVEL_NAMES_LOWER = (
-    "level",
-    "lev",
-    "plev",
-    "pressure",
-    "pressure_level",
-    "z",
-    "pres",
-    "plevel",
-    "height",
-    "altitude",
-    "isobaric",
-)
 
 
 def _detect_spatial_dimensions(
@@ -91,15 +67,7 @@ def _detect_spatial_dimensions(
         If both longitude and latitude dimensions cannot be identified
     """
     dims = data_array.dims
-    xdim = ydim = None
-
-    for i, dim_name in enumerate(dims):
-        dim_lower = dim_name.lower()
-
-        if any(name in dim_lower for name in _LON_NAMES_LOWER):
-            xdim = i
-        elif any(name in dim_lower for name in _LAT_NAMES_LOWER):
-            ydim = i
+    xdim, ydim, _, _ = detect_axis_indices(data_array)
 
     # Both longitude and latitude are required for geostrophic wind calculation
     if xdim is None or ydim is None:
@@ -132,18 +100,8 @@ def _extract_coordinates(data_array: DataArray) -> tuple[np.ndarray, np.ndarray]
     ValueError
         If longitude or latitude coordinates are not found
     """
-    dims = data_array.dims
     coords = data_array.coords
-
-    # Find longitude and latitude coordinate names
-    lon_coord = lat_coord = None
-
-    for coord_name in coords:
-        coord_lower = coord_name.lower()
-        if any(name in coord_lower for name in _LON_NAMES_LOWER):
-            lon_coord = coord_name
-        elif any(name in coord_lower for name in _LAT_NAMES_LOWER):
-            lat_coord = coord_name
+    lon_coord, lat_coord = detect_spatial_coordinate_names(data_array)
 
     if lon_coord is None or lat_coord is None:
         raise ValueError(
@@ -186,11 +144,11 @@ def _create_dim_order_string(data_array: DataArray, xdim: int, ydim: int) -> str
     # Fill in other dimensions
     for i, dim_name in enumerate(dims):
         if dim_order[i] == "":  # Not yet assigned
-            dim_lower = dim_name.lower()
-            if any(name in dim_lower for name in _TIME_NAMES_LOWER):
-                dim_order[i] = "t"
-            elif any(name in dim_lower for name in _LEVEL_NAMES_LOWER):
+            axis = classify_dimension_axis(data_array, dim_name)
+            if axis == "z":
                 dim_order[i] = "z"
+            elif axis == "t":
+                dim_order[i] = "t"
             else:
                 # Default to 't' for unrecognized dimensions
                 dim_order[i] = "t"
@@ -298,8 +256,14 @@ def geostrophic_wind(
     original_coords = z.coords
     original_dims = z.dims
 
-    # Extract numpy array
-    z_data = z.values
+    # Normalize geopotential / geopotential height to meters
+    z_norm = normalize_input(z, "m", name="z", allow_geopotential=True)
+
+    # Extract numpy array, preserving sentinel missing_value entries if converted
+    z_data = np.asarray(z_norm.value.values)
+    if z_norm.was_converted and np.isfinite(missing_value):
+        raw_vals = np.asarray(z.data.magnitude if is_pint_backed(z) else z.values)
+        z_data = np.where(raw_vals == missing_value, missing_value, z_data)
 
     # Call the core geostrophic calculation function
     ug_data, vg_data = interface.geostrophic_wind(
@@ -337,15 +301,22 @@ def geostrophic_wind(
         },
     )
 
+    if z_norm.was_pint:
+        ug = attach_pint_units(ug, "m / s")
+        vg = attach_pint_units(vg, "m / s")
+
     # Create Dataset
     ds = xr.Dataset({"ug": ug, "vg": vg})
 
     # Add global attributes
+    latitude_ordering = (
+        "north_to_south" if len(glat) > 1 and glat[0] > glat[-1] else "south_to_north"
+    )
     ds.attrs = {
         "title": "Geostrophic wind calculation results",
         "description": "Geostrophic wind components calculated from geopotential height",
         "longitude_cyclic": interface._is_longitude_cyclic(glon),
-        "latitude_ordering": "south_to_north",
+        "latitude_ordering": latitude_ordering,
         "missing_value": missing_value,
         "method": "Finite difference approximation with geostrophic balance",
         "software": "skyborn atmospheric calculation package",
@@ -468,16 +439,32 @@ class GeostrophicWind:
             Geostrophic wind speed [m/s]
         """
         ug, vg = self.uv_components()
+        was_pint = is_pint_backed(ug) or is_pint_backed(vg)
+        if was_pint:
+            ug_work = xr.DataArray(
+                ug.data.magnitude if is_pint_backed(ug) else ug.data,
+                dims=ug.dims,
+                coords=ug.coords,
+            )
+            vg_work = xr.DataArray(
+                vg.data.magnitude if is_pint_backed(vg) else vg.data,
+                dims=vg.dims,
+                coords=vg.coords,
+            )
+        else:
+            ug_work, vg_work = ug, vg
 
         # Handle missing values properly
-        ug_valid = ug.where(ug != self._missing_value, 0)
-        vg_valid = vg.where(vg != self._missing_value, 0)
+        ug_valid = ug_work.where(ug_work != self._missing_value, 0)
+        vg_valid = vg_work.where(vg_work != self._missing_value, 0)
 
         # Calculate speed
         speed = np.hypot(ug_valid, vg_valid)
 
         # Restore missing values where either component was missing
-        missing_mask = (ug == self._missing_value) | (vg == self._missing_value)
+        missing_mask = (ug_work == self._missing_value) | (
+            vg_work == self._missing_value
+        )
         speed = speed.where(~missing_mask, self._missing_value)
 
         # Set attributes
@@ -488,4 +475,4 @@ class GeostrophicWind:
             "description": "Speed of geostrophic wind calculated as sqrt(ug² + vg²)",
         }
 
-        return speed
+        return attach_pint_units(speed, "m / s") if was_pint else speed

@@ -588,7 +588,7 @@
   </summary>
   <div class="api-entry__body">
     <pre class="api-sig"><code>linear_regression(data: Union, predictor: Union)</code></pre>
-    <p class="api-entry__desc">Perform linear regression between a 3D data array and a predictor sequence. Handles both numpy arrays and xarray DataArrays with NaN handling.</p>
+    <p class="api-entry__desc">Perform linear regression between a 3D data array and a predictor sequence. Handles both numpy arrays and xarray DataArrays with pairwise NaN masking per grid point (returning NaN when fewer than 3 valid pairs exist or predictor variance is zero).</p>
     <div class="param-table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Type &amp; Default</th><th>Description</th></tr></thead><tbody><tr><td class="param-name"><code>data</code></td><td class="param-type">np.ndarray or xr.DataArray · required</td><td>A 3D array of shape (n_samples, dim1, dim2) containing dependent variables. Missing values should be represented as NaN.</td></tr><tr><td class="param-name"><code>predictor</code></td><td class="param-type">np.ndarray or xr.DataArray · required</td><td>A 1D array of shape (n_samples,) containing the independent variable. Missing values should be represented as NaN.</td></tr></tbody></table></div>
     <div class="api-returns"><strong>Returns</strong>Tuple[np.ndarray, np.ndarray] A tuple containing: - regression_coefficients: The slope of the regression line with shape (dim1, dim2) - p_values: The p-values of the regression with shape (dim1, dim2)</div>
   </div>
@@ -1409,14 +1409,14 @@
   <summary class="api-entry__summary">
     <div class="api-entry__main">
       <span class="api-entry__name">calculate_meridional_gradient</span>
-      <span class="api-entry__sig-preview">calculate_meridional_gradient(field: ndarray, latitudes: ndarray, lat_axis: int=-1, radius: f...</span>
+      <span class="api-entry__sig-preview">calculate_meridional_gradient(field: ndarray, latitudes: ndarray, lat_axis: int=-2, radius: f...</span>
     </div>
     <span class="api-entry__meta"><span class="api-param-pill">4 PARAMS</span><span class="api-entry__chev" aria-hidden="true">▸</span></span>
   </summary>
   <div class="api-entry__body">
-    <pre class="api-sig"><code>calculate_meridional_gradient(field: ndarray, latitudes: ndarray, lat_axis: int=-1, radius: float=6371000.0)</code></pre>
+    <pre class="api-sig"><code>calculate_meridional_gradient(field: ndarray, latitudes: ndarray, lat_axis: int=-2, radius: float=6371000.0)</code></pre>
     <p class="api-entry__desc">Calculate meridional gradient (gradient along latitude direction)</p>
-    <div class="param-table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Type &amp; Default</th><th>Description</th></tr></thead><tbody><tr><td class="param-name"><code>field</code></td><td class="param-type">ndarray · required</td><td>Data field for gradient calculation, can be any dimensional array</td></tr><tr><td class="param-name"><code>latitudes</code></td><td class="param-type">ndarray · required</td><td>Latitude array (degrees)</td></tr><tr><td class="param-name"><code>lat_axis</code></td><td class="param-type">int · default: -1</td><td>Specifies the axis for latitude, defaults to the last dimension (-1)</td></tr><tr><td class="param-name"><code>radius</code></td><td class="param-type">float · default: 6371000.0</td><td>Earth radius, default is 6371000.0 meters</td></tr></tbody></table></div>
+    <div class="param-table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Type &amp; Default</th><th>Description</th></tr></thead><tbody><tr><td class="param-name"><code>field</code></td><td class="param-type">ndarray · required</td><td>Data field for gradient calculation, typically with shape (..., lat, lon)</td></tr><tr><td class="param-name"><code>latitudes</code></td><td class="param-type">ndarray · required</td><td>Latitude array (degrees)</td></tr><tr><td class="param-name"><code>lat_axis</code></td><td class="param-type">int · default: -2</td><td>Specifies the axis for latitude, defaults to the second-to-last dimension (-2); pass lat_axis=0 for 1D latitude profiles</td></tr><tr><td class="param-name"><code>radius</code></td><td class="param-type">float · default: 6371000.0</td><td>Earth radius, default is 6371000.0 meters</td></tr></tbody></table></div>
     <div class="api-returns"><strong>Returns</strong>Meridional gradient field</div>
   </div>
 </details>
