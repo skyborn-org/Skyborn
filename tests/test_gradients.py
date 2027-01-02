@@ -5,8 +5,12 @@ This module tests the gradient calculation functionality for atmospheric
 and oceanic data on spherical coordinates.
 """
 
+import gc
+import tracemalloc
+
 import numpy as np
 import pytest
+import xarray as xr
 from numpy.testing import assert_array_almost_equal, assert_array_equal
 
 from skyborn.gradients import (
@@ -523,6 +527,210 @@ class TestGradientsEdgeCases:
         # The gradient should be approximately 2*cos(2*theta) scaled by Earth radius
         expected_magnitude = 2.0 / (np.pi / 180.0 * EARTH_RADIUS)
         assert np.abs(np.mean(gradient[0, 10:-10])) < expected_magnitude * 2
+
+
+def _reference_gradient(
+    field: np.ndarray,
+    coordinates: np.ndarray,
+    axis: int = -1,
+    radius: float | None = None,
+) -> np.ndarray:
+    """Reference finite-difference formula matching the baseline definition."""
+    arr = np.asarray(field)
+    coords = np.asarray(coordinates, dtype=float)
+    axis = axis % arr.ndim
+    distances = coords * (np.pi / 180.0 * radius) if radius is not None else coords
+    out = np.zeros_like(arr, dtype=float)
+    n = arr.shape[axis]
+    if n < 2:
+        return out
+
+    ndim = arr.ndim
+    sl_0 = [slice(None)] * ndim
+    sl_0[axis] = 0
+    sl_1 = [slice(None)] * ndim
+    sl_1[axis] = 1
+    out[tuple(sl_0)] = (arr[tuple(sl_1)] - arr[tuple(sl_0)]) / (
+        distances[1] - distances[0]
+    )
+
+    sl_m1 = [slice(None)] * ndim
+    sl_m1[axis] = -1
+    sl_m2 = [slice(None)] * ndim
+    sl_m2[axis] = -2
+    out[tuple(sl_m1)] = (arr[tuple(sl_m1)] - arr[tuple(sl_m2)]) / (
+        distances[-1] - distances[-2]
+    )
+
+    if n > 2:
+        sl_prev = [slice(None)] * ndim
+        sl_prev[axis] = slice(0, n - 2)
+        sl_curr = [slice(None)] * ndim
+        sl_curr[axis] = slice(1, n - 1)
+        sl_next = [slice(None)] * ndim
+        sl_next[axis] = slice(2, n)
+        dx = np.diff(distances)
+        if np.allclose(dx, dx[0]):
+            inv_2h = 1.0 / (2.0 * dx[0])
+            out[tuple(sl_curr)] = (arr[tuple(sl_next)] - arr[tuple(sl_prev)]) * inv_2h
+        else:
+            bshape = [1] * ndim
+            bshape[axis] = n - 2
+            h1 = dx[:-1].reshape(bshape)
+            h2 = dx[1:].reshape(bshape)
+            h_sum = h1 + h2
+            out[tuple(sl_curr)] = (
+                (-h2 / (h1 * h_sum)) * arr[tuple(sl_prev)]
+                + ((h2 - h1) / (h1 * h2)) * arr[tuple(sl_curr)]
+                + (h1 / (h2 * h_sum)) * arr[tuple(sl_next)]
+            )
+
+    return out
+
+
+class TestGradientsInplaceAndMemory:
+    """Regression tests for in-place gradient accuracy, immutability, and peak memory."""
+
+    @pytest.mark.parametrize(
+        "shape",
+        [(1,), (2,), (11,), (5, 7), (3, 6, 8), (2, 5, 7, 9)],
+    )
+    def test_reference_equivalence_1d_to_4d_uniform_and_nonuniform(self, shape):
+        """In-place implementation matches reference within 1e-15 across 1D-4D grids."""
+        rng = np.random.default_rng(2026)
+        field = rng.standard_normal(shape)
+
+        for axis in range(len(shape)):
+            n = shape[axis]
+            u_coords = np.linspace(-5.0, 5.0, n)
+            grad_u = calculate_gradient(field, u_coords, axis=axis)
+            ref_u = _reference_gradient(field, u_coords, axis=axis)
+            assert grad_u.shape == shape
+            assert grad_u.dtype == np.float64
+            assert np.max(np.abs(grad_u - ref_u)) <= 1e-15
+
+            if n > 2:
+                nu_coords = np.cumsum(rng.uniform(0.3, 2.7, size=n))
+                grad_nu = calculate_gradient(field, nu_coords, axis=axis)
+                ref_nu = _reference_gradient(field, nu_coords, axis=axis)
+                assert grad_nu.shape == shape
+                assert grad_nu.dtype == np.float64
+                assert np.max(np.abs(grad_nu - ref_nu)) <= 1e-15
+
+    def test_dtypes_and_non_contiguous_views(self):
+        """Integer, float32, and transposed non-contiguous inputs produce accurate float64 outputs."""
+        rng = np.random.default_rng(7)
+        coords_u = np.linspace(0.0, 12.0, 7)
+        coords_nu = np.array([0.0, 0.5, 1.8, 3.1, 6.0, 9.5, 14.0])
+
+        int_field = rng.integers(-10, 10, size=(4, 7), dtype=np.int64)
+        f32_field = rng.standard_normal((4, 7)).astype(np.float32)
+        transposed = rng.standard_normal((7, 4)).T  # shape (4, 7), non-C-contiguous
+
+        for arr in (int_field, f32_field, transposed):
+            for coords in (coords_u, coords_nu):
+                grad = calculate_gradient(arr, coords, axis=1)
+                ref = _reference_gradient(arr, coords, axis=1)
+                assert grad.shape == arr.shape
+                assert grad.dtype == np.float64
+                assert np.max(np.abs(grad - ref)) <= 1e-15
+
+    def test_input_immutability_and_pole_guard_numpy_and_xarray(self):
+        """All gradient APIs leave caller inputs untouched and preserve pole protection."""
+        rng = np.random.default_rng(99)
+        plev = np.array([100000.0, 85000.0, 50000.0, 20000.0])
+        lat = np.array([-90.0, -45.0, 0.0, 45.0, 90.0])
+        lon = np.linspace(0.0, 300.0, 6)
+        field_np = rng.standard_normal((2, len(plev), len(lat), len(lon)))
+        snapshot = field_np.copy()
+
+        field_da = xr.DataArray(
+            field_np.copy(),
+            dims=["time", "plev", "lat", "lon"],
+            coords={"time": [0, 1], "plev": plev, "lat": lat, "lon": lon},
+            attrs={"units": "K"},
+            name="temp",
+        )
+
+        calculate_gradient(field_np, plev, axis=1)
+        calculate_meridional_gradient(field_np, lat, lat_axis=2)
+        calculate_vertical_gradient(field_np, plev, pressure_axis=1)
+        gz_np = calculate_zonal_gradient(field_np, lon, lat, lon_axis=3, lat_axis=2)
+        assert_array_equal(field_np, snapshot)
+        # Poles (|cos(±90°)| <= 1e-12) must remain 0.0
+        assert_array_equal(gz_np[:, :, 0, :], 0.0)
+        assert_array_equal(gz_np[:, :, -1, :], 0.0)
+
+        calculate_gradient(field_da, axis="plev")
+        calculate_meridional_gradient(field_da)
+        calculate_vertical_gradient(field_da)
+        gz_da = calculate_zonal_gradient(field_da)
+        assert_array_equal(field_da.values, snapshot)
+        assert isinstance(gz_da, xr.DataArray)
+        assert gz_da.dims == field_da.dims
+        assert gz_da.attrs == field_da.attrs
+        assert gz_da.name == field_da.name
+        assert np.max(np.abs(gz_da.values - gz_np)) <= 1e-15
+
+    def test_bounded_peak_memory_4d_gradients(self):
+        """Peak memory stays below 1.25x output size on 4D vertical, meridional, and zonal gradients."""
+        rng = np.random.default_rng(1234)
+        shape = (8, 20, 64, 128)  # 10 MiB float64
+        field = rng.standard_normal(shape)
+        output_bytes = field.nbytes
+        max_allowed = 1.25 * output_bytes
+
+        pressure = np.geomspace(100000.0, 1000.0, shape[1])
+        lat_gauss = np.degrees(np.arcsin(np.polynomial.legendre.leggauss(shape[2])[0]))
+        lat_reg = np.linspace(-90.0, 90.0, shape[2])
+        lon = np.linspace(0.0, 357.1875, shape[3])
+
+        field_da = xr.DataArray(
+            field,
+            dims=["time", "plev", "lat", "lon"],
+            coords={
+                "time": np.arange(shape[0]),
+                "plev": pressure,
+                "lat": lat_reg,
+                "lon": lon,
+            },
+        )
+
+        cases = [
+            (
+                "vertical",
+                lambda: calculate_vertical_gradient(field, pressure, pressure_axis=1),
+            ),
+            (
+                "meridional",
+                lambda: calculate_meridional_gradient(field, lat_gauss, lat_axis=2),
+            ),
+            (
+                "zonal_numpy",
+                lambda: calculate_zonal_gradient(
+                    field, lon, lat_reg, lon_axis=3, lat_axis=2
+                ),
+            ),
+            (
+                "zonal_xarray",
+                lambda: calculate_zonal_gradient(field_da),
+            ),
+        ]
+
+        for label, fn in cases:
+            gc.collect()
+            tracemalloc.start()
+            try:
+                res = fn()
+                _, peak = tracemalloc.get_traced_memory()
+            finally:
+                tracemalloc.stop()
+            assert res.shape == shape
+            del res
+            assert peak < max_allowed, (
+                f"{label} peak memory {peak / (1024**2):.2f} MiB "
+                f"({peak / output_bytes:.2f}x) exceeded 1.25x output size"
+            )
 
 
 if __name__ == "__main__":
