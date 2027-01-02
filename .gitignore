@@ -78,8 +78,10 @@ openspec/
 
 # Temporary scripts and tools
 /tools/*
+!/tools/api_signature_manifest.json
 !/tools/check_ci_guardrails.py
 !/tools/check_docs_contrast.mjs
+!/tools/generate_api_docs.py
 /analyze_coverage.py
 /check_lanczos_coverage.py
 /compile_and_test.bat
