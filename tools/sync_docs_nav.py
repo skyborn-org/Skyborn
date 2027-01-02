@@ -32,6 +32,8 @@ FOOTER_LINKS_RE = re.compile(
 def load_manifest(manifest_path: pathlib.Path) -> dict[str, Any]:
     """Load and minimally validate the navigation manifest JSON."""
     data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError(f"Manifest '{manifest_path}' must contain a JSON object.")
     for section in ("topbar", "footer"):
         items = data.get(section)
         if not isinstance(items, list) or not items:
