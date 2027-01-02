@@ -153,17 +153,28 @@ jobs:
           rm -rf "$CONSUMER_DIR"
           mkdir -p "$CONSUMER_DIR"
           cat <<'PY' > "$CONSUMER_DIR/consumer_check.py"
+          import numpy as np
+          import xarray as xr
+
           import skyborn
           from skyborn import (
               calculate_gradient,
+              calculate_meridional_gradient,
+              calculate_vertical_gradient,
+              calculate_zonal_gradient,
+              fill,
               granger_causality,
               linear_regression,
+              mann_kendall_test,
               pearson_correlation,
+              potential_intensity,
+              spatial_correlation,
           )
           from skyborn.calc import (
               GeostrophicWind,
               geostrophic_wind,
               linear_regression as calc_linear_regression,
+              partial_mann_kendall_test,
               trop_wmo,
           )
           from skyborn.calc.filter import (
@@ -184,6 +195,37 @@ jobs:
           reveal_type(lanczos_filter)
           reveal_type(lanczos_bandpass)
           reveal_type(lanczos_weights)
+
+          arr_np: np.ndarray = np.zeros((4, 4, 4), dtype=np.float64)
+          vec_np: np.ndarray = np.zeros((4,), dtype=np.float64)
+          da: xr.DataArray = xr.DataArray(arr_np, dims=("time", "lat", "lon"))
+          vec_da: xr.DataArray = xr.DataArray(vec_np, dims=("time",))
+
+          # Call-site overload resolution for NumPy vs xarray dispatch (12 public functions)
+          reveal_type(potential_intensity(arr_np, arr_np, vec_np, arr_np, arr_np))
+          reveal_type(potential_intensity(da, da, vec_da, da, da))
+          reveal_type(geostrophic_wind(arr_np, vec_np, vec_np, "yx"))
+          reveal_type(geostrophic_wind(da))
+          reveal_type(mann_kendall_test(arr_np))
+          reveal_type(mann_kendall_test(da))
+          reveal_type(partial_mann_kendall_test(arr_np, arr_np))
+          reveal_type(partial_mann_kendall_test(da, da))
+          reveal_type(trop_wmo(arr_np, vec_np, 2, 1, 0))
+          reveal_type(trop_wmo(da))
+          reveal_type(fill(arr_np, 2, 1, 1e-4))
+          reveal_type(fill(da, eps=1e-4))
+          reveal_type(calculate_gradient(arr_np, vec_np))
+          reveal_type(calculate_gradient(da, vec_da))
+          reveal_type(calculate_meridional_gradient(arr_np, vec_np))
+          reveal_type(calculate_meridional_gradient(da, vec_da))
+          reveal_type(calculate_vertical_gradient(arr_np, vec_np))
+          reveal_type(calculate_vertical_gradient(da, vec_da))
+          reveal_type(calculate_zonal_gradient(arr_np, vec_np, vec_np))
+          reveal_type(calculate_zonal_gradient(da, vec_da, vec_da))
+          reveal_type(linear_regression(arr_np, vec_np))
+          reveal_type(linear_regression(da, vec_da))
+          reveal_type(spatial_correlation(arr_np, vec_np))
+          reveal_type(spatial_correlation(da, vec_da))
           PY
           OUT=$(cd "$CONSUMER_DIR" && python -B -m mypy --no-incremental --cache-dir "$CONSUMER_DIR/.mypy_cache" --no-implicit-reexport consumer_check.py)
           printf '%s\n' "$OUT"
@@ -192,9 +234,16 @@ jobs:
 
           out = sys.argv[1]
           revealed = re.findall(r'Revealed type is "([^"]+)"', out)
-          assert len(revealed) == 12, f"Expected 12 revealed types, got {len(revealed)}:\n{out}"
+          assert len(revealed) == 36, f"Expected 36 revealed types, got {len(revealed)}:\n{out}"
           for typ in revealed:
               assert typ != "Any" and typ != "builtins.object", f"Degraded revealed type: {typ!r}\n{out}"
+          # Verify NumPy vs xarray overload pairs (24 call-site entries after the 12 symbol checks)
+          call_sites = revealed[12:]
+          for idx in range(0, len(call_sites), 2):
+              np_typ, xr_typ = call_sites[idx], call_sites[idx + 1]
+              assert "xarray" not in np_typ, f"NumPy call site resolved to xarray type: {np_typ!r}\n{out}"
+              assert "xarray" in xr_typ, f"xarray call site did not resolve to xarray type: {xr_typ!r}\n{out}"
+              assert "numpy.ndarray" not in xr_typ, f"Ambiguous xarray return type: {xr_typ!r}\n{out}"
           print(f"Downstream PEP 561 mypy smoke check passed ({len(revealed)} non-Any revealed types)")
           PY
 

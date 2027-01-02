@@ -19,6 +19,7 @@ Modified for Skyborn package with type annotations and improved naming
 """
 
 import warnings
+from typing import Any
 
 import numpy as np
 import xarray as xr
@@ -41,7 +42,7 @@ def _preferred_float_dtype(*values) -> np.dtype:
     for value in values:
         raw = getattr(value, "values", value)
         array = np.asarray(raw)
-        dtype = np.dtype(array.dtype)
+        dtype: np.dtype[Any] = np.dtype(array.dtype)
 
         if not np.issubdtype(dtype, np.floating):
             continue
@@ -172,7 +173,7 @@ def _prediction_std(
     if ss_x > work_dtype.type(0.0):
         base = base + ((x_values - x_mean) ** 2) / ss_x
 
-    return prediction_error * np.sqrt(base)
+    return np.asarray(prediction_error * np.sqrt(base))
 
 
 def emergent_constraint_posterior(
@@ -257,7 +258,7 @@ def emergent_constraint_posterior(
     # Calculate statistics
     threshold = 0.341  # For 1-sigma equivalent
     posterior_std = _calculate_std_from_pdf(threshold, target_grid, posterior_pdf)
-    posterior_mean = target_grid[posterior_pdf.argmax()]
+    posterior_mean = float(target_grid[int(np.argmax(posterior_pdf))])
 
     return posterior_pdf, posterior_std, posterior_mean
 
@@ -290,7 +291,7 @@ def _calculate_std_from_pdf(
     if pdf_sum <= 0 or not np.isfinite(pdf_sum):
         return np.nan
 
-    max_index = int(pdf.argmax())
+    max_index = int(np.argmax(pdf))
 
     for i in range(max_index, -1, -1):
         pdf_integral = pdf[i : max_index + 1].sum() / pdf_sum

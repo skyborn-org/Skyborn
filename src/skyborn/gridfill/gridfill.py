@@ -46,10 +46,13 @@ Note:
     or :class:`skyborn.gridfill.GridFillPlan`.
 """
 
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast, overload
 
 import numpy as np
 import numpy.ma as ma
+
+if TYPE_CHECKING:
+    import xarray as xr
 from skybornbackend.gridfill._gridfill import (
     poisson_fill_corder as _poisson_fill_corder,
 )
@@ -374,6 +377,42 @@ def _resolve_xarray_fill_args(
         )
 
     return float(eps), resolved_lon_dim, resolved_lat_dim
+
+
+@overload
+def fill(
+    grids: "xr.DataArray",
+    lon_dim: int | float | str | None = None,
+    lat_dim: int | str | None = None,
+    eps: float | str | None = None,
+    relax: float = 0.6,
+    itermax: int = 100,
+    initzonal: bool = False,
+    initzonal_linear: bool = False,
+    cyclic: bool | None = None,
+    initial_value: float = 0.0,
+    verbose: bool = False,
+    *,
+    keep_attrs: bool = ...,
+    **legacy_kwargs: Any,
+) -> "tuple[xr.DataArray, xr.DataArray]": ...
+
+
+@overload
+def fill(
+    grids: ma.MaskedArray | np.ndarray,
+    lon_dim: int,
+    lat_dim: int,
+    eps: float,
+    relax: float = 0.6,
+    itermax: int = 100,
+    initzonal: bool = False,
+    initzonal_linear: bool = False,
+    cyclic: bool = False,
+    initial_value: float = 0.0,
+    verbose: bool = False,
+    **legacy_kwargs: Any,
+) -> tuple[np.ndarray, np.ndarray]: ...
 
 
 def fill(

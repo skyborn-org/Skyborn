@@ -98,7 +98,7 @@ def _coerce_profile_matrix(
         return array[np.newaxis, :]
 
     if isinstance(values, xr.DataArray) and pressure_dim in values.dims:
-        vertical_axis = values.dims.index(pressure_dim)  # type: ignore[arg-type]
+        vertical_axis = values.dims.index(pressure_dim)
     else:
         candidate_axes = [
             axis for axis, size in enumerate(array.shape) if size == pressure_size
@@ -237,7 +237,7 @@ def _reduce_latitude_band_inputs(
     """Collapse explicit latitude axes using a cosine-weighted band mean."""
 
     lat_min, lat_max = sorted((float(lat_bounds[0]), float(lat_bounds[1])))
-    latitude_dim = None
+    latitude_dim: str | None = None
 
     for values in (u, temperature):
         if not isinstance(values, xr.DataArray):
@@ -246,7 +246,9 @@ def _reduce_latitude_band_inputs(
         candidate_dims = [
             dim
             for dim in values.dims
-            if dim != pressure_dim and dim.lower() in {"lat", "latitude"}
+            if isinstance(dim, str)
+            and dim != pressure_dim
+            and dim.lower() in {"lat", "latitude"}
         ]
         if len(candidate_dims) > 1:
             raise ValueError(
@@ -361,16 +363,18 @@ def _reduce_latitude_band_inputs(
                 "`lat` for NumPy latitude-band inputs"
             )
 
-        subset = np.take(array, np.flatnonzero(latitude_mask), axis=latitude_axes[0])
-        subset = np.moveaxis(subset, latitude_axes[0], -1)
-        subset = np.where(np.isfinite(subset), subset, np.nan)
-        weight_view = latitude_weights.reshape(
-            (1,) * (subset.ndim - 1) + (latitude_weights.size,)
+        subset_arr = np.take(
+            array, np.flatnonzero(latitude_mask), axis=latitude_axes[0]
         )
-        masked_weights = np.where(np.isnan(subset), np.nan, weight_view)
+        subset_arr = np.moveaxis(subset_arr, latitude_axes[0], -1)
+        subset_arr = np.where(np.isfinite(subset_arr), subset_arr, np.nan)
+        weight_view = latitude_weights.reshape(
+            (1,) * (subset_arr.ndim - 1) + (latitude_weights.size,)
+        )
+        masked_weights = np.where(np.isnan(subset_arr), np.nan, weight_view)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", category=RuntimeWarning)
-            numerator = np.nanmean(subset * weight_view, axis=-1)
+            numerator = np.nanmean(subset_arr * weight_view, axis=-1)
             denominator = np.nanmean(masked_weights, axis=-1)
         reduced_arrays.append(
             np.divide(
@@ -770,7 +774,7 @@ def baroc_growth_rate(
             lat,
             lat_bounds,
             pressure_pa,
-            pressure_dim,
+            str(pressure_dim) if pressure_dim is not None else None,
         )
         lat_bounds_cos_avg = (
             np.cos(np.deg2rad(float(lat_bounds[0])))
@@ -784,12 +788,13 @@ def baroc_growth_rate(
     if lat is not None and lat_bounds is not None:
         raise ValueError("`lat` and `lat_bounds` cannot be provided together")
 
-    u_matrix_raw = _coerce_profile_matrix(u, "u", pressure_pa.size, pressure_dim)
+    pressure_dim_name = str(pressure_dim) if pressure_dim is not None else None
+    u_matrix_raw = _coerce_profile_matrix(u, "u", pressure_pa.size, pressure_dim_name)
     temperature_matrix_raw = _coerce_profile_matrix(
         temperature,
         "temperature",
         pressure_pa.size,
-        pressure_dim,
+        pressure_dim_name,
     )
 
     if (
@@ -871,12 +876,14 @@ def baroc_growth_rate(
             temperature_solver * (REFERENCE_PRESSURE_PA / solver_pressure_pa) ** KAPPA
         )
         if lat_bounds is None:
+            assert lat is not None
             latitude_value = float(_as_profile_vector(lat, "lat", 1)[0])
             latitude_radians = np.deg2rad(latitude_value)
             f_cor = float(2.0 * 7.292e-5 * np.sin(latitude_radians))
             beta = float(2.0 * 7.292e-5 * np.cos(latitude_radians) / 6_371_000.0)
             zonal_length = 1.0
             if wavenumber_mode_id == 2:
+                assert lon_span_radians is not None
                 zonal_length = float(
                     lon_span_radians * 6_371_000.0 * np.cos(latitude_radians)
                 )
@@ -884,6 +891,8 @@ def baroc_growth_rate(
             f_cor, beta = _f_beta_from_lat_bounds(lat_bounds)
             zonal_length = 1.0
             if wavenumber_mode_id == 2:
+                assert lon_span_radians is not None
+                assert lat_bounds_cos_avg is not None
                 zonal_length = float(
                     lon_span_radians * 6_371_000.0 * lat_bounds_cos_avg
                 )
@@ -950,26 +959,23 @@ def baroc_growth_rate(
     )
 
     if lat_bounds is None:
+        assert lat is not None
         lat_values = _as_profile_vector(lat, "lat", nprofile)
         valid_profile_mask &= np.isfinite(lat_values)
         f_values = np.full(nprofile, np.nan, dtype=np.float64)
         beta_values = np.full(nprofile, np.nan, dtype=np.float64)
         valid_lat_mask = valid_profile_mask & np.isfinite(lat_values)
-        f_values[valid_lat_mask] = (
-            2.0 * 7.292e-5 * np.sin(np.deg2rad(lat_values[valid_lat_mask]))
-        )
+        lat_rad = np.deg2rad(lat_values[valid_lat_mask])
+        f_values[valid_lat_mask] = 2.0 * 7.292e-5 * np.sin(lat_rad)
         beta_values[valid_lat_mask] = (
-            2.0
-            * 7.292e-5
-            * np.cos(np.deg2rad(lat_values[valid_lat_mask]))
-            / 6_371_000.0
+            2.0 * 7.292e-5 * np.cos(lat_rad) / 6_371_000.0
         )
     else:
         f_cor, beta = _f_beta_from_lat_bounds(lat_bounds)
         f_values = np.full(nprofile, f_cor, dtype=np.float64)
         beta_values = np.full(nprofile, beta, dtype=np.float64)
 
-    tropopause_pressure_pa = None
+    tropopause_pressure_pa_batch: np.ndarray | None = None
     if tropopause_pressure is not None:
         tropopause_values = _as_profile_vector(
             tropopause_pressure,
@@ -977,25 +983,25 @@ def baroc_growth_rate(
             nprofile,
         )
         tropopause_missing_mask = ~np.isfinite(tropopause_values)
-        tropopause_pressure_pa = np.array(
+        tropopause_pressure_pa_batch = np.array(
             tropopause_values, dtype=np.float64, copy=True
         )
-        finite_tropopause_values = tropopause_pressure_pa[
-            ~tropopause_missing_mask & np.isfinite(tropopause_pressure_pa)
+        finite_tropopause_values = tropopause_pressure_pa_batch[
+            ~tropopause_missing_mask & np.isfinite(tropopause_pressure_pa_batch)
         ]
         if (
             finite_tropopause_values.size > 0
             and np.nanmax(finite_tropopause_values) <= 2000.0
         ):
-            tropopause_pressure_pa[~tropopause_missing_mask] *= 100.0
+            tropopause_pressure_pa_batch[~tropopause_missing_mask] *= 100.0
         valid_profile_mask &= ~tropopause_missing_mask
         finite_tropopause_mask = valid_profile_mask & np.isfinite(
-            tropopause_pressure_pa
+            tropopause_pressure_pa_batch
         )
-        if np.any(finite_tropopause_mask & (tropopause_pressure_pa <= 0.0)):
+        if np.any(finite_tropopause_mask & (tropopause_pressure_pa_batch <= 0.0)):
             raise ValueError("tropopause pressure values must be strictly positive")
         if np.any(
-            finite_tropopause_mask & (tropopause_pressure_pa >= bottom_pressure_pa)
+            finite_tropopause_mask & (tropopause_pressure_pa_batch >= bottom_pressure_pa)
         ):
             raise ValueError(
                 "Each explicit tropopause pressure must be lower than the "
@@ -1005,14 +1011,14 @@ def baroc_growth_rate(
     if np.any(valid_profile_mask & np.any(temperature_matrix <= 0.0, axis=1)):
         raise ValueError("temperature values must be strictly positive")
 
-    if tropopause_pressure_pa is None:
+    if tropopause_pressure_pa_batch is None:
         tropopause_result = _trop_wmo(
             temperature_matrix[valid_profile_mask],
             pressure_pa,
-            xdim=-1,
-            ydim=0,
-            levdim=1,
-            timedim=None,
+            lon_dim=-1,
+            lat_dim=0,
+            lev_dim=1,
+            time_dim=None,
             pressure_unit="Pa",
             missing_value=-999.0,
         )
@@ -1023,9 +1029,9 @@ def baroc_growth_rate(
         tropopause_pressure_pa_valid = (
             np.asarray(tropopause_result["pressure"], dtype=np.float64) * 100.0
         )
-        tropopause_pressure_pa = np.full(nprofile, np.nan, dtype=np.float64)
+        tropopause_pressure_pa_batch = np.full(nprofile, np.nan, dtype=np.float64)
         valid_indices = np.flatnonzero(valid_profile_mask)
-        tropopause_pressure_pa[valid_indices[tropopause_success]] = (
+        tropopause_pressure_pa_batch[valid_indices[tropopause_success]] = (
             tropopause_pressure_pa_valid[tropopause_success]
         )
         valid_profile_mask[valid_indices[~tropopause_success]] = False
@@ -1036,8 +1042,8 @@ def baroc_growth_rate(
             )
     ramp = np.linspace(0.0, 1.0, solver_levels, dtype=np.float64)
     solver_pressure_matrix_pa = (
-        tropopause_pressure_pa[:, np.newaxis]
-        + (bottom_pressure_pa - tropopause_pressure_pa)[:, np.newaxis]
+        tropopause_pressure_pa_batch[:, np.newaxis]
+        + (bottom_pressure_pa - tropopause_pressure_pa_batch)[:, np.newaxis]
         * ramp[np.newaxis, :]
     )
 
@@ -1049,6 +1055,7 @@ def baroc_growth_rate(
 
     zonal_length_values = np.full(nprofile, 1.0, dtype=np.float64)
     if wavenumber_mode_id == 2:
+        assert lon_span_radians is not None
         if lat_bounds is None:
             zonal_length_values[valid_profile_mask] = (
                 lon_span_radians
@@ -1056,6 +1063,7 @@ def baroc_growth_rate(
                 * np.cos(np.deg2rad(lat_values[valid_profile_mask]))
             )
         else:
+            assert lat_bounds_cos_avg is not None
             zonal_length_values[valid_profile_mask] = (
                 lon_span_radians * 6_371_000.0 * lat_bounds_cos_avg
             )

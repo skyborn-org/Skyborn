@@ -1,10 +1,13 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any, overload
 
 import numpy as np
 
 from skyborn._param_compat import resolve_deprecated_kwargs
+
+if TYPE_CHECKING:
+    import xarray as xr
 from skyborn._xarray_dispatch import is_xarray_dataarray
 
 __all__ = [
@@ -358,6 +361,26 @@ def _calculate_gradient_numpy(
     return gradient
 
 
+@overload
+def calculate_gradient(
+    field: xr.DataArray,
+    coordinates: np.ndarray | xr.DataArray | None = None,
+    dim: int | str | None = None,
+    radius: float | None = None,
+    **legacy_kwargs: Any,
+) -> xr.DataArray: ...
+
+
+@overload
+def calculate_gradient(
+    field: np.ndarray,
+    coordinates: np.ndarray,
+    dim: int | None = None,
+    radius: float | None = None,
+    **legacy_kwargs: Any,
+) -> np.ndarray: ...
+
+
 def calculate_gradient(
     field: np.ndarray | Any,
     coordinates: np.ndarray | Any | None = None,
@@ -436,6 +459,26 @@ def calculate_gradient(
     return _calculate_gradient_numpy(
         field, coordinates, axis=int(resolved_dim), radius=radius
     )
+
+
+@overload
+def calculate_meridional_gradient(
+    field: xr.DataArray,
+    latitudes: np.ndarray | xr.DataArray | None = None,
+    lat_dim: int | str | None = None,
+    radius: float = 6371000.0,
+    **legacy_kwargs: Any,
+) -> xr.DataArray: ...
+
+
+@overload
+def calculate_meridional_gradient(
+    field: np.ndarray,
+    latitudes: np.ndarray,
+    lat_dim: int | None = None,
+    radius: float = 6371000.0,
+    **legacy_kwargs: Any,
+) -> np.ndarray: ...
 
 
 def calculate_meridional_gradient(
@@ -527,6 +570,24 @@ def calculate_meridional_gradient(
     )
 
 
+@overload
+def calculate_vertical_gradient(
+    field: xr.DataArray,
+    pressure: np.ndarray | xr.DataArray | None = None,
+    lev_dim: int | str | None = None,
+    **legacy_kwargs: Any,
+) -> xr.DataArray: ...
+
+
+@overload
+def calculate_vertical_gradient(
+    field: np.ndarray,
+    pressure: np.ndarray,
+    lev_dim: int | None = None,
+    **legacy_kwargs: Any,
+) -> np.ndarray: ...
+
+
 def calculate_vertical_gradient(
     field: np.ndarray | Any,
     pressure: np.ndarray | Any | None = None,
@@ -598,6 +659,32 @@ def calculate_vertical_gradient(
     return _calculate_gradient_numpy(
         field, pressure, axis=int(resolved_pressure_axis), radius=None
     )
+
+
+@overload
+def calculate_zonal_gradient(
+    field: xr.DataArray,
+    longitudes: np.ndarray | xr.DataArray | None = None,
+    latitudes: np.ndarray | xr.DataArray | None = None,
+    lon_dim: int | str | None = None,
+    lat_dim: int | str | None = None,
+    radius: float = 6371000.0,
+    cyclic: bool | None = None,
+    **legacy_kwargs: Any,
+) -> xr.DataArray: ...
+
+
+@overload
+def calculate_zonal_gradient(
+    field: np.ndarray,
+    longitudes: np.ndarray,
+    latitudes: np.ndarray,
+    lon_dim: int | None = None,
+    lat_dim: int | None = None,
+    radius: float = 6371000.0,
+    cyclic: bool | None = None,
+    **legacy_kwargs: Any,
+) -> np.ndarray: ...
 
 
 def calculate_zonal_gradient(

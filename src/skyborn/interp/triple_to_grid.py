@@ -1,5 +1,5 @@
 import warnings
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import xarray as xr
@@ -34,7 +34,7 @@ def _default_missing_value_for_dtype(ndtype):
 
 def _grid_to_triple(x, y, z, msg_py):
     ndtype = z.dtype.type
-    msg_fort = msg_dtype[ndtype]
+    msg_fort: Any = msg_dtype[ndtype]
     if msg_py is None:
         msg_py = _default_missing_value_for_dtype(ndtype)
 
@@ -75,7 +75,7 @@ def _triple_to_grid(
     msg_py=None,
 ):
     ndtype = data.dtype.type
-    msg_fort = msg_dtype[ndtype]
+    msg_fort: Any = msg_dtype[ndtype]
     if msg_py is None:
         msg_py = _default_missing_value_for_dtype(ndtype)
 
@@ -142,7 +142,7 @@ def _triple_to_grid_eager(
     y_out_f64 = np.ascontiguousarray(y_out, dtype=np.float64)
 
     ndtype = data.dtype.type
-    msg_fort = msg_dtype[ndtype]
+    msg_fort: Any = msg_dtype[ndtype]
     if msg_py is None:
         msg_py = _default_missing_value_for_dtype(ndtype)
 
@@ -240,9 +240,9 @@ def _triple_to_grid_eager(
 #  but xarray.DataArrray inputs with coordinates anywhere could/should actually be fine
 def grid_to_triple(
     data: supported_types,
-    x_in: supported_types = None,
-    y_in: supported_types = None,
-    missing_value: supported_types = None,
+    x_in: supported_types | None = None,
+    y_in: supported_types | None = None,
+    missing_value: Any = None,
     **legacy_kwargs: Any,
 ) -> supported_types:
     """Converts a two-dimensional grid with one-dimensional coordinate
@@ -320,9 +320,7 @@ def grid_to_triple(
     resolved_missing = resolved["missing_value"]
 
     # ''' Start of boilerplate
-    is_input_xr = isinstance(data, xr.DataArray)
-
-    if not is_input_xr:
+    if not isinstance(data, xr.DataArray):
         if (x_in is None) | (y_in is None):
             raise CoordinateError(
                 "grid_to_triple: Argument `x_in` and `y_in` must be provided "
@@ -350,7 +348,9 @@ def grid_to_triple(
                 "left dimension of `data`. !\n"
             )
 
-        return _grid_to_triple(x_arr, y_arr, data_arr, resolved_missing)
+        return cast(
+            np.ndarray, _grid_to_triple(x_arr, y_arr, data_arr, resolved_missing)
+        )
 
     # x_in and y_in come from xarray input coords
     x_in = data.coords[data.dims[-1]]
@@ -393,8 +393,8 @@ def triple_to_grid(
     y_out: supported_types,
     method: int = 1,
     domain: float = 1.0,
-    distmx: float = None,
-    missing_value: np.number = None,
+    distmx: float | None = None,
+    missing_value: np.number | float | None = None,
     meta: bool = False,
 ) -> supported_types:
     """Places unstructured (randomly-spaced) data onto the nearest locations of
@@ -574,11 +574,13 @@ def triple_to_grid(
             feature="dask-chunked triple_to_grid",
         ).map_blocks
 
-        if not is_input_xr:
-            data = xr.DataArray(data)
+        data_xr: xr.DataArray = (
+            data if isinstance(data, xr.DataArray) else xr.DataArray(data)
+        )
 
         # Ensure the rightmost dimension of `data` is not chunked
-        if list(data.chunks)[-1:] != [x_in.shape]:
+        assert data_xr.chunks is not None
+        if list(data_xr.chunks)[-1:] != [x_in.shape]:
             raise ChunkError(
                 "triple_to_grid: Data must be unchunked along the rightmost dimension!"
             )
@@ -595,9 +597,9 @@ def triple_to_grid(
             msg_py=missing_value,
         )
 
-        if is_input_xr:
+        if isinstance(data, xr.DataArray):
             return xr.DataArray(grid, attrs=data.attrs if meta else {})
-        return grid
+        return cast(np.ndarray, grid)
 
     # NOTE: Auto-chunking, regardless of what chunk sizes were given by the user, seems
     # to be explicitly needed in this function because:
@@ -607,32 +609,32 @@ def triple_to_grid(
     # same as length of `x_in` or `y_in`.
 
     # Generate chunks of {'dim_0': 1, 'dim_1': 1, ..., 'dim_n': x_in.shape}
-    data_chunks = list(data.dims)
-    data_chunks[:-1] = [
-        (k, 1) for (k, v) in zip(list(data.dims)[:-1], list(data.shape)[:-1])
+    chunk_pairs: list[tuple[Any, int]] = [
+        (k, 1) for (k, _v) in zip(list(data_xr.dims)[:-1], list(data_xr.shape)[:-1])
     ]
-    data_chunks[-1:] = [
-        (k, v) for (k, v) in zip(list(data.dims)[-1:], list(data.shape)[-1:])
-    ]
-    data_chunks = dict(data_chunks)
-    data = data.chunk(data_chunks)
+    chunk_pairs.extend(
+        (k, v) for (k, v) in zip(list(data_xr.dims)[-1:], list(data_xr.shape)[-1:])
+    )
+    data_chunks = dict(chunk_pairs)
+    data_xr = data_xr.chunk(data_chunks)
 
     # grid data structure elements
-    grid_chunks = list(data.chunks)
-    grid_chunks[-1] = (y_out.shape[0] * x_out.shape[0],)
-    grid_chunks = tuple(grid_chunks)
-    dask_grid_shape = tuple(a[0] for a in list(grid_chunks))
-    grid_coords = {k: v for (k, v) in data.coords.items()}
-    grid_coords[data.dims[-1]] = x_out
+    assert data_xr.chunks is not None
+    grid_chunks_list = list(data_xr.chunks)
+    grid_chunks_list[-1] = (y_out.shape[0] * x_out.shape[0],)
+    grid_chunks = tuple(grid_chunks_list)
+    dask_grid_shape = tuple(a[0] for a in grid_chunks_list)
+    grid_coords = {k: v for (k, v) in data_xr.coords.items()}
+    grid_coords[data_xr.dims[-1]] = x_out
     # Only add y_out coordinate if data has more than 1 dimension
-    if data.ndim >= 2:
-        grid_coords[data.dims[-2]] = y_out
+    if data_xr.ndim >= 2:
+        grid_coords[data_xr.dims[-2]] = y_out
     # ''' end of boilerplate
 
     # Inner Fortran wrapper call
     grid = map_blocks(
         _triple_to_grid,
-        data.data,
+        data_xr.data,
         x_in_values,
         y_in_values,
         x_out_values,
@@ -643,23 +645,23 @@ def triple_to_grid(
         domain=domain,
         msg_py=missing_value,
         chunks=grid_chunks,
-        dtype=data.dtype,
-        drop_axis=[data.ndim - 1],
-        new_axis=[data.ndim - 1],
+        dtype=data_xr.dtype,
+        drop_axis=[data_xr.ndim - 1],
+        new_axis=[data_xr.ndim - 1],
     )
 
     # Reshape grid to its final shape
-    grid_shape = data.shape[:-1] + (y_out.shape[0],) + (x_out.shape[0],)
+    grid_shape = data_xr.shape[:-1] + (y_out.shape[0],) + (x_out.shape[0],)
     grid = grid.reshape(grid_shape)
 
     # If input was xarray.DataArray, convert output to xarray.DataArray as well
-    if is_input_xr:
+    if isinstance(data, xr.DataArray):
         grid = xr.DataArray(grid, attrs=data.attrs if meta else {})
     # Else if input was numpy.ndarray, convert Dask output to numpy.ndarray with `.compute()`
     else:
         grid = grid.compute()
 
-    return grid
+    return cast(supported_types, grid)
 
 
 # Transparent wrappers for legacy ncomp-style backwards compatibility

@@ -13,9 +13,12 @@ integration with the optimized Fortran backend.
 import logging
 import warnings
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any, overload
 
 import numpy as np
+
+if TYPE_CHECKING:
+    import xarray as xr
 from skybornbackend.calc.GPI import tropical_cyclone_potential_intensity as _gpi_module
 
 from skyborn._xarray_dispatch import (
@@ -34,7 +37,7 @@ _OUTFLOW_SOURCE_FLAGS = {"cape_star": 0, "cape_env": 1}
 _TEMPERATURE_KIND_BY_NDIM = {1: "profile", 3: "3D", 4: "4D"}
 _SSTUnits = str
 
-_GRIDDED_BACKENDS = {
+_GRIDDED_BACKENDS: dict[tuple[str, bool, bool], Any] = {
     ("3D", False, False): _gpi_module.calculate_pi_gridded_data,
     ("3D", False, True): _gpi_module.calculate_pi_gridded_with_missing,
     ("3D", True, False): _gpi_module.calculate_pi_gridded_diagnostics,
@@ -44,7 +47,7 @@ _GRIDDED_BACKENDS = {
     ("4D", True, False): _gpi_module.calculate_pi_4d_diagnostics,
     ("4D", True, True): _gpi_module.calculate_pi_4d_diagnostics_with_missing,
 }
-_PROFILE_BACKENDS = {
+_PROFILE_BACKENDS: dict[bool, Any] = {
     False: _gpi_module.calculate_pi_single_profile,
     True: _gpi_module.calculate_pi_profile_diagnostics,
 }
@@ -699,6 +702,28 @@ def pi_log_decomposition(
         outflow_source=outflow_source,
         CKCD=CKCD,
     )
+
+
+@overload
+def potential_intensity(
+    sst: "xr.DataArray | float",
+    psl: "xr.DataArray | float",
+    pressure_levels: "xr.DataArray",
+    temperature: "xr.DataArray",
+    mixing_ratio: "xr.DataArray",
+    actual_levels: None = None,
+) -> "xr.Dataset": ...
+
+
+@overload
+def potential_intensity(
+    sst: np.ndarray | float,
+    psl: np.ndarray | float,
+    pressure_levels: np.ndarray,
+    temperature: np.ndarray,
+    mixing_ratio: np.ndarray,
+    actual_levels: int | None = None,
+) -> tuple[np.ndarray | float, np.ndarray | float, np.ndarray | int]: ...
 
 
 def potential_intensity(

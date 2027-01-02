@@ -15,7 +15,7 @@ from __future__ import annotations
 import dataclasses
 import inspect
 import warnings
-from typing import Any, overload
+from typing import Any, cast, overload
 
 import numpy as np
 import xarray
@@ -210,7 +210,7 @@ def _extract_cf_bounds_1d(
                     f"expected ({n}, 2)"
                 )
             if n == 1:
-                return arr[0].copy()
+                return np.asarray(arr[0].copy(), dtype=np.float64)
             if np.allclose(arr[:-1, 1], arr[1:, 0], rtol=1e-6, atol=1e-9):
                 return np.concatenate((arr[:, 0], arr[-1:, 1]))
             if np.allclose(arr[:-1, 0], arr[1:, 1], rtol=1e-6, atol=1e-9):
@@ -630,7 +630,7 @@ class Regridder:
         )
         result = regridded_ds[var_name].rename(dataarray.name)
         result.attrs = dict(dataarray.attrs)
-        return result
+        return result  # type: ignore[no-any-return, unused-ignore]
 
     @overload
     def regrid_dataset(
@@ -703,6 +703,7 @@ class Regridder:
             raise ValueError(
                 f"Latitude coordinate {lat_dim!r} must be strictly monotonic"
             )
+        assert isinstance(dataset, xarray.Dataset)
         _validate_no_partial_spatial_variables(
             dataset, lon_dim, lat_dim, ignore_names=cf_bounds_vars
         )
@@ -802,7 +803,10 @@ def nearest_neighbor_indices(source_grid: Grid, target_grid: Grid) -> np.ndarray
     tgt_lat = np.asarray(target_grid.lat, dtype=np.float64)
 
     if _ENABLE_NATIVE_NEAREST and _native_nearest_neighbor_indices is not None:
-        return _native_nearest_neighbor_indices(src_lon, src_lat, tgt_lon, tgt_lat)
+        return cast(
+            np.ndarray,
+            _native_nearest_neighbor_indices(src_lon, src_lat, tgt_lon, tgt_lat),
+        )
 
     BallTree = import_optional_dependency(
         "sklearn.neighbors",
@@ -824,7 +828,7 @@ def nearest_neighbor_indices(source_grid: Grid, target_grid: Grid) -> np.ndarray
     indices = tree.query(query_coords.reshape(-1, 2), return_distance=False).squeeze(
         axis=-1
     )
-    return indices
+    return cast(np.ndarray, indices)
 
 
 def _gather_flat_spatial(
@@ -837,7 +841,7 @@ def _gather_flat_spatial(
     src_size = source_shape[0] * source_shape[1]
     flat = field_arr.reshape(-1, src_size)
     gathered = np.take(flat, indices, axis=1)
-    return gathered.reshape(field_arr.shape[:-2] + target_shape)
+    return cast(np.ndarray, gathered.reshape(field_arr.shape[:-2] + target_shape))
 
 
 class NearestRegridder(Regridder):
@@ -853,7 +857,7 @@ class NearestRegridder(Regridder):
 
     def __init__(self, source: Grid, target: Grid):
         super().__init__(source, target)
-        self._indices = None
+        self._indices: np.ndarray | None = None
 
     @property
     def indices(self):
@@ -871,7 +875,7 @@ class NearestRegridder(Regridder):
         # Use advanced indexing for better performance
         array_flat = array.ravel()
         interpolated = array_flat[self.indices]
-        return interpolated.reshape(self.target.shape)
+        return cast(np.ndarray, interpolated.reshape(self.target.shape))
 
     def _nearest_neighbor_nd(self, field: Array) -> np.ndarray:
         """Apply the cached flat indices across leading dimensions."""
@@ -882,11 +886,14 @@ class NearestRegridder(Regridder):
             )
 
         if _native_nearest_regrid_apply is not None and not field_arr.dtype.hasobject:
-            return _native_nearest_regrid_apply(
-                field_arr,
-                self.indices,
-                self.target.shape[0],
-                self.target.shape[1],
+            return cast(
+                np.ndarray,
+                _native_nearest_regrid_apply(
+                    field_arr,
+                    self.indices,
+                    self.target.shape[0],
+                    self.target.shape[1],
+                ),
             )
 
         return _gather_flat_spatial(
@@ -991,6 +998,17 @@ class BilinearRegridder(Regridder):
         valid source cells.
     """
 
+    periodic: bool
+    unmapped_to_nan: bool
+    extrap_method: str | None
+    skipna: bool
+    na_thres: float
+    mask: np.ndarray | None
+    _supports_native_grid: bool | None
+    _prepared_coords: (
+        tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, bool, bool] | None
+    )
+
     def __init__(
         self,
         source: Grid,
@@ -1080,6 +1098,7 @@ class BilinearRegridder(Regridder):
                 reverse_tgt_lat,
             )
             object.__setattr__(self, "_prepared_coords", prepared)
+        assert self._prepared_coords is not None
         return self._prepared_coords
 
     def _resolve_nan_options(
@@ -1207,7 +1226,7 @@ class BilinearRegridder(Regridder):
             out = np.where(oob[None, :, :], np.nan, out)
 
         result = out.reshape(leading_shape + self.target.shape)
-        return result[..., ::-1] if reverse_tgt_lat else result
+        return cast(np.ndarray, result[..., ::-1] if reverse_tgt_lat else result)
 
     def _bilinear_2d(
         self,
@@ -1263,7 +1282,9 @@ class BilinearRegridder(Regridder):
                     lon_target,
                     lat_target,
                 )
-                return result[..., ::-1] if reverse_tgt_lat else result
+                return cast(
+                    np.ndarray, result[..., ::-1] if reverse_tgt_lat else result
+                )
             if supports_ext:
                 result = _native_bilinear_regrid(
                     np.asarray(field_oriented, dtype=np.float64),
@@ -1277,7 +1298,9 @@ class BilinearRegridder(Regridder):
                     na_thres=eff_na_thres,
                     mask=mask_oriented,
                 )
-                return result[..., ::-1] if reverse_tgt_lat else result
+                return cast(
+                    np.ndarray, result[..., ::-1] if reverse_tgt_lat else result
+                )
 
         return self._python_bilinear_nd(
             field_arr, skipna=eff_skipna, na_thres=eff_na_thres
@@ -1342,7 +1365,9 @@ class BilinearRegridder(Regridder):
                     lon_target,
                     lat_target,
                 )
-                return result[..., ::-1] if reverse_tgt_lat else result
+                return cast(
+                    np.ndarray, result[..., ::-1] if reverse_tgt_lat else result
+                )
             if supports_ext:
                 result = _native_bilinear_regrid_nd(
                     np.asarray(field_oriented, dtype=np.float64),
@@ -1356,7 +1381,9 @@ class BilinearRegridder(Regridder):
                     na_thres=eff_na_thres,
                     mask=mask_oriented,
                 )
-                return result[..., ::-1] if reverse_tgt_lat else result
+                return cast(
+                    np.ndarray, result[..., ::-1] if reverse_tgt_lat else result
+                )
 
         return self._python_bilinear_nd(
             field_arr, skipna=eff_skipna, na_thres=eff_na_thres
@@ -1423,7 +1450,7 @@ def _latitude_overlap(
     lower = np.maximum(tb[:-1, np.newaxis], sb[np.newaxis, :-1])
     # Normalized cell area: integral from lower to upper of cos(latitude)
     overlap = (upper > lower) * (np.sin(upper) - np.sin(lower))
-    return overlap
+    return cast(np.ndarray, overlap)
 
 
 def _normalize_conservative_weights(
@@ -1490,6 +1517,7 @@ def _conservative_latitude_weights(
     uses_legacy = (
         sb is None and tb is None and not unmapped_to_nan and not infer_local_bounds
     )
+    result: np.ndarray | None = None
     if _native_conservative_latitude_weights is not None:
         if uses_legacy:
             result = _native_conservative_latitude_weights(source_asc, target_asc)
@@ -1504,10 +1532,6 @@ def _conservative_latitude_weights(
                 unmapped_to_nan=unmapped_to_nan,
                 infer_local_bounds=infer_local_bounds,
             )
-        else:
-            result = None
-    else:
-        result = None
 
     if result is None:
         if sb is None and tb is None and not infer_local_bounds:
@@ -1606,7 +1630,7 @@ def _longitude_overlap(
         _assert_increasing(sb)
         upper = np.minimum(tb[1:, np.newaxis], sb[np.newaxis, 1:])
         lower = np.maximum(tb[:-1, np.newaxis], sb[np.newaxis, :-1])
-        return np.maximum(upper - lower, 0.0)
+        return cast(np.ndarray, np.maximum(upper - lower, 0.0))
 
     if first_bounds is not None or second_bounds is not None:
         if first_bounds is not None:
@@ -1656,7 +1680,7 @@ def _longitude_overlap(
     y0 = second_lower[np.newaxis, :]
     y1 = second_upper[np.newaxis, :]
 
-    return _periodic_overlap(x0, x1, y0, y1, period=period)
+    return cast(np.ndarray, _periodic_overlap(x0, x1, y0, y1, period=period))
 
 
 def _conservative_longitude_weights(
@@ -1705,18 +1729,24 @@ def _conservative_longitude_weights(
     uses_legacy = sb is None and tb is None and periodic and not unmapped_to_nan
     if _native_conservative_longitude_weights is not None:
         if uses_legacy:
-            return _native_conservative_longitude_weights(
-                np.asarray(source_points, dtype=np.float64),
-                np.asarray(target_points, dtype=np.float64),
+            return cast(
+                np.ndarray,
+                _native_conservative_longitude_weights(
+                    np.asarray(source_points, dtype=np.float64),
+                    np.asarray(target_points, dtype=np.float64),
+                ),
             )
         if _native_supports_kwarg(_native_conservative_longitude_weights, "periodic"):
-            return _native_conservative_longitude_weights(
-                np.asarray(source_points, dtype=np.float64),
-                np.asarray(target_points, dtype=np.float64),
-                src_bounds=sb,
-                tgt_bounds=tb,
-                periodic=periodic,
-                unmapped_to_nan=unmapped_to_nan,
+            return cast(
+                np.ndarray,
+                _native_conservative_longitude_weights(
+                    np.asarray(source_points, dtype=np.float64),
+                    np.asarray(target_points, dtype=np.float64),
+                    src_bounds=sb,
+                    tgt_bounds=tb,
+                    periodic=periodic,
+                    unmapped_to_nan=unmapped_to_nan,
+                ),
             )
 
     if sb is None and tb is None and periodic:
@@ -1756,6 +1786,15 @@ class ConservativeRegridder(Regridder):
         Optional 2D boolean source mask matching ``source.shape`` where ``True`` marks
         valid source cells.
     """
+
+    periodic: bool
+    unmapped_to_nan: bool
+    extrap_method: str | None
+    skipna: bool
+    na_thres: float
+    mask: np.ndarray | None
+    _lon_weights: np.ndarray | None
+    _lat_weights: np.ndarray | None
 
     def __init__(
         self,
@@ -1850,7 +1889,7 @@ class ConservativeRegridder(Regridder):
             field,
             optimize=True,
         )
-        return result
+        return cast(np.ndarray, result)
 
     def _python_nanmean(
         self,
@@ -1873,7 +1912,8 @@ class ConservativeRegridder(Regridder):
             raw = self._mean(arr)
             with np.errstate(divide="ignore", invalid="ignore"):
                 result = np.true_divide(raw, total_w)
-            return np.where(total_w > 0.0, result, np.nan)
+            out: np.ndarray = np.where(total_w > 0.0, result, np.nan)
+            return out
 
         total = self._mean(np.where(invalid, 0.0, arr))
         if not eff_skipna or eff_na_thres == 0.0:
@@ -1890,7 +1930,8 @@ class ConservativeRegridder(Regridder):
         with np.errstate(divide="ignore", invalid="ignore"):
             missing_frac = np.maximum(0.0, 1.0 - np.true_divide(valid_w, total_w))
         keep = (total_w > 0.0) & (valid_w > 0.0) & (missing_frac <= eff_na_thres)
-        return np.where(keep, result, np.nan)
+        masked_out: np.ndarray = np.where(keep, result, np.nan)
+        return masked_out
 
     def _conservative_2d(
         self,
@@ -1933,19 +1974,25 @@ class ConservativeRegridder(Regridder):
         uses_legacy = eff_skipna and eff_na_thres == 1.0 and self.mask is None
         if _native_conservative_regrid is not None:
             if uses_legacy:
-                return _native_conservative_regrid(
-                    np.asarray(field_arr, dtype=np.float64),
-                    self.lon_weights,
-                    self.lat_weights,
+                return cast(
+                    np.ndarray,
+                    _native_conservative_regrid(
+                        np.asarray(field_arr, dtype=np.float64),
+                        self.lon_weights,
+                        self.lat_weights,
+                    ),
                 )
             if _native_supports_kwarg(_native_conservative_regrid, "na_thres"):
-                return _native_conservative_regrid(
-                    np.asarray(field_arr, dtype=np.float64),
-                    self.lon_weights,
-                    self.lat_weights,
-                    skipna=eff_skipna,
-                    na_thres=eff_na_thres,
-                    mask=self.mask,
+                return cast(
+                    np.ndarray,
+                    _native_conservative_regrid(
+                        np.asarray(field_arr, dtype=np.float64),
+                        self.lon_weights,
+                        self.lat_weights,
+                        skipna=eff_skipna,
+                        na_thres=eff_na_thres,
+                        mask=self.mask,
+                    ),
                 )
         return self._python_nanmean(field_arr, skipna=eff_skipna, na_thres=eff_na_thres)
 
@@ -2053,9 +2100,7 @@ def regrid_dataset(
         Regridded xarray Dataset or DataArray with preserved dimension order
         and attributes
     """
-    is_dataarray = isinstance(dataset, xarray.DataArray)
-    work_dataset: xarray.Dataset
-    if is_dataarray:
+    if isinstance(dataset, xarray.DataArray):
         work_dataset, _ = _dataarray_to_temp_dataset(dataset)
     else:
         work_dataset = dataset
@@ -2079,7 +2124,7 @@ def regrid_dataset(
         na_thres=na_thres,
         mask=resolved_mask,
     )
-    if is_dataarray:
+    if isinstance(dataset, xarray.DataArray):
         return regridder.regrid_dataarray(
             dataset,
             lon_dim=lon_dim,

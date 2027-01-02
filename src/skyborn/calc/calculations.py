@@ -1,3 +1,5 @@
+from typing import Any, cast, overload
+
 import numpy as np
 import xarray as xr
 from numpy.typing import ArrayLike
@@ -134,7 +136,8 @@ def _apply_3d_sample_ufunc_dask(
             np.moveaxis(data_block, -1, 0), dtype=np.float64
         )
         pred_c = ensure_contiguous_array(pred_block, dtype=np.float64)
-        return kernel(data_reordered, pred_c)
+        res_pair = kernel(data_reordered, pred_c)
+        return cast(tuple[np.ndarray, np.ndarray], res_pair)
 
     first, second = xr.apply_ufunc(
         _block_kernel,
@@ -344,6 +347,18 @@ def _linear_regression_numpy(
     return slopes.reshape((dim1, dim2)), p_values.reshape((dim1, dim2))
 
 
+@overload
+def linear_regression(
+    data: xr.DataArray, predictor: np.ndarray | xr.DataArray
+) -> tuple[xr.DataArray, xr.DataArray]: ...
+
+
+@overload
+def linear_regression(
+    data: np.ndarray, predictor: np.ndarray | xr.DataArray
+) -> tuple[np.ndarray, np.ndarray]: ...
+
+
 def linear_regression(
     data: np.ndarray | xr.DataArray, predictor: np.ndarray | xr.DataArray
 ) -> tuple[np.ndarray, np.ndarray] | tuple[xr.DataArray, xr.DataArray]:
@@ -463,16 +478,19 @@ def _spatial_correlation_numpy(
             valid_var = (valid_counts >= 3) & (pred_ss > 0.0) & (data_ss > 0.0)
             if np.any(valid_var):
                 r_chunk = np.full(end - start, np.nan, dtype=np.float64)
+                pred_valid_ss = pred_ss[valid_var]
+                data_valid_ss = data_ss[valid_var]
                 r_chunk[valid_var] = numerator[valid_var] / np.sqrt(
-                    pred_ss[valid_var] * data_ss[valid_var]
+                    pred_valid_ss * data_valid_ss
                 )
                 correlation_coef[start:end] = r_chunk
         else:
             valid_var = data_ss > 0.0
             if np.any(valid_var):
                 r_chunk = np.full(end - start, np.nan, dtype=np.float64)
+                data_valid_ss = data_ss[valid_var]
                 r_chunk[valid_var] = numerator[valid_var] / np.sqrt(
-                    pred_ss_full * data_ss[valid_var]
+                    pred_ss_full * data_valid_ss
                 )
                 correlation_coef[start:end] = r_chunk
 
@@ -493,6 +511,18 @@ def _spatial_correlation_numpy(
         correlation_coef.reshape((n_lat, n_lon)),
         p_values.reshape((n_lat, n_lon)),
     )
+
+
+@overload
+def spatial_correlation(
+    data: xr.DataArray, predictor: np.ndarray | xr.DataArray
+) -> tuple[xr.DataArray, xr.DataArray]: ...
+
+
+@overload
+def spatial_correlation(
+    data: np.ndarray, predictor: np.ndarray | xr.DataArray
+) -> tuple[np.ndarray, np.ndarray]: ...
 
 
 def spatial_correlation(
@@ -538,8 +568,8 @@ def spatial_correlation(
                 {"long_name": "Correlation p-value", "units": "1"},
                 func_name="spatial_correlation",
             )
-    data_arr = getattr(data, "values", data)
-    predictor_arr = getattr(predictor, "values", predictor)
+    data_arr = cast(np.ndarray, getattr(data, "values", data))
+    predictor_arr = cast(np.ndarray, getattr(predictor, "values", predictor))
 
     corr_coef, p_values = _spatial_correlation_numpy(data_arr, predictor_arr)
     if data_is_xarray:
@@ -574,8 +604,8 @@ def convert_longitude_range(
     xr.DataArray or xr.Dataset
         The DataArray or Dataset with wrapped longitude coordinates.
     """
-    return data.assign_coords(
-        **{
+    wrapped: xr.DataArray | xr.Dataset = data.assign_coords(
+        {
             lon: (
                 lambda x: (
                     ((x[lon] + 180) % 360 - 180) if center_on_180 else (x[lon] % 360)
@@ -583,6 +613,7 @@ def convert_longitude_range(
             )
         }
     ).sortby(lon, ascending=True)
+    return wrapped
 
 
 def _prepare_correlation_inputs(
@@ -726,7 +757,7 @@ def calculate_potential_temperature(
         else:
             potential_temp.attrs = {"units": "K", "long_name": "Potential Temperature"}
 
-    return potential_temp
+    return potential_temp  # type: ignore[no-any-return, unused-ignore]
 
 
 def calculate_theta_se(
@@ -767,10 +798,10 @@ def calculate_theta_se(
     # Extract values if xarray
     is_xarray = hasattr(temperature, "attrs")
     if is_xarray:
-        temp_values = temperature.values
-        pres_values = pressure.values
-        mixr_values = mixing_ratio.values
-        dewp_values = dewpoint.values
+        temp_values: Any = getattr(temperature, "values")
+        pres_values: Any = getattr(pressure, "values")
+        mixr_values: Any = getattr(mixing_ratio, "values")
+        dewp_values: Any = getattr(dewpoint, "values")
     else:
         temp_values = temperature
         pres_values = pressure
@@ -816,11 +847,11 @@ def calculate_theta_se(
     if is_xarray:
         return xr.DataArray(
             theta_se,
-            dims=temperature.dims,
-            coords=temperature.coords,
+            dims=getattr(temperature, "dims"),
+            coords=getattr(temperature, "coords"),
             attrs={
                 "units": "K",
                 "long_name": "Pseudo-Equivalent Potential Temperature",
             },
         )
-    return theta_se
+    return cast(np.ndarray, theta_se)

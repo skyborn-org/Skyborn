@@ -7,7 +7,7 @@ diagnostics compatible with the recent ``tcpyPI`` decomposition helpers.
 
 import warnings
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import xarray as xr
@@ -32,7 +32,8 @@ def _transpose_if_needed(
     """Avoid a redundant transpose when the current dimension order is already correct."""
     if data_array.dims == expected_dims:
         return data_array
-    return data_array.transpose(*expected_dims)
+    transposed: xr.DataArray = data_array.transpose(*expected_dims)
+    return transposed
 
 
 def _prepare_profile_inputs(
@@ -44,7 +45,7 @@ def _prepare_profile_inputs(
 ) -> tuple[str, float, float, np.ndarray, np.ndarray, np.ndarray]:
     """Validate profile inputs and expose raw NumPy views for the compiled interface."""
     _, _, levdim, _ = _detect_atmospheric_dimensions(temperature)
-    vertical_dim = temperature.dims[levdim]
+    vertical_dim = str(temperature.dims[levdim])
 
     if temperature.ndim != 1 or mixing_ratio.ndim != 1 or pressure_levels.ndim != 1:
         raise ValueError(
@@ -97,14 +98,15 @@ def _prepare_gridded_inputs(
         )
 
     _, _, levdim, timedim = _detect_atmospheric_dimensions(temperature)
-    vertical_dim = temperature.dims[levdim]
+    vertical_dim = str(temperature.dims[levdim])
 
     if data_ndim == 3:
-        output_dims = tuple(d for d in temperature.dims if d != vertical_dim)
+        output_dims = tuple(str(d) for d in temperature.dims if str(d) != vertical_dim)
         expected_dims = (vertical_dim, *output_dims)
     else:
-        time_dim = temperature.dims[timedim]
-        output_dims = tuple(d for d in temperature.dims if d != vertical_dim)
+        assert timedim is not None
+        time_dim = str(temperature.dims[timedim])
+        output_dims = tuple(str(d) for d in temperature.dims if str(d) != vertical_dim)
         expected_dims = (
             time_dim,
             vertical_dim,
@@ -190,7 +192,7 @@ _PPMV_UNITS = frozenset({"ppmv", "ppm", "parts per million", "ppm(v)"})
 
 
 def _check_units(
-    data_array: xr.DataArray, variable_name: str, expected_units: list
+    data_array: xr.DataArray, variable_name: str, expected_units: str | list[str]
 ) -> tuple[xr.DataArray, bool]:
     """Check, validate, and convert units using Skyborn's shared unit layer."""
     from skyborn._units import is_pint_backed, normalize_input
@@ -344,16 +346,22 @@ def _create_output_dataset(
     }
 
     if sst_val is not None:
+        sst_scalar: Any = sst_val.item() if hasattr(sst_val, "item") else sst_val
         attrs.update(
             {
-                "sst_input": float(sst_val) if np.isscalar(sst_val) else "variable",
+                "sst_input": (
+                    float(sst_scalar) if np.isscalar(sst_val) else "variable"
+                ),
                 "sst_units": "K",
             }
         )
     if psl_val is not None:
+        psl_scalar: Any = psl_val.item() if hasattr(psl_val, "item") else psl_val
         attrs.update(
             {
-                "psl_input": float(psl_val) if np.isscalar(psl_val) else "variable",
+                "psl_input": (
+                    float(psl_scalar) if np.isscalar(psl_val) else "variable"
+                ),
                 "psl_units": "Pa",
             }
         )
@@ -435,6 +443,7 @@ def _prepare_dask_gpi_inputs(
                 )
             )
         expected_surface_ndim = ndim - 1
+        assert isinstance(sst, xr.DataArray) and isinstance(psl, xr.DataArray)
         if sst.ndim != expected_surface_ndim or psl.ndim != expected_surface_ndim:
             raise ValueError(
                 "sst and psl must be "
@@ -475,10 +484,13 @@ def _reduce_dask_error_flag(err_da: xr.DataArray) -> xr.DataArray:
     """Reduce chunk error flags lazily so any non-success (!= 1) code wins."""
     has_gt1 = (err_da > 1).any()
     has_lt1 = (err_da < 1).any()
-    return xr.where(
-        has_gt1,
-        err_da.max(),
-        xr.where(has_lt1, err_da.min(), np.int64(1)),
+    return cast(
+        xr.DataArray,
+        xr.where(
+            has_gt1,
+            err_da.max(),
+            xr.where(has_lt1, err_da.min(), np.int64(1)),
+        ),
     )
 
 
@@ -501,21 +513,24 @@ def _build_dask_gpi_dataset(
         if ndim == 1
         else ("3D gridded" if ndim == 3 else "4D time series")
     )
-    return _create_output_dataset(
-        min_p_da.data,
-        pi_da.data,
-        err_da.data,
-        input_coords=(
-            {dim: temperature.coords[dim] for dim in output_dims}
-            if output_dims
-            else None
+    return cast(
+        xr.Dataset,
+        _create_output_dataset(
+            min_p_da.data,
+            pi_da.data,
+            err_da.data,
+            input_coords=(
+                {dim: temperature.coords[dim] for dim in output_dims}
+                if output_dims
+                else None
+            ),
+            sst_val=float(sst) if (ndim == 1 and np.isscalar(sst)) else None,
+            psl_val=float(psl) if (ndim == 1 and np.isscalar(psl)) else None,
+            vertical_levels=int(temperature.sizes[vertical_dim]),
+            vertical_dim=vertical_dim,
+            data_type=data_type,
+            extra_data_vars=extra_data_vars,
         ),
-        sst_val=float(sst) if (ndim == 1 and np.isscalar(sst)) else None,
-        psl_val=float(psl) if (ndim == 1 and np.isscalar(psl)) else None,
-        vertical_levels=int(temperature.sizes[vertical_dim]),
-        vertical_dim=vertical_dim,
-        data_type=data_type,
-        extra_data_vars=extra_data_vars,
     )
 
 

@@ -10,7 +10,7 @@ integration with gridded climate datasets (ERA5, CMIP6, etc.).
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import xarray as xr
@@ -51,7 +51,8 @@ _LV0_OVER_RV_T0 = _LV0 / (_RV * _TRIPLE_T0)
 def _drop_scalar_coord(da: xr.DataArray, coord_name: str) -> xr.DataArray:
     """Remove scalar coordinate left by ``.sel(...)``."""
     if coord_name in da.coords and coord_name not in da.dims:
-        return da.drop_vars(coord_name)
+        dropped: xr.DataArray = da.drop_vars(coord_name)
+        return dropped
     return da
 
 
@@ -99,20 +100,23 @@ def _with_default_units(da: xr.DataArray, units: str) -> xr.DataArray:
     if "units" in da.attrs:
         return da
 
-    da_with_units = da.copy(deep=False)
+    da_with_units: xr.DataArray = da.copy(deep=False)
     da_with_units.attrs = {**da.attrs, "units": units}
     return da_with_units
 
 
 def _temperature_to_kelvin(da: xr.DataArray) -> xr.DataArray:
     """Return temperature in Kelvin, assuming Kelvin when units are missing."""
-    return normalize_input(da, "K", name="temperature").value
+    return cast(xr.DataArray, normalize_input(da, "K", name="temperature").value)
 
 
 def _mixing_ratio_from_specific_humidity(q: xr.DataArray) -> xr.DataArray:
     """Convert specific humidity [kg/kg] to water-vapor mixing ratio [kg/kg]."""
-    q_kg = normalize_input(q, "kg/kg", name="specific_humidity").value
-    return q_kg / (1.0 - q_kg)
+    q_kg = cast(
+        xr.DataArray, normalize_input(q, "kg/kg", name="specific_humidity").value
+    )
+    mixing_ratio: xr.DataArray = q_kg / (1.0 - q_kg)
+    return mixing_ratio
 
 
 def _saturation_vapor_pressure(temperature: xr.DataArray) -> xr.DataArray:
@@ -120,7 +124,10 @@ def _saturation_vapor_pressure(temperature: xr.DataArray) -> xr.DataArray:
     t_k = _temperature_to_kelvin(temperature)
     latent_heat = _LV0 - _CP_LIQUID_VAPOR_DIFF * (t_k - _TRIPLE_T0)
     exp_term = _LV0_OVER_RV_T0 - latent_heat / (_RV * t_k)
-    return _SAT_PRESSURE_0C * (_TRIPLE_T0 / t_k) ** _HEAT_POWER * np.exp(exp_term)
+    es: xr.DataArray = (
+        _SAT_PRESSURE_0C * (_TRIPLE_T0 / t_k) ** _HEAT_POWER * np.exp(exp_term)
+    )
+    return es
 
 
 def _moist_entropy(
@@ -141,12 +148,13 @@ def _moist_entropy(
     relative_humidity = (vapor_pressure / sat_pressure).clip(min=1e-10)
     dry_air_pressure = pressure - vapor_pressure
 
-    return (
+    entropy = (
         DRY_AIR_CP * np.log(t_k / TRIPLE_POINT_TEMPERATURE)
         - DRY_AIR_GAS_CONSTANT * np.log(dry_air_pressure / REFERENCE_PRESSURE)
         + LATENT_HEAT_VAPORIZATION * mixing_ratio / t_k
         - WATER_VAPOR_GAS_CONSTANT * mixing_ratio * np.log(relative_humidity)
     )
+    return cast(xr.DataArray, entropy)
 
 
 def _saturation_entropy(
@@ -165,11 +173,12 @@ def _saturation_entropy(
     saturation_mixing_ratio = _EPSILON * sat_pressure / (pressure - sat_pressure)
     dry_air_pressure = pressure - sat_pressure
 
-    return (
+    sat_entropy = (
         DRY_AIR_CP * np.log(t_k / TRIPLE_POINT_TEMPERATURE)
         - DRY_AIR_GAS_CONSTANT * np.log(dry_air_pressure / REFERENCE_PRESSURE)
         + LATENT_HEAT_VAPORIZATION * saturation_mixing_ratio / t_k
     )
+    return cast(xr.DataArray, sat_entropy)
 
 
 def _ventilated_pi_ratio(vi_values: np.ndarray, vi_max: float) -> np.ndarray:
@@ -188,7 +197,7 @@ def _ventilated_pi_ratio(vi_values: np.ndarray, vi_max: float) -> np.ndarray:
         ratio = np.real(x + 1.0 / (3.0 * x))
 
     mask = np.isfinite(vi_values) & (vi_values > 0) & (vi_values <= vi_max)
-    return np.where(mask, ratio, np.nan).astype(float, copy=False)
+    return np.asarray(np.where(mask, ratio, np.nan), dtype=float)
 
 
 def vertical_wind_shear(
@@ -266,7 +275,9 @@ def vertical_wind_shear(
         "long_name": "Vertical Wind Shear (200-850 hPa)",
         "units": "m/s",
     }
-    return attach_pint_units(vws, "m / s") if any_pint else vws
+    from typing import cast
+
+    return cast(xr.DataArray, attach_pint_units(vws, "m / s") if any_pint else vws)
 
 
 def entropy_deficit(
@@ -360,7 +371,11 @@ def entropy_deficit(
     chi = chi.where(np.isfinite(chi) & (chi > 0))
     chi = chi.clip(max=10.0)
     chi.attrs = {"long_name": "Entropy Deficit (Chi)", "units": "1"}
-    return attach_pint_units(chi, "dimensionless") if any_pint else chi
+    from typing import cast
+
+    return cast(
+        xr.DataArray, attach_pint_units(chi, "dimensionless") if any_pint else chi
+    )
 
 
 def ventilation_index(
@@ -389,7 +404,8 @@ def ventilation_index(
     vi = vws * chi / pi
     vi = vi.where(np.isfinite(vi) & (vi > 0))
     vi.attrs = {"long_name": "Ventilation Index", "units": "1"}
-    return vi
+    result: xr.DataArray = vi
+    return result
 
 
 def air_sea_disequilibrium(
@@ -433,7 +449,11 @@ def air_sea_disequilibrium(
         "long_name": "Air-Sea Entropy Disequilibrium",
         "units": "J kg^-1 K^-1",
     }
-    return attach_pint_units(asdeq, "J / (kg * K)") if any_pint else asdeq
+    from typing import cast
+
+    return cast(
+        xr.DataArray, attach_pint_units(asdeq, "J / (kg * K)") if any_pint else asdeq
+    )
 
 
 def ventilated_pi(
@@ -477,8 +497,10 @@ def ventilated_pi(
     )
     vpi = pi * ratio_da
     vpi = vpi.where(np.isfinite(vpi) & (vpi > 0))
+    from typing import cast
+
     vpi.attrs = {"long_name": "Ventilated Potential Intensity", "units": "m/s"}
-    return vpi
+    return cast(xr.DataArray, vpi)
 
 
 def ventilation_components(
@@ -755,11 +777,13 @@ def absolute_vorticity_850(
     eta_c = xr.where(np.abs(eta) > cap, cap, eta)
     eta_c = eta_c.where(eta_c > 0)  # Remove non-positive values
 
+    from typing import cast
+
     eta_c.attrs = {
         "long_name": "Capped 850-hPa Absolute Vorticity",
         "units": "s^-1",
     }
-    return eta_c
+    return cast(xr.DataArray, eta_c)
 
 
 def genesis_potential_index(
@@ -820,4 +844,5 @@ def genesis_potential_index(
         "long_name": "Ventilated Genesis Potential Index",
         "units": "arbitrary",
     }
-    return gpi_v
+    result: xr.DataArray = gpi_v
+    return result

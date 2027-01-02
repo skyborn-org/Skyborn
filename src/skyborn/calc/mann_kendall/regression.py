@@ -13,7 +13,7 @@ def _linregress_slope_batch(data_2d: np.ndarray, x: np.ndarray) -> np.ndarray:
     x_centered = x - x_mean
     numerator = x_centered @ data_2d
     denominator = np.sum(x_centered**2)
-    return numerator / denominator
+    return np.asarray(numerator / denominator)
 
 
 def _theil_std_error_batch(
@@ -27,7 +27,7 @@ def _theil_std_error_batch(
     workspace += data_2d
     intercepts = np.median(workspace, axis=0)
     workspace -= intercepts
-    return np.std(workspace, axis=0) / np.sqrt(time_steps)
+    return np.asarray(np.std(workspace, axis=0) / np.sqrt(time_steps))
 
 
 def _linregress_std_error_batch(
@@ -50,4 +50,4 @@ def _linregress_std_error_batch(
     residuals += intercepts
     residuals *= -1.0
     residuals += data_2d
-    return np.std(residuals, axis=0) / np.sqrt(time_steps)
+    return np.asarray(np.std(residuals, axis=0) / np.sqrt(time_steps))

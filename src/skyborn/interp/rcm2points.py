@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import xarray as xr
@@ -37,7 +37,7 @@ def _default_missing_value_for_dtype(ndtype):
 
 def _rcm2points(lat2d, lon2d, fi, lat1d, lon1d, msg_py, opt):
     ndtype = fi.dtype.type
-    msg_fort = msg_dtype[ndtype]
+    msg_fort: Any = msg_dtype[ndtype]
     if msg_py is None:
         msg_py = _default_missing_value_for_dtype(ndtype)
 
@@ -141,8 +141,8 @@ def rcm2points(
     fi: supported_types,
     lat1d: supported_types,
     lon1d: supported_types,
-    opt: np.number = 0,
-    missing_value: np.number = None,
+    opt: int | np.number = 0,
+    missing_value: np.number | float | None = None,
     meta: bool = False,
     **legacy_kwargs: Any,
 ) -> supported_types:
@@ -223,7 +223,7 @@ def rcm2points(
     lon1d_data = lon1d.data if isinstance(lon1d, xr.DataArray) else np.asarray(lon1d)
 
     # If input data is already chunked
-    if is_input_xr and fi.chunks is not None:
+    if isinstance(fi, xr.DataArray) and fi.chunks is not None:
         # Ensure last two dimensions of `fi` are not chunked
         if list(fi.chunks)[-2:] != [(lat2d.shape[0],), (lat2d.shape[1],)]:
             # [(lon2d.shape[0]), (lon2d.shape[1])] could also be used
@@ -236,7 +236,7 @@ def rcm2points(
     )
 
     # If input was xarray.DataArray, convert output to xarray.DataArray as well
-    if is_input_xr:
-        fo = xr.DataArray(fo, attrs=fi.attrs if meta else {})
+    if isinstance(fi, xr.DataArray):
+        return xr.DataArray(fo, attrs=fi.attrs if meta else {})
 
-    return fo
+    return cast(np.ndarray, fo)
