@@ -1100,12 +1100,13 @@ def generate_api_html(manifest_path: pathlib.Path = DEFAULT_MANIFEST_PATH) -> st
         (
             '          <button type="button" id="lang-zh" '
             'class="seg-btn hud-label" data-lang="zh" '
-            'lang="zh-CN" aria-pressed="false">中文</button>'
+            'lang="zh" aria-pressed="false">中文</button>'
         ),
         "        </div>",
         (
             '        <button type="button" id="theme-toggle" class="tool-btn" '
-            'aria-label="Toggle color theme" title="Toggle theme">'
+            'aria-label="Toggle color theme" aria-pressed="false" '
+            'title="Toggle theme">'
         ),
         '          <span id="theme-icon" aria-hidden="true">◐</span>',
         "        </button>",
@@ -1180,7 +1181,8 @@ def generate_api_html(manifest_path: pathlib.Path = DEFAULT_MANIFEST_PATH) -> st
         "              </search>",
         (
             '              <button type="button" id="api-expand-toggle" '
-            'class="api-toggle-btn hud-label">EXPAND ALL</button>'
+            'class="api-toggle-btn hud-label" '
+            'aria-expanded="false">EXPAND ALL</button>'
         ),
         "            </div>",
         "          </div>",

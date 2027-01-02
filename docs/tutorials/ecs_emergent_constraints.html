@@ -42,9 +42,9 @@
       <div class="topbar-right">
         <div class="seg-group" role="group" aria-label="Language switcher">
           <button type="button" id="lang-en" class="seg-btn hud-label is-active" data-lang="en" lang="en" aria-pressed="true">EN</button>
-          <button type="button" id="lang-zh" class="seg-btn hud-label" data-lang="zh" lang="zh-CN" aria-pressed="false">中文</button>
+          <button type="button" id="lang-zh" class="seg-btn hud-label" data-lang="zh" lang="zh" aria-pressed="false">中文</button>
         </div>
-        <button type="button" id="theme-toggle" class="tool-btn" aria-label="Toggle color theme" title="Toggle theme">
+        <button type="button" id="theme-toggle" class="tool-btn" aria-label="Toggle color theme" aria-pressed="false" title="Toggle theme">
           <span id="theme-icon" aria-hidden="true">◐</span>
         </button>
         <a class="github-cta hud-label" href="https://github.com/skyborn-org/skyborn-tutorials/blob/main/02_trends_and_attribution/ecs_emergent_constraints_analysis.ipynb" target="_blank" rel="noopener noreferrer">
@@ -78,7 +78,7 @@
 <div class="nb-cell">
   <div class="nb-cell__bar">
     <span class="nb-cell__tag hud-label">IN [1] · PYTHON</span>
-    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" aria-label="Copy Python code cell 1" data-i18n="btn.copy">COPY</button>
   </div>
   <pre class="code-pre"><code class="nb-code">import warnings
 warnings.filterwarnings(&quot;ignore&quot;)
@@ -115,7 +115,7 @@ def despine(ax):
 <div class="nb-cell">
   <div class="nb-cell__bar">
     <span class="nb-cell__tag hud-label">IN [2] · PYTHON</span>
-    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" aria-label="Copy Python code cell 2" data-i18n="btn.copy">COPY</button>
   </div>
   <pre class="code-pre"><code class="nb-code">df_ec = pd.read_excel(DATA_FILE, sheet_name=&quot;ECSTCR&quot;, skiprows=2).dropna(subset=[&quot;Model Name&quot;])
 df_ec = df_ec[~df_ec[&quot;Model Name&quot;].astype(str).str.startswith((&quot;Count&quot;, &quot;#&quot;, &quot;fraction&quot;))]
@@ -143,7 +143,7 @@ Historical trend range: 0.127 to 0.419 degC decade^-1</code></pre>
 <div class="nb-cell">
   <div class="nb-cell__bar">
     <span class="nb-cell__tag hud-label">IN [3] · PYTHON</span>
-    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" aria-label="Copy Python code cell 3" data-i18n="btn.copy">COPY</button>
   </div>
   <pre class="code-pre"><code class="nb-code">obs_mean, obs_std = 0.19, 0.025  # IPCC AR6 historical warming rate (degC decade^-1)
 x_grid = np.linspace(0.06, 0.44, 400)
@@ -176,7 +176,7 @@ Constrained ECS:   3.26 +/- 0.92 degC (variance reduction 37.6%)</code></pre>
 <div class="nb-cell">
   <div class="nb-cell__bar">
     <span class="nb-cell__tag hud-label">IN [4] · PYTHON</span>
-    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" aria-label="Copy Python code cell 4" data-i18n="btn.copy">COPY</button>
   </div>
   <pre class="code-pre"><code class="nb-code">fig = createFigure(figsize=(13.4, 4.15), dpi=300)
 gs = fig.add_gridspec(1, 3, width_ratios=[1.05, 1.0, 1.15], wspace=0.28, left=0.055, right=0.98, top=0.87, bottom=0.16)
@@ -307,7 +307,7 @@ plt.show()</code></pre>
 <div class="nb-cell">
   <div class="nb-cell__bar">
     <span class="nb-cell__tag hud-label">IN [5] · PYTHON</span>
-    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" aria-label="Copy Python code cell 5" data-i18n="btn.copy">COPY</button>
   </div>
   <pre class="code-pre"><code class="nb-code">fig2 = createFigure(figsize=(11.2, 4.2), dpi=300)
 gs2 = fig2.add_gridspec(1, 2, width_ratios=[1.45, 1.0], wspace=0.26, left=0.11, right=0.97, top=0.86, bottom=0.16)

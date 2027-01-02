@@ -42,9 +42,9 @@
       <div class="topbar-right">
         <div class="seg-group" role="group" aria-label="Language switcher">
           <button type="button" id="lang-en" class="seg-btn hud-label is-active" data-lang="en" lang="en" aria-pressed="true">EN</button>
-          <button type="button" id="lang-zh" class="seg-btn hud-label" data-lang="zh" lang="zh-CN" aria-pressed="false">中文</button>
+          <button type="button" id="lang-zh" class="seg-btn hud-label" data-lang="zh" lang="zh" aria-pressed="false">中文</button>
         </div>
-        <button type="button" id="theme-toggle" class="tool-btn" aria-label="Toggle color theme" title="Toggle theme">
+        <button type="button" id="theme-toggle" class="tool-btn" aria-label="Toggle color theme" aria-pressed="false" title="Toggle theme">
           <span id="theme-icon" aria-hidden="true">◐</span>
         </button>
         <a class="github-cta hud-label" href="https://github.com/skyborn-org/skyborn-tutorials/blob/main/01_circulation_and_windspharm/windspharm_tutorial.ipynb" target="_blank" rel="noopener noreferrer">
@@ -84,7 +84,7 @@
 <div class="nb-cell">
   <div class="nb-cell__bar">
     <span class="nb-cell__tag hud-label">IN [1] · PYTHON</span>
-    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" aria-label="Copy Python code cell 1" data-i18n="btn.copy">COPY</button>
   </div>
   <pre class="code-pre"><code class="nb-code">import warnings
 warnings.filterwarnings(&quot;ignore&quot;)
@@ -172,7 +172,7 @@ Jul 850 hPa max speed: 24.69 m s^-1</code></pre>
 <div class="nb-cell">
   <div class="nb-cell__bar">
     <span class="nb-cell__tag hud-label">IN [2] · PYTHON</span>
-    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" aria-label="Copy Python code cell 2" data-i18n="btn.copy">COPY</button>
   </div>
   <pre class="code-pre"><code class="nb-code">lon = u_200_jan[&quot;longitude&quot;].values
 lat = u_200_jan[&quot;latitude&quot;].values
@@ -228,7 +228,7 @@ plt.show()</code></pre>
 <div class="nb-cell">
   <div class="nb-cell__bar">
     <span class="nb-cell__tag hud-label">IN [3] · PYTHON</span>
-    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" aria-label="Copy Python code cell 3" data-i18n="btn.copy">COPY</button>
   </div>
   <pre class="code-pre"><code class="nb-code">vw_200_jan = VectorWind(u_200_jan, v_200_jan)
 vort_jan, div_jan = vw_200_jan.vrtdiv()
@@ -278,7 +278,7 @@ Divergence range: -3.68e-05 to 3.43e-05 s^-1</code></pre>
 <div class="nb-cell">
   <div class="nb-cell__bar">
     <span class="nb-cell__tag hud-label">IN [4] · PYTHON</span>
-    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" aria-label="Copy Python code cell 4" data-i18n="btn.copy">COPY</button>
   </div>
   <pre class="code-pre"><code class="nb-code">psi_jan, chi_jan = vw_200_jan.sfvp()
 u_chi_jan, v_chi_jan, u_psi_jan, v_psi_jan = vw_200_jan.helmholtz()
@@ -344,7 +344,7 @@ plt.show()</code></pre>
 <div class="nb-cell">
   <div class="nb-cell__bar">
     <span class="nb-cell__tag hud-label">IN [5] · PYTHON</span>
-    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" aria-label="Copy Python code cell 5" data-i18n="btn.copy">COPY</button>
   </div>
   <pre class="code-pre"><code class="nb-code">vw_850_jul = VectorWind(u_850_jul, v_850_jul)
 u_chi_850, v_chi_850, u_psi_850, v_psi_850 = vw_850_jul.helmholtz()
@@ -419,7 +419,7 @@ Reconstruction residual max |u - (u_rot+u_div)|: 4.68e+00 m s^-1</code></pre>
 <div class="nb-cell">
   <div class="nb-cell__bar">
     <span class="nb-cell__tag hud-label">IN [6] · PYTHON</span>
-    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" aria-label="Copy Python code cell 6" data-i18n="btn.copy">COPY</button>
   </div>
   <pre class="code-pre"><code class="nb-code">vw_200_jul = VectorWind(u_200_jul, v_200_jul)
 rws_jan = vw_200_jan.rossbywavesource(truncation=42)
@@ -462,7 +462,7 @@ plt.show()
 <div class="nb-cell">
   <div class="nb-cell__bar">
     <span class="nb-cell__tag hud-label">IN [7] · PYTHON</span>
-    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" aria-label="Copy Python code cell 7" data-i18n="btn.copy">COPY</button>
   </div>
   <pre class="code-pre"><code class="nb-code"># Compare Rossby wave source across spectral truncations (T21, T42, T63)
 trunc_list = [21, 42, 63]
@@ -499,7 +499,7 @@ plt.show()
 <div class="nb-cell">
   <div class="nb-cell__bar">
     <span class="nb-cell__tag hud-label">IN [8] · PYTHON</span>
-    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" aria-label="Copy Python code cell 8" data-i18n="btn.copy">COPY</button>
   </div>
   <pre class="code-pre"><code class="nb-code"># Process all 12 months x 3 levels (200, 500, 850 hPa) cleanly with prep_data / recover_data
 ds_pl_1deg = ds_pl.isel(latitude=slice(None, None, 2), longitude=slice(None, None, 2))

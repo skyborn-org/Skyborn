@@ -138,6 +138,11 @@
       'aria.langSwitcher': 'Language switcher',
       'aria.themeToggle': 'Toggle color theme',
       'aria.themeTitle': 'Toggle theme',
+      'aria.themeToLight': 'Switch to light theme',
+      'aria.themeToDark': 'Switch to dark theme',
+      'aria.copyInstall': 'Copy pip install skyborn command',
+      'aria.copyAlt': 'Copy optional extras and source install commands',
+      'status.copied': 'Copied to clipboard',
       'aria.sectionShortcuts': 'Section shortcuts',
       'aria.scrollRuler': 'Page scroll ruler',
       'aria.pageNavAside': 'Page navigation and scroll ruler'
@@ -271,6 +276,11 @@
       'aria.langSwitcher': '语言切换',
       'aria.themeToggle': '切换配色主题',
       'aria.themeTitle': '切换主题',
+      'aria.themeToLight': '切换为浅色主题',
+      'aria.themeToDark': '切换为深色主题',
+      'aria.copyInstall': '复制 pip install skyborn 安装命令',
+      'aria.copyAlt': '复制可选扩展与源码安装命令',
+      'status.copied': '已复制到剪贴板',
       'aria.sectionShortcuts': '章节快捷导航',
       'aria.scrollRuler': '页面滚动标尺',
       'aria.pageNavAside': '页面导航与滚动标尺'
@@ -593,6 +603,132 @@
     return 'en';
   }
 
+  var statusAnnounceTimer = 0;
+
+  function getStatusRegion() {
+    var region = document.getElementById('sr-status');
+    if (!region && document.body) {
+      region = document.createElement('div');
+      region.id = 'sr-status';
+      region.setAttribute('role', 'status');
+      region.setAttribute('aria-live', 'polite');
+      region.setAttribute('aria-atomic', 'true');
+      region.className = 'sr-only';
+      document.body.appendChild(region);
+    }
+    return region;
+  }
+
+  function announceStatus(message) {
+    if (!message) {
+      return;
+    }
+    var region = getStatusRegion();
+    if (!region) {
+      return;
+    }
+    region.setAttribute('lang', state.lang === 'zh' ? 'zh-CN' : 'en');
+    window.clearTimeout(statusAnnounceTimer);
+    region.textContent = '';
+    statusAnnounceTimer = window.setTimeout(function () {
+      region.textContent = message;
+    }, 20);
+  }
+
+  function syncTablistState(tablistEl, panelEl, activeIdx) {
+    if (!tablistEl) {
+      return;
+    }
+    var tabs = tablistEl.querySelectorAll('[role="tab"]');
+    if (tabs.length === 0) {
+      return;
+    }
+    var clampedIdx = activeIdx >= 0 && activeIdx < tabs.length ? activeIdx : 0;
+    for (var i = 0; i < tabs.length; i++) {
+      var isActive = i === clampedIdx;
+      tabs[i].classList.toggle('is-active', isActive);
+      tabs[i].setAttribute('aria-selected', isActive ? 'true' : 'false');
+      tabs[i].setAttribute('tabindex', isActive ? '0' : '-1');
+    }
+    if (panelEl && tabs[clampedIdx] && tabs[clampedIdx].id) {
+      panelEl.setAttribute('aria-labelledby', tabs[clampedIdx].id);
+    }
+  }
+
+  function initTablist(tablistEl, panelEl, onSelect) {
+    if (!tablistEl) {
+      return null;
+    }
+    var tabs = tablistEl.querySelectorAll('[role="tab"]');
+    if (tabs.length === 0) {
+      return null;
+    }
+
+    function activate(idx, moveFocus) {
+      var targetIdx = ((idx % tabs.length) + tabs.length) % tabs.length;
+      syncTablistState(tablistEl, panelEl, targetIdx);
+      if (moveFocus) {
+        tabs[targetIdx].focus();
+      }
+      if (typeof onSelect === 'function') {
+        onSelect(tabs[targetIdx], targetIdx, Boolean(moveFocus));
+      }
+    }
+
+    for (var i = 0; i < tabs.length; i++) {
+      (function (idx) {
+        tabs[idx].addEventListener('click', function () {
+          activate(idx, false);
+        });
+      })(i);
+    }
+
+    tablistEl.addEventListener('keydown', function (e) {
+      var currentTab = e.target && e.target.closest ? e.target.closest('[role="tab"]') : e.target;
+      var currentIdx = Array.prototype.indexOf.call(tabs, currentTab);
+      if (currentIdx === -1) {
+        return;
+      }
+
+      var nextIdx = -1;
+      if (e.key === 'ArrowRight') {
+        nextIdx = currentIdx + 1;
+      } else if (e.key === 'ArrowLeft') {
+        nextIdx = currentIdx - 1;
+      } else if (e.key === 'Home') {
+        nextIdx = 0;
+      } else if (e.key === 'End') {
+        nextIdx = tabs.length - 1;
+      } else {
+        return;
+      }
+
+      e.preventDefault();
+      activate(nextIdx, true);
+    });
+
+    return {
+      sync: function (idx) {
+        syncTablistState(tablistEl, panelEl, idx);
+      }
+    };
+  }
+
+  function syncThemeToggleA11y() {
+    var themeToggle = document.getElementById('theme-toggle');
+    if (!themeToggle) {
+      return;
+    }
+    var isDark = state.theme === 'dark';
+    var dict = I18N[state.lang] || I18N.en;
+    var label = isDark
+      ? (dict['aria.themeToLight'] || 'Switch to light theme')
+      : (dict['aria.themeToDark'] || 'Switch to dark theme');
+    themeToggle.setAttribute('aria-pressed', isDark ? 'true' : 'false');
+    themeToggle.setAttribute('aria-label', label);
+    themeToggle.setAttribute('title', label);
+  }
+
   function applyTheme(theme) {
     state.theme = theme === 'dark' ? 'dark' : 'light';
     document.documentElement.setAttribute('data-theme', state.theme);
@@ -616,6 +752,8 @@
     if (icon) {
       icon.textContent = isDark ? '☀' : '◐';
     }
+
+    syncThemeToggleA11y();
   }
 
   function renderMarquee() {
@@ -665,12 +803,8 @@
 
     syncStageLanguageMetadata();
 
-    var btns = document.querySelectorAll('.stage-preset-btn[data-stage]');
-    for (var i = 0; i < btns.length; i++) {
-      var active = i === idx;
-      btns[i].classList.toggle('is-active', active);
-      btns[i].setAttribute('aria-selected', active ? 'true' : 'false');
-    }
+    var stageTablist = document.querySelector('#hero-stage [role="tablist"]');
+    syncTablistState(stageTablist, split, idx);
 
     if (restartProgress !== false) {
       var bar = document.getElementById('stage-progress');
@@ -713,6 +847,18 @@
     }, 6500);
   }
 
+  function syncCopyCodeLabel(activeTab) {
+    var copyCodeBtn = document.getElementById('copy-code-btn');
+    if (!copyCodeBtn) {
+      return;
+    }
+    var tabLabel = activeTab && activeTab.textContent ? activeTab.textContent.trim() : state.tab;
+    var label = state.lang === 'zh'
+      ? '复制 ' + tabLabel + ' 代码示例'
+      : 'Copy ' + tabLabel + ' code example';
+    copyCodeBtn.setAttribute('aria-label', label);
+  }
+
   function renderCodeTab(tabName) {
     var display = document.getElementById('code-display');
     if (!display) {
@@ -723,12 +869,17 @@
     }
     state.tab = tabName;
 
+    var codeTablist = document.querySelector('.code-tabs[role="tablist"]');
     var tabs = document.querySelectorAll('.code-tab[data-tab]');
+    var activeIdx = 0;
     for (var i = 0; i < tabs.length; i++) {
-      var active = tabs[i].getAttribute('data-tab') === tabName;
-      tabs[i].classList.toggle('is-active', active);
-      tabs[i].setAttribute('aria-selected', active ? 'true' : 'false');
+      if (tabs[i].getAttribute('data-tab') === tabName) {
+        activeIdx = i;
+        break;
+      }
     }
+    syncTablistState(codeTablist, display, activeIdx);
+    syncCopyCodeLabel(tabs[activeIdx]);
 
     var snippet = CODE_SNIPPETS[tabName];
     var foot = document.getElementById('code-foot');
@@ -873,14 +1024,33 @@
       langGroup.setAttribute('aria-label', dict['aria.langSwitcher']);
     }
 
-    var themeToggle = document.getElementById('theme-toggle');
-    if (themeToggle) {
-      if (dict['aria.themeToggle']) {
-        themeToggle.setAttribute('aria-label', dict['aria.themeToggle']);
-      }
-      if (dict['aria.themeTitle']) {
-        themeToggle.setAttribute('title', dict['aria.themeTitle']);
-      }
+    syncThemeToggleA11y();
+
+    var copyInstallBtn = document.getElementById('copy-install-btn');
+    if (copyInstallBtn && dict['aria.copyInstall']) {
+      copyInstallBtn.setAttribute('aria-label', dict['aria.copyInstall']);
+    }
+
+    var copyAltBtn = document.getElementById('copy-alt-btn');
+    if (copyAltBtn && dict['aria.copyAlt']) {
+      copyAltBtn.setAttribute('aria-label', dict['aria.copyAlt']);
+    }
+
+    var allNbCopyBtns = document.querySelectorAll('.nb-copy-btn');
+    for (var nbIdx = 0; nbIdx < allNbCopyBtns.length; nbIdx++) {
+      var cellEl = allNbCopyBtns[nbIdx].closest ? allNbCopyBtns[nbIdx].closest('.nb-cell') : null;
+      var tagEl = cellEl ? cellEl.querySelector('.nb-cell__tag') : null;
+      var tagMatch = tagEl && tagEl.textContent ? tagEl.textContent.match(/\[(\d+)\]/) : null;
+      var cellNum = tagMatch ? tagMatch[1] : String(nbIdx + 1);
+      allNbCopyBtns[nbIdx].setAttribute(
+        'aria-label',
+        isZh ? ('复制第 ' + cellNum + ' 个 Python 代码块') : ('Copy Python code cell ' + cellNum)
+      );
+    }
+
+    var statusRegion = document.getElementById('sr-status');
+    if (statusRegion) {
+      statusRegion.setAttribute('lang', isZh ? 'zh-CN' : 'en');
     }
 
     var rulerLabels = document.getElementById('ruler-labels');
@@ -950,6 +1120,7 @@
     var copied = I18N[state.lang]['btn.copied'];
     function flash() {
       btn.textContent = copied;
+      announceStatus((I18N[state.lang] && I18N[state.lang]['status.copied']) || 'Copied to clipboard');
       window.setTimeout(function () {
         btn.textContent = I18N[state.lang]['btn.copy'] || orig;
       }, 1400);
@@ -1547,12 +1718,14 @@
 
     if (toggleBtn) {
       var expanded = false;
+      toggleBtn.setAttribute('aria-expanded', 'false');
       toggleBtn.addEventListener('click', function () {
         expanded = !expanded;
         for (var i = 0; i < entries.length; i++) {
           entries[i].open = expanded;
         }
         toggleBtn.textContent = expanded ? 'COLLAPSE ALL' : 'EXPAND ALL';
+        toggleBtn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
         syncScrollableRegions(document);
         window.requestAnimationFrame(function () {
           syncScrollableRegions(document);
@@ -1567,11 +1740,40 @@
     }
     var emptyState = document.getElementById('api-empty-state');
     var clearBtn = document.getElementById('api-clear-filter');
+    var filterAnnounceTimer = 0;
+
+    function scheduleFilterAnnouncement(query, count) {
+      window.clearTimeout(filterAnnounceTimer);
+      filterAnnounceTimer = window.setTimeout(function () {
+        var msg;
+        if (state.lang === 'zh') {
+          if (!query) {
+            msg = '已显示全部 ' + count + ' 个 API 条目';
+          } else if (count === 0) {
+            msg = '未找到匹配的 API 条目';
+          } else {
+            msg = '找到 ' + count + ' 个匹配的 API 条目';
+          }
+        } else {
+          if (!query) {
+            msg = 'Showing all ' + count + ' API entries';
+          } else if (count === 0) {
+            msg = 'No matching API entries found';
+          } else if (count === 1) {
+            msg = '1 matching API entry found';
+          } else {
+            msg = count + ' matching API entries found';
+          }
+        }
+        announceStatus(msg);
+      }, 250);
+    }
 
     function applyFilter() {
       var q = input.value.trim().toLowerCase();
       var cards = document.querySelectorAll('.api-card:not(#api-empty-state)');
       var visibleCards = 0;
+      var visibleEntries = 0;
       for (var i = 0; i < cards.length; i++) {
         var cardEntries = cards[i].querySelectorAll('.api-entry');
         if (cardEntries.length === 0) {
@@ -1590,12 +1792,14 @@
             ent.classList.remove('is-hidden');
             ent.open = ent.getAttribute('data-default-open') === 'true';
             anyVisible = true;
+            visibleEntries++;
           } else {
             var match = ent.textContent.toLowerCase().indexOf(q) !== -1;
             ent.classList.toggle('is-hidden', !match);
             if (match) {
               ent.open = true;
               anyVisible = true;
+              visibleEntries++;
             }
           }
         }
@@ -1607,6 +1811,7 @@
       if (emptyState) {
         emptyState.hidden = !(q !== '' && visibleCards === 0);
       }
+      scheduleFilterAnnouncement(q, visibleEntries);
       syncScrollableRegions(document);
       updateSectionMarks();
       updateRuler();
@@ -1704,6 +1909,7 @@
 
   function init() {
     collectSections();
+    getStatusRegion();
     state.lang = getSavedLang();
     applyTheme(state.theme);
     buildOdometer();
@@ -1731,31 +1937,34 @@
     var stageCard = document.getElementById('hero-stage');
     if (stageCard) {
       stageCard.addEventListener('mouseenter', function () { setStagePaused(true); });
-      stageCard.addEventListener('mouseleave', function () { setStagePaused(false); });
+      stageCard.addEventListener('mouseleave', function () {
+        if (!stageCard.contains(document.activeElement)) {
+          setStagePaused(false);
+        }
+      });
+      stageCard.addEventListener('focusin', function () { setStagePaused(true); });
     }
 
-    var stageBtns = document.querySelectorAll('.stage-preset-btn[data-stage]');
-    for (var s = 0; s < stageBtns.length; s++) {
-      (function (btn, idx) {
-        btn.addEventListener('click', function () {
-          setStagePaused(true);
-          renderStage(idx, false);
-        });
-      })(stageBtns[s], s);
-    }
+    initTablist(
+      document.querySelector('#hero-stage [role="tablist"]'),
+      document.getElementById('stage-split'),
+      function (_tab, idx) {
+        setStagePaused(true);
+        renderStage(idx, false);
+      }
+    );
 
     startStageCycle();
 
-    var codeTabs = document.querySelectorAll('.code-tab[data-tab]');
-    for (var i = 0; i < codeTabs.length; i++) {
-      (function (btn) {
-        btn.addEventListener('click', function () {
-          renderCodeTab(btn.getAttribute('data-tab'));
-          updateSectionMarks();
-          updateRuler();
-        });
-      })(codeTabs[i]);
-    }
+    initTablist(
+      document.querySelector('.code-tabs[role="tablist"]'),
+      document.getElementById('code-display'),
+      function (tab) {
+        renderCodeTab(tab.getAttribute('data-tab'));
+        updateSectionMarks();
+        updateRuler();
+      }
+    );
 
     var copyCodeBtn = document.getElementById('copy-code-btn');
     if (copyCodeBtn) {

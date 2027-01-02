@@ -42,9 +42,9 @@
       <div class="topbar-right">
         <div class="seg-group" role="group" aria-label="Language switcher">
           <button type="button" id="lang-en" class="seg-btn hud-label is-active" data-lang="en" lang="en" aria-pressed="true">EN</button>
-          <button type="button" id="lang-zh" class="seg-btn hud-label" data-lang="zh" lang="zh-CN" aria-pressed="false">中文</button>
+          <button type="button" id="lang-zh" class="seg-btn hud-label" data-lang="zh" lang="zh" aria-pressed="false">中文</button>
         </div>
-        <button type="button" id="theme-toggle" class="tool-btn" aria-label="Toggle color theme" title="Toggle theme">
+        <button type="button" id="theme-toggle" class="tool-btn" aria-label="Toggle color theme" aria-pressed="false" title="Toggle theme">
           <span id="theme-icon" aria-hidden="true">◐</span>
         </button>
         <a class="github-cta hud-label" href="https://github.com/skyborn-org/skyborn-tutorials/blob/main/01_circulation_and_windspharm/spharm_tutorial.ipynb" target="_blank" rel="noopener noreferrer">
@@ -85,7 +85,7 @@
 <div class="nb-cell">
   <div class="nb-cell__bar">
     <span class="nb-cell__tag hud-label">IN [1] · PYTHON</span>
-    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" aria-label="Copy Python code cell 1" data-i18n="btn.copy">COPY</button>
   </div>
   <pre class="code-pre"><code class="nb-code">import warnings
 warnings.filterwarnings(&quot;ignore&quot;)
@@ -164,7 +164,7 @@ print(&quot;skyborn.spharm and skyborn.plot ready.&quot;)
 <div class="nb-cell">
   <div class="nb-cell__bar">
     <span class="nb-cell__tag hud-label">IN [2] · PYTHON</span>
-    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" aria-label="Copy Python code cell 2" data-i18n="btn.copy">COPY</button>
   </div>
   <pre class="code-pre"><code class="nb-code">ds_hgt = xr.open_dataset(DATA_DIR / &quot;era5_hgt500_mon_mean.nc&quot;)
 z500_jan = (ds_hgt[&quot;z&quot;].sel(time=&quot;2020-01-01&quot;) / 9.80665).astype(np.float64)  # geopotential height (m)
@@ -205,7 +205,7 @@ Round-trip max |error|:       4.38e+00 m</code></pre>
 <div class="nb-cell">
   <div class="nb-cell__bar">
     <span class="nb-cell__tag hud-label">IN [3] · PYTHON</span>
-    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" aria-label="Copy Python code cell 3" data-i18n="btn.copy">COPY</button>
   </div>
   <pre class="code-pre"><code class="nb-code">ds_f480 = xr.open_dataset(DATA_DIR / &quot;era5_f480_moisture_flux_202001.nc&quot;)
 viwve = ds_f480[&quot;viwve&quot;].isel(time=0).astype(np.float64)
@@ -245,7 +245,7 @@ Peak spectral power at total wavenumber n = 4</code></pre>
 <div class="nb-cell">
   <div class="nb-cell__bar">
     <span class="nb-cell__tag hud-label">IN [4] · PYTHON</span>
-    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" aria-label="Copy Python code cell 4" data-i18n="btn.copy">COPY</button>
   </div>
   <pre class="code-pre"><code class="nb-code">fig = createFigure(figsize=(13.5, 5.2), dpi=300)
 gs = fig.add_gridspec(1, 2, width_ratios=[1.65, 1.0], wspace=0.22)
@@ -343,7 +343,7 @@ plt.show()</code></pre>
 <div class="nb-cell">
   <div class="nb-cell__bar">
     <span class="nb-cell__tag hud-label">IN [5] · PYTHON</span>
-    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" aria-label="Copy Python code cell 5" data-i18n="btn.copy">COPY</button>
   </div>
   <pre class="code-pre"><code class="nb-code">lat_1d = ds_hgt[&quot;latitude&quot;].values
 lon_1d = ds_hgt[&quot;longitude&quot;].values
@@ -373,7 +373,7 @@ specsmooth(n0=30):  32.89 dam</code></pre>
 <div class="nb-cell">
   <div class="nb-cell__bar">
     <span class="nb-cell__tag hud-label">IN [6] · PYTHON</span>
-    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" aria-label="Copy Python code cell 6" data-i18n="btn.copy">COPY</button>
   </div>
   <pre class="code-pre"><code class="nb-code">fig = createFigure(figsize=(14.5, 4.6), dpi=300)
 fig.subplots_adjust(left=0.03, right=0.97, top=0.88, bottom=0.18, wspace=0.06)
@@ -439,7 +439,7 @@ plt.show()
 <div class="nb-cell">
   <div class="nb-cell__bar">
     <span class="nb-cell__tag hud-label">IN [7] · PYTHON</span>
-    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" aria-label="Copy Python code cell 7" data-i18n="btn.copy">COPY</button>
   </div>
   <pre class="code-pre"><code class="nb-code">sht_1deg = SpharmTransform(nlon=360, nlat=181, gridtype=&quot;regular&quot;, lat=np.linspace(90, -90, 181), precision=&quot;double&quot;)
 lon_1deg = np.linspace(0, 359, 360)
@@ -507,7 +507,7 @@ plt.show()
 <div class="nb-cell">
   <div class="nb-cell__bar">
     <span class="nb-cell__tag hud-label">IN [8] · PYTHON</span>
-    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" aria-label="Copy Python code cell 8" data-i18n="btn.copy">COPY</button>
   </div>
   <pre class="code-pre"><code class="nb-code">ds_pl = xr.open_dataset(DATA_DIR / &quot;era5_pl_2019_uvz.nc&quot;)
 u200 = ds_pl[&quot;u&quot;].sel(level=200).isel(time=0).astype(np.float64)
@@ -545,7 +545,7 @@ Geodesic nodes (m=8): 492, interpolated Z500 range: 492.0 to 590.2 dam</code></p
 <div class="nb-cell">
   <div class="nb-cell__bar">
     <span class="nb-cell__tag hud-label">IN [9] · PYTHON</span>
-    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" aria-label="Copy Python code cell 9" data-i18n="btn.copy">COPY</button>
   </div>
   <pre class="code-pre"><code class="nb-code">fig = createFigure(figsize=(13.5, 4.8), dpi=300)
 fig.subplots_adjust(left=0.03, right=0.97, top=0.88, bottom=0.18, wspace=0.10)
@@ -614,7 +614,7 @@ plt.show()</code></pre>
 <div class="nb-cell">
   <div class="nb-cell__bar">
     <span class="nb-cell__tag hud-label">IN [10] · PYTHON</span>
-    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" aria-label="Copy Python code cell 10" data-i18n="btn.copy">COPY</button>
   </div>
   <pre class="code-pre"><code class="nb-code"># Build a classic symmetric reduced Gaussian latitude-circle count vector (N16-like test)
 nlat_rg = 32
