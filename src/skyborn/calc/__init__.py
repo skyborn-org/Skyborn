@@ -161,6 +161,7 @@ if TYPE_CHECKING:
         cape as cape,
         causality as causality,
         dcape as dcape,
+        filter as filter,
         geostrophic as geostrophic,
         growth_rate as growth_rate,
         mann_kendall as mann_kendall,

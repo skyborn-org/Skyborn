@@ -98,6 +98,9 @@ if TYPE_CHECKING:
     from skyborn import (
         ROF as ROF,
         calc as calc,
+        causality as causality,
+        cdo as cdo,
+        gradients as gradients,
         gridfill as gridfill,
         interp as interp,
         plot as plot,
