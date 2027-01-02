@@ -55,6 +55,27 @@ _DEFAULT_TROP_2D = tropopause_height.tropopause_grid_2d
 _DEFAULT_TROP_3D = tropopause_height.tropopause_grid_3d
 _DEFAULT_TROP_4D = tropopause_height.tropopause_grid_4d
 
+_HPA_PRESSURE_UNITS: frozenset[str] = frozenset({"hpa", "mb", "millibar"})
+_PA_PRESSURE_UNITS: frozenset[str] = frozenset({"pa", "pascal"})
+
+
+def _parse_pressure_unit(pressure_unit: str) -> int:
+    """Validate pressure_unit and return backend flag (0 for hPa, 1 for Pa)."""
+    if not isinstance(pressure_unit, str):
+        raise ValueError(
+            f"Unsupported pressure_unit {pressure_unit!r}. "
+            "Supported units are 'hPa' ('mb', 'millibar') and 'Pa' ('pascal')."
+        )
+    normalized = pressure_unit.strip().lower()
+    if normalized in _HPA_PRESSURE_UNITS:
+        return 0
+    if normalized in _PA_PRESSURE_UNITS:
+        return 1
+    raise ValueError(
+        f"Unsupported pressure_unit {pressure_unit!r}. "
+        "Supported units are 'hPa' ('mb', 'millibar') and 'Pa' ('pascal')."
+    )
+
 
 def _extract_array_filling_masked(
     values, missing_value: float, dtype=None
@@ -220,11 +241,8 @@ def trop_wmo(
         Atmospheric temperature data [K] on isobaric levels. Must be ordered
         to correspond with the pressure levels.
     pressure : array_like
-        Atmospheric pressure data [hPa or Pa]. Can be either:
-
-        - **1D array**: Pressure levels (recommended for isobaric data).
-          Length must match the level dimension of temperature.
-        - **Multi-dimensional array**: Same shape as temperature (legacy support).
+        1D atmospheric pressure level array [hPa or Pa] for isobaric data.
+        Length must match the level dimension of temperature.
 
         **CRITICAL**: Pressure levels must be sorted in ascending order
         (from low pressure/high altitude to high pressure/low altitude).
@@ -238,7 +256,8 @@ def trop_wmo(
     timedim : int, optional
         Time dimension index for 4D data
     pressure_unit : str, default 'hPa'
-        Unit of pressure data ('hPa' or 'Pa')
+        Unit of pressure data. Supported values (case-insensitive):
+        ``'hPa'``, ``'mb'``, ``'millibar'`` (punit=0) or ``'Pa'``, ``'pascal'`` (punit=1).
     lapse_criterion : float, default 2.0
         WMO lapse rate criterion [K/km] for tropopause definition
     missing_value : float, default -999.0
@@ -284,6 +303,8 @@ def trop_wmo(
     - The underlying algorithm follows the WMO (1957) tropopause definition.
     """
 
+    punit = _parse_pressure_unit(pressure_unit)
+
     c_order_fn = getattr(tropopause_height, "tropopause_grid_c_order", None)
     unpatched_legacy = (
         tropopause_height.tropopause_grid_2d is _DEFAULT_TROP_2D
@@ -306,6 +327,12 @@ def trop_wmo(
         )
         temperature = _extract_array_filling_masked(
             temperature, missing_value, dtype=np.float32
+        )
+
+    if pressure.ndim != 1:
+        raise ValueError(
+            f"pressure must be a 1D array of isobaric pressure levels, "
+            f"got {pressure.ndim}D array with shape {pressure.shape}."
         )
 
     # Check if pressure length matches temperature level dimension
@@ -366,7 +393,6 @@ def trop_wmo(
                 temperature_ordered, sort_indices, axis=levdim
             )
 
-        punit = 0 if pressure_unit.lower() == "hpa" else 1
         ptrop_hpa, htrop_m, itrop, lapse_rate, success = c_order_fn(
             temperature_ordered,
             pressure_ordered,
@@ -440,9 +466,6 @@ def trop_wmo(
         raise ValueError(f"Unsupported temperature data shape: {shape}")
 
     nlevm = nlev + 1
-
-    # Set pressure unit flag (0 for hPa, 1 for Pa)
-    punit = 0 if pressure_unit.lower() == "hpa" else 1
 
     # Use the 1D pressure array (already sorted if needed)
     pressure_levels_1d = pressure_ordered
@@ -572,6 +595,9 @@ def trop_wmo_profile(
     - Uses dedicated Fortran routine for single profile analysis.
     - For gridded data, use trop_wmo() instead.
     """
+    # Validate pressure_unit early
+    punit = _parse_pressure_unit(pressure_unit)
+
     # Validate inputs without unnecessary MaskedArray wrappers on plain arrays
     pressure = _extract_array_filling_masked(pressure, missing_value, dtype=np.float32)
     temperature = _extract_array_filling_masked(
@@ -589,9 +615,6 @@ def trop_wmo_profile(
 
     nlev = len(pressure)
     nlevm = nlev + 1
-
-    # Set pressure unit flag (0 for hPa, 1 for Pa)
-    punit = 0 if pressure_unit.lower() == "hpa" else 1
 
     # Use dedicated 1D profile function
     ptrop_hpa, htrop_m, itrop, lapse_rate, success = (
