@@ -7,8 +7,11 @@ xarray, or compiled-extension stacks before they are needed.
 
 from __future__ import annotations
 
+import logging
 from importlib import import_module
 from typing import Any
+
+logging.getLogger(__name__).addHandler(logging.NullHandler())
 
 __version__ = "0.5.4"
 

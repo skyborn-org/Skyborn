@@ -1094,7 +1094,7 @@ class TestTropWmoAdditionalXarrayCoverage:
 
             mock_trop.assert_called_once()
 
-    def test_current_paths_and_remaining_branches(self, monkeypatch, caplog):
+    def test_current_paths_and_remaining_branches(self, monkeypatch, caplog, capsys):
         """Merge the stable xarray wrapper coverage paths back into the main file."""
         monkeypatch.setattr(
             tropopause_xarray_module.core,
@@ -1134,6 +1134,7 @@ class TestTropWmoAdditionalXarrayCoverage:
             profile_result = trop_wmo(profile)
         assert float(profile_result.pressure) == 200.0
         assert "Generated pressure from level coordinate" in caplog.text
+        assert capsys.readouterr().out == ""
 
         field = xr.DataArray(
             np.arange(24, dtype=np.float32).reshape(3, 2, 4),

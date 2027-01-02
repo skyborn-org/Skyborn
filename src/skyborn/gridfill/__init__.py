@@ -61,8 +61,6 @@ Notes:
     ``skybornbackend.gridfill._gridfill`` backend for optimal performance.
 """
 
-from __future__ import absolute_import
-
 # Try to import xarray interface if xarray is available
 from . import xarray as xarray
 from .gridfill import fill as fill

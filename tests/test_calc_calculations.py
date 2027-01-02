@@ -501,12 +501,11 @@ class TestSpatialCorrelation:
 
         corr_short, p_short = spatial_correlation(data_short, predictor_short)
 
-        # With only 2 points, the current vectorized path returns perfect +/-1
-        # correlations and zero p-values where variance exists.
+        # Fewer than 3 pairs return (NaN, NaN) consistently across clean and NaN paths
         assert corr_short.shape == (3, 3)
         assert p_short.shape == (3, 3)
-        assert np.all(np.isfinite(corr_short))
-        assert np.all(np.isfinite(p_short) | np.isnan(p_short))
+        assert np.all(np.isnan(corr_short))
+        assert np.all(np.isnan(p_short))
 
     def test_spatial_correlation_perfect_positive_sets_zero_p_value(self):
         """Perfect correlations should hit the zero-p-value branch."""
@@ -517,6 +516,39 @@ class TestSpatialCorrelation:
 
         assert_array_almost_equal(corr_coef, np.ones((2, 2)))
         assert_array_almost_equal(p_values, np.zeros((2, 2)))
+
+    @pytest.mark.parametrize("n_time", [0, 1, 2])
+    def test_clean_and_nan_paths_agree_for_short_series(self, n_time):
+        """Clean and unrelated-NaN paths must both return (NaN, NaN) when n_time < 3."""
+        rng = np.random.default_rng(7)
+        data = rng.standard_normal((n_time, 1, 2))
+        pred = np.arange(n_time, dtype=np.float64)
+        data_with_nan = data.copy()
+        if n_time > 0:
+            data_with_nan[0, 0, 1] = np.nan
+
+        for fn in (linear_regression, spatial_correlation):
+            a_clean, p_clean = fn(data, pred)
+            a_nan, p_nan = fn(data_with_nan, pred)
+            np.testing.assert_allclose(a_clean, np.nan, equal_nan=True)
+            np.testing.assert_allclose(p_clean, np.nan, equal_nan=True)
+            np.testing.assert_allclose(a_clean[0, 0], a_nan[0, 0], equal_nan=True)
+            np.testing.assert_allclose(p_clean[0, 0], p_nan[0, 0], equal_nan=True)
+
+    def test_clean_and_nan_paths_agree_for_constant_predictor(self):
+        """Constant predictor must return (NaN, NaN) on clean and NaN-masked paths."""
+        data = np.array([[[1.0, 1.0]], [[2.0, 2.0]], [[3.0, 3.0]], [[4.0, 4.0]]])
+        pred_const = np.full(4, 5.0)
+        data_with_nan = data.copy()
+        data_with_nan[0, 0, 1] = np.nan
+
+        for fn in (linear_regression, spatial_correlation):
+            a_clean, p_clean = fn(data, pred_const)
+            a_nan, p_nan = fn(data_with_nan, pred_const)
+            np.testing.assert_allclose(a_clean, np.nan, equal_nan=True)
+            np.testing.assert_allclose(p_clean, np.nan, equal_nan=True)
+            np.testing.assert_allclose(a_clean[0, 0], a_nan[0, 0], equal_nan=True)
+            np.testing.assert_allclose(p_clean[0, 0], p_nan[0, 0], equal_nan=True)
 
     def test_spatial_correlation_with_insufficient_valid_pairs_returns_nan(self):
         """Grid cells with fewer than three valid pairs should remain NaN."""

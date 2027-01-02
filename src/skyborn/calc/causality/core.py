@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """
 Utilities for Liang and Granger causality analysis in atmospheric and climate data
 
