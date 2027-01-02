@@ -1,0 +1,74 @@
+{
+  "topbar": [
+    {
+      "id": "home",
+      "href": "index.html",
+      "i18nKey": "nav.home",
+      "en": "HOME",
+      "zh": "首页",
+      "activeFor": ["index.html"]
+    },
+    {
+      "id": "api",
+      "href": "api.html",
+      "i18nKey": "nav.api",
+      "en": "API REFERENCE",
+      "zh": "API 参考",
+      "activeFor": ["api.html"]
+    },
+    {
+      "id": "tutorials",
+      "href": "tutorials.html",
+      "i18nKey": "nav.tutorials",
+      "en": "TUTORIALS",
+      "zh": "教程图库",
+      "activeFor": ["tutorials.html", "tutorials/*"]
+    },
+    {
+      "id": "changelog",
+      "href": "changelog.html",
+      "i18nKey": "nav.changelog",
+      "en": "CHANGELOG",
+      "zh": "更新日志",
+      "activeFor": ["changelog.html"]
+    }
+  ],
+  "footer": [
+    {
+      "id": "home",
+      "href": "index.html",
+      "i18nKey": "foot.home",
+      "en": "HOME",
+      "zh": "首页"
+    },
+    {
+      "id": "api",
+      "href": "api.html",
+      "i18nKey": "foot.api",
+      "en": "API REFERENCE",
+      "zh": "API 参考"
+    },
+    {
+      "id": "tutorials",
+      "href": "tutorials.html",
+      "i18nKey": "foot.tut",
+      "en": "TUTORIALS",
+      "zh": "教程图库"
+    },
+    {
+      "id": "changelog",
+      "href": "changelog.html",
+      "i18nKey": "foot.chg",
+      "en": "CHANGELOG",
+      "zh": "更新日志"
+    },
+    {
+      "id": "github",
+      "href": "https://github.com/skyborn-org/Skyborn",
+      "external": true,
+      "i18nKey": "foot.github",
+      "en": "GITHUB",
+      "zh": "GITHUB"
+    }
+  ]
+}

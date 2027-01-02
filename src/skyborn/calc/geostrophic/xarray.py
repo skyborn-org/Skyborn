@@ -23,8 +23,6 @@ Examples:
 
 from __future__ import annotations
 
-import warnings
-
 __all__ = ["geostrophic_wind", "GeostrophicWind"]
 
 import numpy as np
@@ -251,10 +249,6 @@ def geostrophic_wind(
 
     # Create dimension order string
     dim_order = _create_dim_order_string(z, xdim, ydim)
-
-    # Store original coordinate information
-    original_coords = z.coords
-    original_dims = z.dims
 
     # Normalize geopotential / geopotential height to meters
     z_norm = normalize_input(z, "m", name="z", allow_geopotential=True)

@@ -59,6 +59,8 @@ import scipy.stats as stats
 import xarray as xr
 from dask.diagnostics import ProgressBar
 
+from skyborn._xarray_dispatch import is_xarray_dataarray
+
 from . import bindings as _bindings
 from ._compiled import (
     _as_core_input_2d,
@@ -231,7 +233,11 @@ def mann_kendall_test(
     test: str = "original",
     period: int | None = None,
     lag: int | None = None,
-) -> dict[str, float | bool]:
+    *,
+    dim: str | None = None,
+    use_dask: bool = True,
+    group_dim: str | None = None,
+) -> Any:
     """
     Perform Mann-Kendall test for trend detection on 1D time series.
 
@@ -323,6 +329,32 @@ def mann_kendall_test(
     >>> print(f"P-value: {result['p']:.3f}")
     >>> print(f"Significant trend: {result['h']}")
     """
+    if is_xarray_dataarray(data):
+        if dim is not None:
+            target_dim = dim
+        elif "time" in data.dims:
+            target_dim = "time"
+        elif data.ndim == 1:
+            target_dim = str(data.dims[0])
+        else:
+            target_dim = "time"
+        return mann_kendall_xarray(
+            data,
+            dim=target_dim,
+            alpha=alpha,
+            method=method,
+            use_dask=use_dask,
+            test=test,
+            period=period,
+            lag=lag,
+            group_dim=group_dim,
+        )
+
+    if dim is not None or group_dim is not None:
+        raise TypeError(
+            "dim and group_dim are only supported for xarray.DataArray inputs."
+        )
+
     test_name = _normalize_test_name(test)
     effective_period = _resolve_seasonal_period(test_name, period)
 

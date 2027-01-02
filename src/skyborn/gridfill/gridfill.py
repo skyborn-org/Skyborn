@@ -39,12 +39,14 @@ Examples:
     >>> print(f"Convergence: {converged}")
 
 Note:
-    This implementation requires compiled Cython extensions for optimal
-    performance. The core computational routines are implemented in
-    `_gridfill.pyx` and compiled during package installation.
+    Core planar Poisson relaxation routines delegate to the compiled Pure-Rust
+    ``skybornbackend.gridfill._gridfill`` backend for optimal performance.
+    For spherical, vector, or reusable plan-based gap filling, use
+    :func:`skyborn.gridfill.gridfill`, :func:`skyborn.gridfill.gridfill_vector`,
+    or :class:`skyborn.gridfill.GridFillPlan`.
 """
 
-import warnings
+from typing import Any
 
 import numpy as np
 import numpy.ma as ma
@@ -52,6 +54,10 @@ from skybornbackend.gridfill._gridfill import (
     poisson_fill_corder as _poisson_fill_corder,
 )
 from skybornbackend.gridfill._gridfill import poisson_fill_grids as _poisson_fill_grids
+
+from skyborn._xarray_dispatch import is_xarray_dataarray
+
+_UNSET: Any = object()
 
 _DEFAULT_POISSON_FILL_GRIDS = _poisson_fill_grids
 
@@ -64,7 +70,7 @@ def _order_dims(grid: np.ndarray, xpos: int, ypos: int) -> tuple[np.ndarray, lis
 
     This internal function reorganizes the input array so that the y-dimension
     comes first, followed by the x-dimension, then all other dimensions. This
-    standardized ordering is required by the Cython computational routines.
+    standardized ordering is required by the backend computational routines.
 
     Parameters
     ----------
@@ -113,7 +119,7 @@ def _order_dims(grid: np.ndarray, xpos: int, ypos: int) -> tuple[np.ndarray, lis
 
 def _prep_data(grid: np.ndarray, xdim: int, ydim: int) -> tuple[np.ndarray, dict]:
     """
-    Prepare input data for the Cython filling algorithm.
+    Prepare input data for the backend filling algorithm.
 
     This function performs several preprocessing steps:
     1. Reorders dimensions to put spatial coordinates first
@@ -283,19 +289,105 @@ def _fill_with_mask_corder(
     return filled, converged
 
 
+def _is_real_number(value: Any) -> bool:
+    return isinstance(value, (int, float, np.number)) and not isinstance(value, bool)
+
+
+def _is_integer(value: Any) -> bool:
+    return isinstance(value, (int, np.integer)) and not isinstance(value, bool)
+
+
+def _resolve_xarray_fill_args(
+    data: Any,
+    xdim: Any,
+    ydim: Any,
+    eps: Any,
+    x_dim: str | None,
+    y_dim: str | None,
+) -> tuple[float, str | None, str | None]:
+    """Validate and resolve positional/keyword arguments for xarray ``fill`` calls."""
+    resolved_x_dim = x_dim
+    resolved_y_dim = y_dim
+
+    if xdim is None and ydim is None:
+        if eps is None:
+            raise TypeError(
+                "fill() missing required argument: 'eps' (pass fill(data, eps=...) "
+                "or fill(data, eps))"
+            )
+        if not _is_real_number(eps):
+            raise TypeError(
+                f"eps must be a numeric tolerance, got {type(eps).__name__}"
+            )
+        return float(eps), resolved_x_dim, resolved_y_dim
+
+    # NumPy-style integer axis call: fill(da, xdim=1, ydim=0, eps=1e-4)
+    if _is_integer(xdim) and _is_integer(ydim) and eps is not None:
+        if not _is_real_number(eps):
+            raise TypeError(
+                f"eps must be a numeric tolerance, got {type(eps).__name__}"
+            )
+        if resolved_x_dim is not None:
+            raise TypeError("fill() got multiple values for argument 'x_dim'")
+        if resolved_y_dim is not None:
+            raise TypeError("fill() got multiple values for argument 'y_dim'")
+        try:
+            resolved_x_dim = str(data.dims[int(xdim)])
+            resolved_y_dim = str(data.dims[int(ydim)])
+        except IndexError as exc:
+            raise ValueError(
+                f"xdim={xdim} or ydim={ydim} is out of bounds for DataArray with "
+                f"dims {data.dims}"
+            ) from exc
+        return float(eps), resolved_x_dim, resolved_y_dim
+
+    # Xarray positional style: fill(da, eps[, x_dim[, y_dim]])
+    if _is_real_number(xdim):
+        if ydim is None and eps is not None:
+            raise TypeError("fill() got multiple values for argument 'eps'")
+        if ydim is not None and not isinstance(ydim, str):
+            raise TypeError(
+                "For xarray.DataArray inputs, positional x_dim must be a dimension "
+                f"name (str), got {type(ydim).__name__}"
+            )
+        if eps is not None and not isinstance(eps, str):
+            raise TypeError(
+                "For xarray.DataArray inputs, positional y_dim must be a dimension "
+                f"name (str), got {type(eps).__name__}"
+            )
+        if ydim is not None:
+            if resolved_x_dim is not None:
+                raise TypeError("fill() got multiple values for argument 'x_dim'")
+            resolved_x_dim = ydim
+        if eps is not None:
+            if resolved_y_dim is not None:
+                raise TypeError("fill() got multiple values for argument 'y_dim'")
+            resolved_y_dim = eps
+        return float(xdim), resolved_x_dim, resolved_y_dim
+
+    raise TypeError(
+        "Invalid arguments for xarray.DataArray fill(); expected "
+        "fill(data, eps, x_dim=None, y_dim=None, ...) or fill(data, eps=...)."
+    )
+
+
 def fill(
-    grids: ma.MaskedArray,
-    xdim: int,
-    ydim: int,
-    eps: float,
+    grids: ma.MaskedArray | Any,
+    xdim: int | float | None = None,
+    ydim: int | str | None = None,
+    eps: float | str | None = None,
     relax: float = 0.6,
     itermax: int = 100,
     initzonal: bool = False,
     initzonal_linear: bool = False,
-    cyclic: bool = False,
+    cyclic: bool | None = None,
     initial_value: float = 0.0,
     verbose: bool = False,
-) -> tuple[np.ndarray, np.ndarray]:
+    *,
+    x_dim: str | None = None,
+    y_dim: str | None = None,
+    keep_attrs: Any = _UNSET,
+) -> Any:
     """
     Fill missing values in grids using Poisson equation solver.
 
@@ -401,18 +493,23 @@ def fill(
 
     See Also
     --------
+    skyborn.gridfill.gridfill : Modern spherical scalar gap filling
+    skyborn.gridfill.gridfill_vector : Spherical vector wind gap filling
+    skyborn.gridfill.GridFillPlan : Reusable fixed-mask spherical gap-filling plan
     skyborn.gridfill.xarray.fill : Fill xarray DataArrays with automatic coordinate detection
     """
-    if not hasattr(grids, "mask") or not hasattr(grids, "filled"):
-        raise TypeError("grids must be a masked array")
+    if is_xarray_dataarray(grids):
+        resolved_eps, resolved_x_dim, resolved_y_dim = _resolve_xarray_fill_args(
+            grids, xdim, ydim, eps, x_dim, y_dim
+        )
+        resolved_keep_attrs = True if keep_attrs is _UNSET else bool(keep_attrs)
+        from .xarray import fill as _fill_xarray
 
-    if _poisson_fill_grids is _DEFAULT_POISSON_FILL_GRIDS:
-        return _fill_with_mask_corder(
-            grids.data,
-            np.ma.getmaskarray(grids),
-            xdim,
-            ydim,
-            eps,
+        return _fill_xarray(
+            grids,
+            eps=resolved_eps,
+            x_dim=resolved_x_dim,
+            y_dim=resolved_y_dim,
             relax=relax,
             itermax=itermax,
             initzonal=initzonal,
@@ -420,10 +517,53 @@ def fill(
             cyclic=cyclic,
             initial_value=initial_value,
             verbose=verbose,
+            keep_attrs=resolved_keep_attrs,
+        )
+
+    if x_dim is not None or y_dim is not None:
+        raise TypeError(
+            "x_dim and y_dim are only supported for xarray.DataArray inputs; "
+            "pass integer xdim and ydim for NumPy masked arrays."
+        )
+    if keep_attrs is not _UNSET:
+        raise TypeError("keep_attrs is only supported for xarray.DataArray inputs.")
+
+    if not hasattr(grids, "mask") or not hasattr(grids, "filled"):
+        raise TypeError("grids must be a masked array")
+
+    if xdim is None or ydim is None or eps is None:
+        raise TypeError(
+            "fill() missing required arguments for NumPy masked array: "
+            "'xdim', 'ydim', and 'eps'"
+        )
+    if not _is_integer(xdim) or not _is_integer(ydim) or not _is_real_number(eps):
+        raise TypeError(
+            "For NumPy masked arrays, xdim and ydim must be integers and eps must be numeric."
+        )
+
+    xdim_int = int(xdim)
+    ydim_int = int(ydim)
+    eps_float = float(eps)
+    cyclic_bool = False if cyclic is None else bool(cyclic)
+
+    if _poisson_fill_grids is _DEFAULT_POISSON_FILL_GRIDS:
+        return _fill_with_mask_corder(
+            grids.data,
+            np.ma.getmaskarray(grids),
+            xdim_int,
+            ydim_int,
+            eps_float,
+            relax=relax,
+            itermax=itermax,
+            initzonal=initzonal,
+            initzonal_linear=initzonal_linear,
+            cyclic=cyclic_bool,
+            initial_value=initial_value,
+            verbose=verbose,
         )
 
     # Fallback path preserved for callers/tests monkeypatching `_poisson_fill_grids`.
-    grids, info = _prep_data(grids, xdim, ydim)
+    grids, info = _prep_data(grids, xdim_int, ydim_int)
 
     fill_value = 1.0e20
     try:
@@ -436,15 +576,15 @@ def fill(
         grids,
         masks,
         relax,
-        eps,
+        eps_float,
         itermax,
-        1 if cyclic else 0,
+        1 if cyclic_bool else 0,
         1 if initzonal else 0,
         1 if initzonal_linear else 0,
         initial_value,
     )
     grids = _recover_data(grids, info)
-    converged = np.logical_not(resmax > eps)
+    converged = np.logical_not(resmax > eps_float)
 
     if verbose:
         _print_convergence_verbose(converged, niter, resmax)

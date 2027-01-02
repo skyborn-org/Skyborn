@@ -31,10 +31,12 @@
           <img src="../assets/skyborn-tile-icon.svg?v=0.5.2" alt="Skyborn" width="26" height="26" />
         </a>
         <nav class="topbar-nav" aria-label="Primary navigation">
-          <a href="../index.html" class="nav-link hud-label" data-en="HOME" data-zh="首页">HOME</a>
-          <a href="../api.html" class="nav-link hud-label" data-en="API REFERENCE" data-zh="API 参考">API REFERENCE</a>
-          <a href="../tutorials.html" class="nav-link hud-label is-active" data-en="TUTORIALS" data-zh="教程图库">TUTORIALS</a>
-          <a href="../changelog.html" class="nav-link hud-label" data-en="CHANGELOG" data-zh="更新日志">CHANGELOG</a>
+          <!-- NAV:TOPBAR:START -->
+          <a href="../index.html" class="nav-link hud-label" data-i18n="nav.home">HOME</a>
+          <a href="../api.html" class="nav-link hud-label" data-i18n="nav.api">API REFERENCE</a>
+          <a href="../tutorials.html" class="nav-link hud-label is-active" aria-current="page" data-i18n="nav.tutorials">TUTORIALS</a>
+          <a href="../changelog.html" class="nav-link hud-label" data-i18n="nav.changelog">CHANGELOG</a>
+          <!-- NAV:TOPBAR:END -->
         </nav>
       </div>
       <div class="topbar-right">
@@ -71,7 +73,7 @@
 <li><strong><code>shadow_contourf</code> + <code>scatter</code></strong>: Drop-shadow-enhanced trend contours paired with display-space-thinned significance stippling ($p &lt; 0.05$)</li>
 <li><strong><code>gradient_fill_between</code> + <code>add_centered_axes</code></strong>: Smooth clipped gradient uncertainty envelopes alongside dual-panel F480 seasonal moisture transport (<code>Jan</code> vs. <code>Jul</code>) sharing a centered colorbar</li>
 </ol>
-<p>&gt; <strong>Prerequisites</strong>: <code>skyborn</code>, <code>skyborn.plot</code>, <code>xarray</code>, <code>numpy</code>, <code>matplotlib</code>, <code>cartopy</code>, <code>cmaps</code>, and <code>data/</code>.</p>
+<blockquote><p><strong>Prerequisites</strong>: <code>skyborn</code>, <code>skyborn.plot</code>, <code>xarray</code>, <code>numpy</code>, <code>matplotlib</code>, <code>cartopy</code>, <code>cmaps</code>, and <code>data/</code>.</p></blockquote>
 </div>
 <div class="nb-cell">
   <div class="nb-cell__bar">
@@ -150,7 +152,7 @@ print(&quot;All datasets loaded for skyborn.plot gallery.&quot;)
 </div>
 <div class="nb-md">
 <h2>1. Cross-Subplot <code>ref_length_px</code> Calibration (<code>curly_vector</code> &amp; <code>curly_vector_key</code>)</h2>
-<p>When comparing two regional domains with different subplot widths (<code>[1.6, 1.0]</code>), setting <code>ref_magnitude=15.0</code> and <code>ref_length_px=20.0</code> guarantees that a <code>15 m s⁻¹</code> arrow renders with the <strong>exact same pixel length</strong> in both panels.</p>
+<p>When comparing two regional domains with different subplot widths (<code>[1.6, 1.0]</code>), setting <code>ref_magnitude=15.0</code> and <code>ref_length_px=135.0</code> guarantees that a <code>15 m s⁻¹</code> arrow renders with the <strong>exact same pixel length</strong> in both panels.</p>
 </div>
 <div class="nb-cell">
   <div class="nb-cell__bar">
@@ -440,10 +442,14 @@ plt.show()
           <span class="hud-label" data-i18n="foot.copy">SKYBORN V0.5.4 · BSD-3-CLAUSE · SKYBORN-ORG</span>
         </div>
         <div class="footer-links hud-label">
-          <a href="../index.html">HOME</a>
+          <!-- NAV:FOOTER:START -->
+          <a href="../index.html" data-i18n="foot.home">HOME</a>
+          <a href="../api.html" data-i18n="foot.api">API REFERENCE</a>
           <a href="../tutorials.html" data-i18n="foot.tut">TUTORIALS</a>
-          <a href="../api.html" data-i18n="foot.api">API</a>
-          <a href="https://github.com/skyborn-org/skyborn-tutorials/blob/main/04_visualization_and_skyborn_plot/skyborn_plot_gallery.ipynb" target="_blank" rel="noopener noreferrer">SOURCE IPYNB ↗</a>
+          <a href="../changelog.html" data-i18n="foot.chg">CHANGELOG</a>
+          <a href="https://github.com/skyborn-org/Skyborn" target="_blank" rel="noopener noreferrer" data-i18n="foot.github">GITHUB</a>
+          <!-- NAV:FOOTER:END -->
+          <a href="https://github.com/skyborn-org/skyborn-tutorials/blob/main/04_visualization_and_skyborn_plot/skyborn_plot_gallery.ipynb" target="_blank" rel="noopener noreferrer">SOURCE IPYNB <span aria-hidden="true">↗</span></a>
           <a href="#nb-top" data-i18n="foot.top">TOP ↑</a>
         </div>
       </div>

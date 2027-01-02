@@ -10,13 +10,16 @@ integration with the optimized Fortran backend.
 """
 
 import sys
-import warnings
 from importlib import import_module
 from types import ModuleType
+from typing import Any
 
 import numpy as np
 
+from skyborn._xarray_dispatch import is_xarray_dataarray
 from skyborn.windspharm import tools as _windspharm_tools
+
+_UNSET: Any = object()
 
 
 def _load_geostrophic_backend() -> ModuleType:
@@ -147,12 +150,14 @@ def _ensure_south_to_north(
 
 
 def geostrophic_wind(
-    z: np.ndarray,
-    glon: np.ndarray,
-    glat: np.ndarray,
-    dim_order: str,
+    z: np.ndarray | Any,
+    glon: np.ndarray | float | None = None,
+    glat: np.ndarray | bool | None = None,
+    dim_order: str | None = None,
     missing_value: float = -999.0,
-) -> tuple[np.ndarray, np.ndarray]:
+    *,
+    keep_attrs: Any = _UNSET,
+) -> Any:
     """
     Calculate geostrophic wind components from geopotential height.
 
@@ -203,6 +208,63 @@ def geostrophic_wind(
     >>> z4d_alt = np.random.randn(73, 144, 17, 12)  # (lat, lon, level, time)
     >>> ug, vg = geostrophic_wind(z4d_alt, glon, glat, 'yxzt')
     """
+    if is_xarray_dataarray(z):
+        if dim_order is not None:
+            raise TypeError(
+                "For xarray.DataArray inputs, dim_order is detected automatically; "
+                "omit glon, glat, and dim_order."
+            )
+        if glon is not None:
+            if (
+                isinstance(glon, (int, float, np.number))
+                and not isinstance(glon, bool)
+                and (glat is None or isinstance(glat, bool))
+            ):
+                if missing_value != -999.0:
+                    raise TypeError(
+                        "geostrophic_wind() got multiple values for argument 'missing_value'"
+                    )
+                resolved_missing = float(glon)
+                if isinstance(glat, bool):
+                    if keep_attrs is not _UNSET:
+                        raise TypeError(
+                            "geostrophic_wind() got multiple values for argument 'keep_attrs'"
+                        )
+                    resolved_keep_attrs = glat
+                else:
+                    resolved_keep_attrs = (
+                        True if keep_attrs is _UNSET else bool(keep_attrs)
+                    )
+            else:
+                raise TypeError(
+                    "For xarray.DataArray inputs, coordinates are extracted "
+                    "automatically; omit glon, glat, and dim_order."
+                )
+        else:
+            if glat is not None:
+                raise TypeError(
+                    "For xarray.DataArray inputs, glat is extracted automatically; "
+                    "omit glat."
+                )
+            resolved_missing = missing_value
+            resolved_keep_attrs = True if keep_attrs is _UNSET else bool(keep_attrs)
+
+        from .xarray import geostrophic_wind as _geostrophic_wind_xarray
+
+        return _geostrophic_wind_xarray(
+            z, missing_value=resolved_missing, keep_attrs=resolved_keep_attrs
+        )
+
+    if keep_attrs is not _UNSET:
+        raise TypeError("keep_attrs is only supported for xarray.DataArray inputs.")
+    if glon is None or glat is None or dim_order is None:
+        raise TypeError(
+            "geostrophic_wind() missing required arguments for NumPy arrays: "
+            "'glon', 'glat', and 'dim_order'"
+        )
+    if isinstance(glon, (int, float, np.number)) or isinstance(glat, bool):
+        raise TypeError("For NumPy arrays, glon and glat must be 1D coordinate arrays.")
+
     # Auto-detect longitude cyclicity
     cyclic = _is_longitude_cyclic(glon)
     iopt = 1 if cyclic else 0

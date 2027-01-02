@@ -727,29 +727,7 @@ def _liang_python(y1: np.ndarray, y2: np.ndarray, npt: int = 1) -> dict[str, flo
     Q1 = np.sum(R1 * R1)
     b1 = np.sqrt(Q1 * dt / N)
 
-    NI = np.ndarray((4, 4))
-    NI[0, 0] = N * dt / b1**2
-    NI[1, 1] = dt / b1**2 * np.sum(y1 * y1)
-    NI[2, 2] = dt / b1**2 * np.sum(y2 * y2)
-    NI[3, 3] = 3 * dt / b1**4 * np.sum(R1 * R1) - N / b1**2
-    NI[0, 1] = dt / b1**2 * np.sum(y1)
-    NI[0, 2] = dt / b1**2 * np.sum(y2)
-    NI[0, 3] = 2 * dt / b1**3 * np.sum(R1)
-    NI[1, 2] = dt / b1**2 * np.sum(y1 * y2)
-    NI[1, 3] = 2 * dt / b1**3 * np.sum(R1 * y1)
-    NI[2, 3] = 2 * dt / b1**3 * np.sum(R1 * y2)
-
-    NI[1, 0] = NI[0, 1]
-    NI[2, 0] = NI[0, 2]
-    NI[2, 1] = NI[1, 2]
-    NI[3, 0] = NI[0, 3]
-    NI[3, 1] = NI[1, 3]
-    NI[3, 2] = NI[2, 3]
-
-    invNI = np.linalg.pinv(NI)
-    var_a12 = invNI[2, 2]
     T21 = C[0, 1] / C[0, 0] * (-C[1, 0] * dC[0, 0] + C[0, 0] * dC[1, 0]) / detC
-    var_T21 = (C[0, 1] / C[0, 0]) ** 2 * var_a12
 
     dH1_star = a11
     dH1_noise = b1**2 / (2 * C[0, 0])
@@ -864,7 +842,6 @@ def signif_isopersist(
     g2 = ar1_fit_evenly(y2)
     sig1 = np.std(y1)
     sig2 = np.std(y2)
-    n = np.size(y1)
     noise1 = Surrogate(y1).generate(
         "isopersist",
         nsim,

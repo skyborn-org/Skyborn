@@ -21,7 +21,7 @@ __all__ = [
 ]
 
 from importlib import import_module
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 _LAZY_EXPORTS = {
     "lanczos_filter": ("skyborn.calc.filter.lanczos", "lanczos_filter"),
@@ -30,6 +30,15 @@ _LAZY_EXPORTS = {
     "lanczos_bandpass": ("skyborn.calc.filter.lanczos", "lanczos_bandpass"),
     "lanczos_weights": ("skyborn.calc.filter.lanczos", "lanczos_weights"),
 }
+
+if TYPE_CHECKING:
+    from skyborn.calc.filter.lanczos import (
+        lanczos_bandpass as lanczos_bandpass,
+        lanczos_filter as lanczos_filter,
+        lanczos_highpass as lanczos_highpass,
+        lanczos_lowpass as lanczos_lowpass,
+        lanczos_weights as lanczos_weights,
+    )
 
 
 def __getattr__(name: str) -> Any:

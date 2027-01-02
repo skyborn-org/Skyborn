@@ -11,14 +11,15 @@
   var I18N = {
     en: {
       'nav.menu': 'Menu',
+      'nav.home': 'HOME',
       'nav.overview': 'OVERVIEW',
       'nav.ecosystem': 'ECOSYSTEM',
       'nav.architecture': 'ARCHITECTURE',
       'nav.benchmarks': 'BENCHMARKS',
       'nav.code': 'CODE',
       'nav.tutorials': 'TUTORIALS',
-      'nav.api': 'API ↗',
-      'nav.changelog': 'CHANGELOG ↗',
+      'nav.api': 'API REFERENCE',
+      'nav.changelog': 'CHANGELOG',
       'nav.getit': 'GET IT',
       'eye.skyborn': '01 / SKYBORN',
       'eye.skybornMeta': 'PURE PYTHON + PURE RUST · V0.5.4',
@@ -46,7 +47,7 @@
       'eco.c3Title': 'skyborn-plot',
       'eco.c3Desc': 'Pure-Rust <code>_plot_rs</code> vector &amp; contour geometry engine powering NCL-style <code>curly_vector</code> (<code>color_along_curve</code>, <code>avoid_overlap</code>, <code>cyclic</code>/<code>polar</code>), <code>curly_vector_key</code>, <code>arrow_contour</code>, <code>shadow_contourf</code>, isotropic &amp; global-pattern <code>scatter</code> stippling, and <code>gradient_fill_between</code>.',
       'eco.c4Title': 'Interp &amp; GridFill',
-      'eco.c4Desc': '<code>BilinearRegridder</code>, <code>ConservativeRegridder</code>, <code>NearestRegridder</code>, WRF curvilinear remapping (<code>rcm2points</code> / <code>rcm2rgrid</code>), hybrid-sigma levels, and Poisson / spectral gap filling.',
+      'eco.c4Desc': '<code>BilinearRegridder</code>, <code>ConservativeRegridder</code>, <code>NearestRegridder</code>, WRF curvilinear remapping (<code>rcm2points</code> / <code>rcm2rgrid</code>), hybrid-sigma levels, and unified <code>skyborn.gridfill</code> (<code>gridfill</code>, <code>gridfill_vector</code>, <code>GridFillPlan</code>, <code>SphericalPlan</code>, <code>fill</code>).',
       'eco.c5Title': 'Attribution &amp; Causality',
       'eco.c5Desc': 'Regularized Optimal Fingerprinting (<code>skyborn.ROF</code>), emergent constraint PDFs, Granger &amp; Liang–Kleeman information flow with AR(1) / phase-randomized surrogates, and climate index regressions.',
       'eco.c6Title': 'Optional [cdo] &amp; [grib]',
@@ -103,9 +104,11 @@
       'get.chgBtn': 'CHANGELOG →',
       'get.repoBtn': 'GITHUB REPO ↗',
       'foot.copy': 'SKYBORN V0.5.4 · BSD-3-CLAUSE · SKYBORN-ORG',
-      'foot.api': 'API',
+      'foot.home': 'HOME',
+      'foot.api': 'API REFERENCE',
       'foot.tut': 'TUTORIALS',
       'foot.chg': 'CHANGELOG',
+      'foot.github': 'GITHUB',
       'foot.issues': 'ISSUES',
       'foot.top': 'TOP ↑',
       /* Subpages */
@@ -136,14 +139,15 @@
     },
     zh: {
       'nav.menu': '菜单',
+      'nav.home': '首页',
       'nav.overview': '概览',
       'nav.ecosystem': '生态架构',
       'nav.architecture': '内核流水线',
       'nav.benchmarks': '性能基准',
       'nav.code': '代码示例',
       'nav.tutorials': '教程图库',
-      'nav.api': 'API 文档 ↗',
-      'nav.changelog': '更新日志 ↗',
+      'nav.api': 'API 参考',
+      'nav.changelog': '更新日志',
       'nav.getit': '快速安装',
       'eye.skyborn': '01 / SKYBORN',
       'eye.skybornMeta': '纯 PYTHON 编排 + 纯 RUST 内核 · V0.5.4',
@@ -171,7 +175,7 @@
       'eco.c3Title': 'skyborn-plot',
       'eco.c3Desc': '纯 Rust <code>_plot_rs</code> 矢量与等值线几何引擎：支持 NCL 风格 <code>curly_vector</code>（连续着色、防重叠、周期经度与极坐标）、<code>curly_vector_key</code>、箭头等值线 <code>arrow_contour</code>、阴影填充、各向同性与全局晶格 <code>scatter</code> 打点及渐变填色。',
       'eco.c4Title': '网格插值与缺测填充',
-      'eco.c4Desc': '提供双线性/守恒/最近邻重网格类、WRF 曲线网格插值（<code>rcm2points</code> / <code>rcm2rgrid</code>）、混合垂直层转换以及物理一致的 Poisson 与球谐缺测填充。',
+      'eco.c4Desc': '提供双线性/守恒/最近邻重网格类、WRF 曲线网格插值（<code>rcm2points</code> / <code>rcm2rgrid</code>）、混合垂直层转换以及统一 <code>skyborn.gridfill</code>（<code>gridfill</code>、<code>gridfill_vector</code>、<code>GridFillPlan</code>、<code>SphericalPlan</code>、<code>fill</code>）。',
       'eco.c5Title': '归因分析与因果推断',
       'eco.c5Desc': '集成最优指纹归因（<code>skyborn.ROF</code>）、涌现约束（Emergent Constraints）、Granger 与 Liang–Kleeman 信息流因果及气候指数空间回归。',
       'eco.c6Title': '可选 [cdo] 与 [grib]',
@@ -228,9 +232,11 @@
       'get.chgBtn': '更新日志 →',
       'get.repoBtn': 'GITHUB 仓库 ↗',
       'foot.copy': 'SKYBORN V0.5.4 · BSD-3-CLAUSE · SKYBORN-ORG',
-      'foot.api': 'API 文档',
-      'foot.tut': '教程中心',
+      'foot.home': '首页',
+      'foot.api': 'API 参考',
+      'foot.tut': '教程图库',
       'foot.chg': '更新日志',
+      'foot.github': 'GITHUB',
       'foot.issues': '问题反馈',
       'foot.top': '顶部 ↑',
       /* Subpages */
@@ -340,7 +346,7 @@
     },
     plot: {
       en: {
-        cmd: 'from skyborn.plot import curly_vector, curly_vector_key\ncv = curly_vector(ds, x="lon", y="lat", u="u", v="v",\n    ax=ax, transform=ccrs.PlateCarree(),\n    density=0.9, ref_magnitude=25.0, ref_length=0.1)\ncurly_vector_key(cv, ax=ax, label="25 m/s")',
+        cmd: 'from skyborn.plot import curly_vector, curly_vector_key\ncv = curly_vector(ds, x="lon", y="lat", u="u", v="v",\n    ax=ax, transform=ccrs.PlateCarree(),\n    density=0.9, ref_magnitude=25.0, ref_length=0.1)\ncurly_vector_key(cv, ax=ax, U=25.0, label="25 m/s")',
         out: '✓ Rust-traced curved streamline glyphs\n✓ Cross-panel ref_length_px scaling + Cartopy wrap',
         title: 'skyborn.plot · NCL Curly Vector',
         m1k: 'Contour Arrows', m1v: '24.80× faster',
@@ -350,7 +356,7 @@
         note: 'Backed by skyborn-plot (_plot_rs) · color_along_curve, avoid_overlap & Cartopy native'
       },
       zh: {
-        cmd: 'from skyborn.plot import curly_vector, curly_vector_key\ncv = curly_vector(ds, x="lon", y="lat", u="u", v="v",\n    ax=ax, transform=ccrs.PlateCarree(),\n    density=0.9, ref_magnitude=25.0, ref_length=0.1)\ncurly_vector_key(cv, ax=ax, label="25 m/s")',
+        cmd: 'from skyborn.plot import curly_vector, curly_vector_key\ncv = curly_vector(ds, x="lon", y="lat", u="u", v="v",\n    ax=ax, transform=ccrs.PlateCarree(),\n    density=0.9, ref_magnitude=25.0, ref_length=0.1)\ncurly_vector_key(cv, ax=ax, U=25.0, label="25 m/s")',
         out: '✓ Rust 批量流线积分与候选题点抽稀\n✓ 支持跨子图 ref_length_px 统一比例尺与 Cartopy',
         title: 'skyborn.plot · NCL 弯曲矢量',
         m1k: '等值线箭头核', m1v: '提速 24.80×',
@@ -434,10 +440,11 @@
         '',
         'fig = plt.figure(figsize=(10, 5.5))',
         'ax = fig.add_subplot(1, 1, 1, projection=ccrs.Robinson(central_longitude=180))',
+        'ax.set_global()',
         '',
         'cv = curly_vector(ds, x="lon", y="lat", u="u_div", v="v_div", ax=ax,',
         '    transform=ccrs.PlateCarree(), density=0.9, ref_magnitude=6.0, ref_length=0.1)',
-        'curly_vector_key(cv, ax=ax, label="6 m s$^{-1}$", loc="upper right")',
+        'curly_vector_key(cv, ax=ax, U=6.0, label="6 m s$^{-1}$", loc="upper right")',
         '',
         'cs = arrow_contour(ax, lon, lat, psi * 1e-6, levels=[-40, -20, 20, 40], transform=ccrs.PlateCarree())',
         'arrow_contour_clabel(cs, inline=True, fontsize=8)',
@@ -449,11 +456,12 @@
     interp: {
       code: [
         'import xarray as xr',
-        'from skyborn.gridfill.xarray import fill',
+        'from skyborn.gridfill import GridFillPlan, SphericalPlan',
+        'from skyborn.gridfill.xarray import gridfill',
         'from skyborn.interp import Grid, ConservativeRegridder, interp_hybrid_to_pressure',
         '',
-        '# Physically consistent Poisson gap filling on xarray DataArray',
-        'sst_filled = fill(sst_with_gaps, eps=1e-4, cyclic=True)',
+        '# Physically consistent spherical gap filling on xarray DataArray',
+        'sst_filled = gridfill(sst_with_gaps, method="harmonic")',
         '',
         '# Conservative area-weighted regridding between regular grids',
         'src = Grid(lon_src, lat_src)',
@@ -464,8 +472,8 @@
         '# Hybrid-sigma to pressure interpolation',
         'temp_pl = interp_hybrid_to_pressure(temp_ml, ps, hyam, hybm, new_levels=[850, 500, 200])'
       ].join('\n'),
-      footEn: 'Includes Poisson and SphericalPlan gap filling, bilinear/conservative/nearest regridding, hybrid-pressure remapping, and WRF curvilinear helpers.',
-      footZh: '涵盖 Poisson 与球谐缺测填充、双线性/守恒/最近邻重网格、模式混合层转气压层及 WRF 曲线网格插值。'
+      footEn: 'Includes unified skyborn.gridfill (gridfill, gridfill_vector, GridFillPlan, SphericalPlan, and legacy fill), bilinear/conservative/nearest regridding, hybrid-pressure remapping, and WRF curvilinear helpers.',
+      footZh: '涵盖统一 skyborn.gridfill（gridfill、gridfill_vector、GridFillPlan、SphericalPlan 与传统 fill）、双线性/守恒/最近邻重网格、模式混合层转气压层及 WRF 曲线网格插值。'
     },
     thermo: {
       code: [
@@ -1157,6 +1165,11 @@
     for (var n = 0; n < navLinks.length; n++) {
       var isMatch = navLinks[n].getAttribute('data-section') === SECTIONS[activeIdx].id;
       navLinks[n].classList.toggle('is-active', isMatch);
+      if (isMatch) {
+        navLinks[n].setAttribute('aria-current', 'location');
+      } else {
+        navLinks[n].removeAttribute('aria-current');
+      }
     }
 
     for (var b = 0; b < rulerState.anchorBtns.length; b++) {

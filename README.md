@@ -77,7 +77,7 @@ Skyborn provides high-throughput spatial trend calculation, multidimensional Man
 
 ### Skyborn Gridfill Submodule
 
-`skyborn.gridfill` provides physically consistent Poisson and spectral spherical-harmonic (`SphericalPlan`) gap filling for gridded atmospheric and oceanic datasets:
+`skyborn.gridfill` is the primary gap-filling namespace in Skyborn, providing spherical scalar/vector PDE and spectral gap filling (`gridfill`, `gridfill_vector`, `GridFillPlan`, `GridFillInfo`), low-level Rust backend plan classes (`SphericalPlan`, `ReducedPlan`), legacy planar Poisson relaxation (`fill`), and coordinate-aware `skyborn.gridfill.xarray` helpers for gridded atmospheric and oceanic datasets:
 
 ![Gridfill Missing Data Interpolation](https://raw.githubusercontent.com/skyborn-org/Skyborn/main/docs/source/images/gridfill_demo_result_readme.png)
 
@@ -96,6 +96,7 @@ from skyborn.plot import curly_vector
 
 fig = plt.figure(figsize=(12, 6))
 ax = plt.axes(projection=ccrs.Robinson(central_longitude=180))
+ax.set_global()
 
 curly_vector(
     ds,
@@ -116,7 +117,6 @@ curly_vector(
     ref_length=0.1,
 )
 ax.coastlines()
-ax.set_global()
 ```
 
 ## Pure-Rust Performance Highlights

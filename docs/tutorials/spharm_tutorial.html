@@ -31,10 +31,12 @@
           <img src="../assets/skyborn-tile-icon.svg?v=0.5.2" alt="Skyborn" width="26" height="26" />
         </a>
         <nav class="topbar-nav" aria-label="Primary navigation">
-          <a href="../index.html" class="nav-link hud-label" data-en="HOME" data-zh="首页">HOME</a>
-          <a href="../api.html" class="nav-link hud-label" data-en="API REFERENCE" data-zh="API 参考">API REFERENCE</a>
-          <a href="../tutorials.html" class="nav-link hud-label is-active" data-en="TUTORIALS" data-zh="教程图库">TUTORIALS</a>
-          <a href="../changelog.html" class="nav-link hud-label" data-en="CHANGELOG" data-zh="更新日志">CHANGELOG</a>
+          <!-- NAV:TOPBAR:START -->
+          <a href="../index.html" class="nav-link hud-label" data-i18n="nav.home">HOME</a>
+          <a href="../api.html" class="nav-link hud-label" data-i18n="nav.api">API REFERENCE</a>
+          <a href="../tutorials.html" class="nav-link hud-label is-active" aria-current="page" data-i18n="nav.tutorials">TUTORIALS</a>
+          <a href="../changelog.html" class="nav-link hud-label" data-i18n="nav.changelog">CHANGELOG</a>
+          <!-- NAV:TOPBAR:END -->
         </nav>
       </div>
       <div class="topbar-right">
@@ -75,7 +77,7 @@
 <li><strong>Arbitrary-point spectral interpolation (<code>specintrp</code>, <code>legendre</code>)</strong> onto an icosahedral geodesic mesh (<code>getgeodesicpts</code>)</li>
 <li><strong>Packed Reduced Gaussian Grid transforms (<code>ReducedGaussianTransform</code>)</strong> without rectangular array padding</li>
 </ol>
-<p>&gt; <strong>Prerequisites</strong>: <code>skyborn</code>, <code>xarray</code>, <code>numpy</code>, <code>matplotlib</code>, <code>cartopy</code>, <code>cmaps</code>, and the sample NetCDF files under <code>data/</code>.</p>
+<blockquote><p><strong>Prerequisites</strong>: <code>skyborn</code>, <code>xarray</code>, <code>numpy</code>, <code>matplotlib</code>, <code>cartopy</code>, <code>cmaps</code>, and the sample NetCDF files under <code>data/</code>.</p></blockquote>
 </div>
 <div class="nb-md">
 <h2>1. Setup and Publication Styling</h2>
@@ -656,10 +658,14 @@ Reduced Gaussian batch round-trip max |error|: 9.16e-02</code></pre>
           <span class="hud-label" data-i18n="foot.copy">SKYBORN V0.5.4 · BSD-3-CLAUSE · SKYBORN-ORG</span>
         </div>
         <div class="footer-links hud-label">
-          <a href="../index.html">HOME</a>
+          <!-- NAV:FOOTER:START -->
+          <a href="../index.html" data-i18n="foot.home">HOME</a>
+          <a href="../api.html" data-i18n="foot.api">API REFERENCE</a>
           <a href="../tutorials.html" data-i18n="foot.tut">TUTORIALS</a>
-          <a href="../api.html" data-i18n="foot.api">API</a>
-          <a href="https://github.com/skyborn-org/skyborn-tutorials/blob/main/01_circulation_and_windspharm/spharm_tutorial.ipynb" target="_blank" rel="noopener noreferrer">SOURCE IPYNB ↗</a>
+          <a href="../changelog.html" data-i18n="foot.chg">CHANGELOG</a>
+          <a href="https://github.com/skyborn-org/Skyborn" target="_blank" rel="noopener noreferrer" data-i18n="foot.github">GITHUB</a>
+          <!-- NAV:FOOTER:END -->
+          <a href="https://github.com/skyborn-org/skyborn-tutorials/blob/main/01_circulation_and_windspharm/spharm_tutorial.ipynb" target="_blank" rel="noopener noreferrer">SOURCE IPYNB <span aria-hidden="true">↗</span></a>
           <a href="#nb-top" data-i18n="foot.top">TOP ↑</a>
         </div>
       </div>
