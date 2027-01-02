@@ -382,7 +382,7 @@ class NearestRegridder(Regridder):
                 f"Expected field shape {self.source.shape}, got {field_arr.shape[-2:]}"
             )
 
-        if _native_nearest_regrid_apply is not None:
+        if _native_nearest_regrid_apply is not None and not field_arr.dtype.hasobject:
             return _native_nearest_regrid_apply(
                 field_arr,
                 self.indices,
