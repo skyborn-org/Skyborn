@@ -59,8 +59,9 @@ def _wrap_xarray_result(
     template: xr.DataArray,
     values: np.ndarray,
     *,
-    units: str,
-    long_name: str,
+    units: str = "",
+    long_name: str = "",
+    attrs: dict[str, str] | None = None,
 ) -> xr.DataArray:
     """Preserve xarray metadata for a 2D convective grid result field."""
     dims = list(template.dims[-2:])
@@ -72,5 +73,7 @@ def _wrap_xarray_result(
         values,
         dims=dims or ["y", "x"],
         coords=coords,
-        attrs={"units": units, "long_name": long_name},
+        attrs=dict(attrs)
+        if attrs is not None
+        else {"units": units, "long_name": long_name},
     )
