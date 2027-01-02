@@ -284,6 +284,12 @@ def trop_wmo(
         Value to use for missing data (default: -999.0 for NumPy arrays, np.nan for xarray.DataArray)
     check_pressure_order : bool, default True
         Whether to check and enforce ascending pressure order along the level dimension
+    keep_attrs : bool, optional
+        Whether to preserve input ``xarray.DataArray`` metadata attributes on
+        returned xarray outputs (defaults to ``True`` for xarray inputs).
+    auto_sort_levels : bool, optional
+        When ``True`` for ``xarray.DataArray`` inputs, automatically sort pressure
+        levels into ascending order before computing the WMO tropopause.
 
     Returns
     -------

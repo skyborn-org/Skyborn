@@ -111,6 +111,26 @@ def gridfill(data: Any, **kwargs: Any) -> Any:
     :func:`skyborn.gridfill.xarray.gridfill` (preserving coordinates,
     dimension order, and attributes) and routes NumPy array inputs to
     :func:`skybornspharm.gridfill`.
+
+    Parameters
+    ----------
+    data : numpy.ndarray or xarray.DataArray
+        Global scalar field containing missing values (NaN, masked values, or
+        locations specified by ``mask``). Supports regular, Gaussian, and
+        (for NumPy inputs) packed reduced Gaussian grids.
+    **kwargs : Any
+        Solver and grid options forwarded to :func:`skybornspharm.gridfill`
+        or :func:`skyborn.gridfill.xarray.gridfill`, including ``mask``,
+        ``gridtype``, ``lat``, ``pl``, ``rsphere``, ``method``, ``init``,
+        ``tol``, ``max_iter``, ``relax``, ``ntrunc``, ``spectral_reg``,
+        ``layout``, ``lat_order``, ``precision``, ``return_info``, ``plan``,
+        and (for xarray inputs) ``x_dim``, ``y_dim``, and ``keep_attrs``.
+
+    Returns
+    -------
+    numpy.ndarray or xarray.DataArray or tuple
+        Filled scalar field matching the input type, or ``(filled, info)`` with
+        :class:`GridFillInfo` when ``return_info=True``.
     """
     if is_xarray_dataarray(data):
         reject_unsupported_kwargs(
@@ -149,6 +169,27 @@ def gridfill_vector(u: Any, v: Any, **kwargs: Any) -> Any:
     :func:`skyborn.gridfill.xarray.gridfill_vector` (preserving coordinates,
     dimension order, and attributes) and routes NumPy array inputs to
     :func:`skybornspharm.gridfill_vector`.
+
+    Parameters
+    ----------
+    u, v : numpy.ndarray or xarray.DataArray
+        Paired zonal and meridional wind components containing missing values.
+        Both inputs must have matching shapes and types.
+    **kwargs : Any
+        Solver and grid options forwarded to :func:`skybornspharm.gridfill_vector`
+        or :func:`skyborn.gridfill.xarray.gridfill_vector`, including ``mask``,
+        ``mask_u``, ``mask_v``, ``gridtype``, ``lat``, ``pl``, ``rsphere``,
+        ``method``, ``init``, ``tol``, ``max_iter``, ``relax``, ``ntrunc``,
+        ``spectral_reg``, ``vector_mode``, ``layout``, ``lat_order``,
+        ``precision``, ``return_info``, ``plan``, and (for xarray inputs)
+        ``x_dim``, ``y_dim``, and ``keep_attrs``.
+
+    Returns
+    -------
+    tuple
+        ``(u_filled, v_filled)`` matching the input type, or
+        ``(u_filled, v_filled, info)`` with :class:`GridFillInfo` when
+        ``return_info=True``.
     """
     if any_xarray_dataarray(u, v):
         validate_all_xarray_dataarrays("gridfill_vector", {"u": u, "v": v})

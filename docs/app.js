@@ -122,6 +122,14 @@
       'api.lead': 'Authoritative reference for every public namespace in skyborn 0.5.4.',
       'api.filterLabel': 'FILTER API',
       'api.filterPlaceholder': 'Filter symbols or parameters (e.g. curly, ref_length_px, CAPE)...',
+      'api.filterAriaLabel': 'Filter API symbols or parameters',
+      'api.expandAll': 'EXPAND ALL',
+      'api.collapseAll': 'COLLAPSE ALL',
+      'api.filterStatusAll': '{total} SYMBOLS',
+      'api.filterStatusMatch': 'SHOWING {visible} OF {total} SYMBOLS',
+      'api.copyLink': 'COPY LINK',
+      'api.linkCopied': 'LINK COPIED',
+      'api.copyLinkAria': 'Copy link to {name}',
       'api.emptyTitle': 'No matching API symbols',
       'api.emptyHint': 'Try a module name, function name, or parameter keyword, or clear the filter to restore all symbols.',
       'api.clearFilter': 'CLEAR FILTER',
@@ -264,6 +272,14 @@
       'api.lead': 'Skyborn 0.5.4 全部公开模块、类与函数签名速查。',
       'api.filterLabel': '筛选 API',
       'api.filterPlaceholder': '按符号或参数筛选（如 curly、ref_length_px、CAPE）...',
+      'api.filterAriaLabel': '筛选 API 符号或参数',
+      'api.expandAll': '全部展开',
+      'api.collapseAll': '全部折叠',
+      'api.filterStatusAll': '共 {total} 个符号',
+      'api.filterStatusMatch': '显示 {visible} / {total} 个符号',
+      'api.copyLink': '复制链接',
+      'api.linkCopied': '已复制链接',
+      'api.copyLinkAria': '复制 {name} 的链接',
       'api.emptyTitle': '未找到匹配的 API 符号',
       'api.emptyHint': '请尝试输入模块名、函数名或参数关键字，或清除筛选以恢复全部符号。',
       'api.clearFilter': '清除筛选',
@@ -1123,10 +1139,19 @@
       }
     }
 
+    var ariaNodes = document.querySelectorAll('[data-i18n-aria-label]');
+    for (var a = 0; a < ariaNodes.length; a++) {
+      var ariaKey = ariaNodes[a].getAttribute('data-i18n-aria-label');
+      if (dict[ariaKey] !== undefined) {
+        ariaNodes[a].setAttribute('aria-label', dict[ariaKey]);
+      }
+    }
+
     renderMarquee();
     renderStage(state.stageIdx, false);
     setStagePaused(state.stagePaused);
     renderCodeTab(state.tab);
+    updateApiUiLanguage();
     updateRulerLabelsLanguage();
     syncLanguageMetadata();
   }
@@ -1354,6 +1379,16 @@
       if (!el) {
         continue;
       }
+      var isHidden = el.classList.contains('is-hidden');
+      if (rulerState.sectionMarks[i]) {
+        rulerState.sectionMarks[i].classList.toggle('is-hidden', isHidden);
+      }
+      if (rulerState.anchorBtns[i]) {
+        rulerState.anchorBtns[i].classList.toggle('is-hidden', isHidden);
+      }
+      if (isHidden) {
+        continue;
+      }
       var pct = Math.max(0, Math.min(1, (el.offsetTop - 96) / maxScroll));
       if (rulerState.sectionMarks[i]) {
         rulerState.sectionMarks[i].style.top = (pct * 100 * rulerState.currentPxPerPct).toFixed(1) + 'px';
@@ -1372,7 +1407,7 @@
     var activeIdx = 0;
     for (var i = 0; i < SECTIONS.length; i++) {
       var el = document.getElementById(SECTIONS[i].id);
-      if (el && el.offsetTop <= marker) {
+      if (el && !el.classList.contains('is-hidden') && el.offsetTop <= marker) {
         activeIdx = i;
       }
     }
@@ -1718,10 +1753,79 @@
     }
   }
 
+  var apiUiState = {
+    expanded: false,
+    totalCount: 0,
+    visibleCount: 0,
+    hasQuery: false
+  };
+
+  function updateApiUiLanguage() {
+    var dict = I18N[state.lang] || I18N.en;
+    var toggleBtn = document.getElementById('api-expand-toggle');
+    if (toggleBtn) {
+      var key = apiUiState.expanded ? 'api.collapseAll' : 'api.expandAll';
+      toggleBtn.setAttribute('data-i18n', key);
+      toggleBtn.textContent = dict[key] || (apiUiState.expanded ? 'COLLAPSE ALL' : 'EXPAND ALL');
+      toggleBtn.setAttribute('aria-expanded', apiUiState.expanded ? 'true' : 'false');
+    }
+
+    var statusEl = document.getElementById('api-filter-status');
+    if (statusEl && apiUiState.totalCount > 0) {
+      var tpl = apiUiState.hasQuery
+        ? (dict['api.filterStatusMatch'] || 'SHOWING {visible} OF {total} SYMBOLS')
+        : (dict['api.filterStatusAll'] || '{total} SYMBOLS');
+      statusEl.textContent = tpl
+        .replace('{visible}', String(apiUiState.visibleCount))
+        .replace('{total}', String(apiUiState.totalCount));
+    }
+
+    var permBtns = document.querySelectorAll('.api-permalink-btn[data-permalink-name]');
+    var ariaTpl = dict['api.copyLinkAria'] || 'Copy link to {name}';
+    for (var i = 0; i < permBtns.length; i++) {
+      var symName = permBtns[i].getAttribute('data-permalink-name') || '';
+      permBtns[i].setAttribute('aria-label', ariaTpl.replace('{name}', symName));
+    }
+  }
+
+  function copyPermalinkWithFeedback(btn, entryId) {
+    if (!btn || !entryId) {
+      return;
+    }
+    var baseUrl = window.location.href.split('#')[0];
+    var fullUrl = baseUrl + '#' + entryId;
+    try {
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState(null, '', '#' + entryId);
+      }
+    } catch (e) {}
+
+    var dict = I18N[state.lang] || I18N.en;
+    var copiedLabel = dict['api.linkCopied'] || 'LINK COPIED';
+    function flash() {
+      btn.textContent = copiedLabel;
+      btn.classList.add('is-copied');
+      window.setTimeout(function () {
+        var currDict = I18N[state.lang] || I18N.en;
+        btn.textContent = currDict['api.copyLink'] || 'COPY LINK';
+        btn.classList.remove('is-copied');
+      }, 1400);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(fullUrl).then(flash, flash);
+    } else {
+      flash();
+    }
+  }
+
   function bindApiFilter() {
     var input = document.getElementById('api-filter');
     var toggleBtn = document.getElementById('api-expand-toggle');
     var entries = document.querySelectorAll('.api-entry');
+    apiUiState.totalCount = entries.length;
+    apiUiState.visibleCount = entries.length;
+    apiUiState.hasQuery = false;
+
     for (var e = 0; e < entries.length; e++) {
       (function (entry) {
         entry.addEventListener('toggle', function () {
@@ -1735,16 +1839,26 @@
       })(entries[e]);
     }
 
+    var permBtns = document.querySelectorAll('.api-permalink-btn[data-permalink-id]');
+    for (var p = 0; p < permBtns.length; p++) {
+      (function (btn) {
+        btn.addEventListener('click', function (ev) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          copyPermalinkWithFeedback(btn, btn.getAttribute('data-permalink-id'));
+        });
+      })(permBtns[p]);
+    }
+
     if (toggleBtn) {
-      var expanded = false;
+      apiUiState.expanded = false;
       toggleBtn.setAttribute('aria-expanded', 'false');
       toggleBtn.addEventListener('click', function () {
-        expanded = !expanded;
+        apiUiState.expanded = !apiUiState.expanded;
         for (var i = 0; i < entries.length; i++) {
-          entries[i].open = expanded;
+          entries[i].open = apiUiState.expanded;
         }
-        toggleBtn.textContent = expanded ? 'COLLAPSE ALL' : 'EXPAND ALL';
-        toggleBtn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+        updateApiUiLanguage();
         syncScrollableRegions(document);
         window.requestAnimationFrame(function () {
           syncScrollableRegions(document);
@@ -1754,9 +1868,6 @@
       });
     }
 
-    if (!input) {
-      return;
-    }
     var emptyState = document.getElementById('api-empty-state');
     var clearBtn = document.getElementById('api-clear-filter');
     var filterAnnounceTimer = 0;
@@ -1789,7 +1900,7 @@
     }
 
     function applyFilter() {
-      var q = input.value.trim().toLowerCase();
+      var q = input ? input.value.trim().toLowerCase() : '';
       var cards = document.querySelectorAll('.api-card:not(#api-empty-state)');
       var visibleCards = 0;
       var visibleEntries = 0;
@@ -1827,24 +1938,95 @@
           visibleCards++;
         }
       }
+
+      var sectionBands = document.querySelectorAll('section.section-band');
+      for (var s = 0; s < sectionBands.length; s++) {
+        var sec = sectionBands[s];
+        var secCards = sec.querySelectorAll('.api-card:not(#api-empty-state)');
+        if (secCards.length === 0) {
+          continue;
+        }
+        var secHasVisible = false;
+        for (var c = 0; c < secCards.length; c++) {
+          if (!secCards[c].classList.contains('is-hidden')) {
+            secHasVisible = true;
+            break;
+          }
+        }
+        sec.classList.toggle('is-hidden', !secHasVisible);
+      }
+
       if (emptyState) {
         emptyState.hidden = !(q !== '' && visibleCards === 0);
       }
+      apiUiState.hasQuery = q !== '';
+      apiUiState.visibleCount = visibleEntries;
+      updateApiUiLanguage();
       scheduleFilterAnnouncement(q, visibleEntries);
       syncScrollableRegions(document);
       updateSectionMarks();
       updateRuler();
     }
 
-    input.addEventListener('input', applyFilter);
-    input.addEventListener('search', applyFilter);
+    function handleApiHashNavigation(scrollBehavior) {
+      var rawHash = window.location.hash;
+      if (!rawHash || rawHash.length < 2) {
+        return;
+      }
+      var targetId = rawHash.slice(1);
+      try {
+        targetId = decodeURIComponent(targetId);
+      } catch (err) {}
+      var target = document.getElementById(targetId);
+      if (!target) {
+        return;
+      }
 
-    if (clearBtn) {
+      var enclosingCard = target.closest ? target.closest('.api-card') : null;
+      var enclosingSec = target.closest ? target.closest('section.section-band') : null;
+      var targetHidden = target.classList.contains('is-hidden') ||
+        (enclosingCard && enclosingCard.classList.contains('is-hidden')) ||
+        (enclosingSec && enclosingSec.classList.contains('is-hidden'));
+
+      if (targetHidden && input && input.value.trim() !== '') {
+        input.value = '';
+        applyFilter();
+      }
+
+      if (target.classList.contains('api-entry')) {
+        target.open = true;
+      }
+
+      syncScrollableRegions(target);
+      updateSectionMarks();
+      updateRuler();
+      window.requestAnimationFrame(function () {
+        target.scrollIntoView({ behavior: scrollBehavior || 'auto', block: 'start' });
+        updateSectionMarks();
+        updateRuler();
+      });
+    }
+
+    updateApiUiLanguage();
+
+    if (input) {
+      input.addEventListener('input', applyFilter);
+      input.addEventListener('search', applyFilter);
+    }
+
+    if (clearBtn && input) {
       clearBtn.addEventListener('click', function () {
         input.value = '';
         applyFilter();
         input.focus();
       });
+    }
+
+    if (entries.length > 0) {
+      window.addEventListener('hashchange', function () {
+        handleApiHashNavigation('smooth');
+      });
+      handleApiHashNavigation('instant');
     }
   }
 

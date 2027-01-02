@@ -270,6 +270,9 @@ def geostrophic_wind(
         Example: 'tzyx' for (time, level, lat, lon)
     missing_value : float, optional
         Missing value identifier (default: -999.0 for NumPy arrays, np.nan for xarray.DataArray)
+    keep_attrs : bool, optional
+        Whether to preserve input ``xarray.DataArray`` attributes on the returned
+        xarray wind components (defaults to ``True`` for xarray inputs).
 
     Returns
     -------

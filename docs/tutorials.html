@@ -125,10 +125,10 @@
               <div class="tut-cell__body">
                 <div class="cell-top">
                   <span class="cell-badge">04 · GRIDFILL</span>
-                  <span class="cell-num hud-label">6 CELLS · POISSON</span>
+                  <span class="cell-num hud-label">8 CELLS · POISSON &amp; SPHERICAL</span>
                 </div>
                 <h2 id="tut-title-gridfill" class="cell-title"><a class="tut-title-link" href="tutorials/gridfill_tutorial.html" data-en="Poisson &amp; Spectral GridFill Workflows" data-zh="Poisson 与球谐缺测网格填充">Poisson &amp; Spectral GridFill Workflows</a></h2>
-                <p class="cell-desc" data-en="Reconstructs masked wind and GPCP precipitation swath gaps using skyborn.gridfill.xarray, paired with convergence diagnostics and reconstructed curly-vector fields." data-zh="演示利用 skyborn.gridfill.xarray 修复风场与 GPCP 降水缺测条带，包含收敛校验与重构风场矢量检验。">Reconstructs masked wind and GPCP precipitation swath gaps using skyborn.gridfill.xarray, paired with convergence diagnostics and reconstructed curly-vector fields.</p>
+                <p class="cell-desc" data-en="Reconstructs masked wind and GPCP precipitation swath gaps using both legacy Poisson fill and unified spherical/spectral skyborn.gridfill (gridfill, gridfill_vector, GridFillPlan), paired with convergence diagnostics and curly-vector fields." data-zh="演示利用传统 Poisson fill 与统一球面/谱方法 skyborn.gridfill（gridfill、gridfill_vector、GridFillPlan）修复风场与 GPCP 降水缺测条带，包含收敛校验与重构风场矢量检验。">Reconstructs masked wind and GPCP precipitation swath gaps using both legacy Poisson fill and unified spherical/spectral skyborn.gridfill (gridfill, gridfill_vector, GridFillPlan), paired with convergence diagnostics and curly-vector fields.</p>
                 <a class="cell-link" href="tutorials/gridfill_tutorial.html" aria-labelledby="tut-link-gridfill-label tut-title-gridfill"><span id="tut-link-gridfill-label" data-i18n="tutpage.readTutorial">READ INTERACTIVE TUTORIAL →</span></a>
               </div>
             </article>
@@ -171,31 +171,31 @@
       <div class="rail">
         <div class="rail-ticks" aria-hidden="true"><span class="tick tick--left"></span><span class="tick tick--right"></span></div>
         <div class="eyebrow-bar">
-          <h2 class="eyebrow-bar__left hud-label">FEATURED FIGURES</h2>
-          <span class="eyebrow-bar__right hud-label">REGRIDDING · ARROW CONTOURS · ROSSBY WAVE SOURCE · GRADIENT FILLS</span>
+          <h2 class="eyebrow-bar__left hud-label" data-en="FEATURED FIGURES" data-zh="精选图库">FEATURED FIGURES</h2>
+          <span class="eyebrow-bar__right hud-label" data-en="REGRIDDING · ARROW CONTOURS · ROSSBY WAVE SOURCE · GRADIENT FILLS" data-zh="谱重网格 · 箭头等值线 · Rossby 波源 · 渐变填充">REGRIDDING · ARROW CONTOURS · ROSSBY WAVE SOURCE · GRADIENT FILLS</span>
         </div>
         <div class="section-body">
           <div class="split-grid">
             <figure class="plate-frame">
-              <figcaption class="plate-caption hud-label">SPECTRAL REGRIDDING: F480 GAUSSIAN → 1°×1° REGULAR</figcaption>
+              <figcaption class="plate-caption hud-label" data-en="SPECTRAL REGRIDDING: F480 GAUSSIAN → 1°×1° REGULAR" data-zh="谱重网格：F480 高斯网格 → 1°×1° 规则网格">SPECTRAL REGRIDDING: F480 GAUSSIAN → 1°×1° REGULAR</figcaption>
               <div class="plate-inner">
                 <a class="plate-link" href="tutorials/spharm_tutorial.html"><img src="assets/figures/spharm_spectral_regrid_f480_to_1deg.png" alt="F480 to 1-degree spectral regridding comparison" loading="lazy" /></a>
               </div>
             </figure>
             <figure class="plate-frame">
-              <figcaption class="plate-caption hud-label">DIRECTIONAL ARROW CONTOURS (HORIZONTAL &amp; VERTICAL)</figcaption>
+              <figcaption class="plate-caption hud-label" data-en="DIRECTIONAL ARROW CONTOURS (HORIZONTAL &amp; VERTICAL)" data-zh="方向箭头等值线（水平与垂直环流）">DIRECTIONAL ARROW CONTOURS (HORIZONTAL &amp; VERTICAL)</figcaption>
               <div class="plate-inner">
                 <a class="plate-link" href="tutorials/skyborn_plot_gallery.html"><img src="assets/figures/plot_gallery_arrow_contour_circulation.png" alt="Directional arrow contour horizontal and vertical circulation" loading="lazy" /></a>
               </div>
             </figure>
             <figure class="plate-frame">
-              <figcaption class="plate-caption hud-label">200 HPA ROSSBY WAVE SOURCE &amp; TRUNCATIONS</figcaption>
+              <figcaption class="plate-caption hud-label" data-en="200 HPA ROSSBY WAVE SOURCE &amp; TRUNCATIONS" data-zh="200 hPa Rossby 波源与多阶谱截断对比">200 HPA ROSSBY WAVE SOURCE &amp; TRUNCATIONS</figcaption>
               <div class="plate-inner">
                 <a class="plate-link" href="tutorials/windspharm_tutorial.html"><img src="assets/figures/windspharm_rossby_wave_source_truncations.png" alt="200 hPa Rossby wave source across spectral truncations" loading="lazy" /></a>
               </div>
             </figure>
             <figure class="plate-frame">
-              <figcaption class="plate-caption hud-label">GRADIENT FILL ENVELOPE &amp; CENTERED AXES F480 IVT</figcaption>
+              <figcaption class="plate-caption hud-label" data-en="GRADIENT FILL ENVELOPE &amp; CENTERED AXES F480 IVT" data-zh="渐变填充包络与居中色标 F480 水汽输送">GRADIENT FILL ENVELOPE &amp; CENTERED AXES F480 IVT</figcaption>
               <div class="plate-inner">
                 <a class="plate-link" href="tutorials/skyborn_plot_gallery.html"><img src="assets/figures/plot_gallery_gradient_fill_and_axes.png" alt="Gradient fill between and centered axes F480 IVT comparison" loading="lazy" /></a>
               </div>

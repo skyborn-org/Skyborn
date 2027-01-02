@@ -436,6 +436,15 @@ def fill(
         Default: 0.0
     verbose : bool, optional
         Print convergence information for each grid. Default: False
+    x_dim : str, optional
+        Longitude dimension name when ``grids`` is an ``xarray.DataArray``.
+        Auto-detected from coordinate metadata if omitted.
+    y_dim : str, optional
+        Latitude dimension name when ``grids`` is an ``xarray.DataArray``.
+        Auto-detected from coordinate metadata if omitted.
+    keep_attrs : bool, optional
+        Whether to preserve input ``xarray.DataArray`` attributes on the
+        returned DataArray (defaults to ``True`` for xarray inputs).
 
     Returns
     -------

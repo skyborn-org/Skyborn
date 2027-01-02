@@ -31,32 +31,164 @@
             {
               "name": "SpharmTransform.getvrtdivspec",
               "module": "skyborn.spharm",
-              "qualname": "SpharmTransform.getvrtdivspec"
+              "qualname": "SpharmTransform.getvrtdivspec",
+              "params_override": [
+                {
+                  "name": "ugrid",
+                  "type": "FloatArray · required",
+                  "desc": "Zonal wind component grid with shape ``(nlat, nlon)`` or ``(..., nlat, nlon)`` (C-order) or ``(nlat, nlon, ...)`` (F-order)."
+                },
+                {
+                  "name": "vgrid",
+                  "type": "FloatArray · required",
+                  "desc": "Meridional wind component grid with the same shape as ``ugrid``."
+                },
+                {
+                  "name": "ntrunc",
+                  "type": "int | None · default: None",
+                  "desc": "Triangular spectral truncation wavenumber. Defaults to the transform's maximum truncation."
+                },
+                {
+                  "name": "missing_policy",
+                  "type": "MissingPolicy | None · default: None",
+                  "desc": "Override for handling non-finite values (``'error'``, ``'fill'``, or ``'ignore'``). Uses the transform default when ``None``."
+                },
+                {
+                  "name": "gridfill_kwargs",
+                  "type": "Mapping[str, Any] | None · default: None",
+                  "desc": "Optional keyword arguments forwarded to :func:`skyborn.gridfill.gridfill_vector` when ``missing_policy='fill'``."
+                }
+              ]
             },
             {
               "name": "SpharmTransform.getuv",
               "module": "skyborn.spharm",
-              "qualname": "SpharmTransform.getuv"
+              "qualname": "SpharmTransform.getuv",
+              "params_override": [
+                {
+                  "name": "vrtspec",
+                  "type": "ComplexArray · required",
+                  "desc": "Complex spherical harmonic coefficients of relative vorticity."
+                },
+                {
+                  "name": "divspec",
+                  "type": "ComplexArray · required",
+                  "desc": "Complex spherical harmonic coefficients of horizontal divergence with the same shape as ``vrtspec``."
+                }
+              ]
             },
             {
               "name": "SpharmTransform.getpsichi",
               "module": "skyborn.spharm",
-              "qualname": "SpharmTransform.getpsichi"
+              "qualname": "SpharmTransform.getpsichi",
+              "params_override": [
+                {
+                  "name": "ugrid",
+                  "type": "FloatArray · required",
+                  "desc": "Zonal wind component grid."
+                },
+                {
+                  "name": "vgrid",
+                  "type": "FloatArray · required",
+                  "desc": "Meridional wind component grid with the same shape as ``ugrid``."
+                },
+                {
+                  "name": "ntrunc",
+                  "type": "int | None · default: None",
+                  "desc": "Triangular spectral truncation wavenumber. Defaults to the transform's maximum truncation."
+                },
+                {
+                  "name": "missing_policy",
+                  "type": "MissingPolicy | None · default: None",
+                  "desc": "Override for handling non-finite values (``'error'``, ``'fill'``, or ``'ignore'``). Uses the transform default when ``None``."
+                },
+                {
+                  "name": "gridfill_kwargs",
+                  "type": "Mapping[str, Any] | None · default: None",
+                  "desc": "Optional keyword arguments forwarded to :func:`skyborn.gridfill.gridfill_vector` when ``missing_policy='fill'``."
+                }
+              ]
             },
             {
               "name": "SpharmTransform.getgrad",
               "module": "skyborn.spharm",
-              "qualname": "SpharmTransform.getgrad"
+              "qualname": "SpharmTransform.getgrad",
+              "params_override": [
+                {
+                  "name": "chispec",
+                  "type": "ComplexArray · required",
+                  "desc": "Complex spherical harmonic coefficients of the scalar field whose vector gradient ``(du/dx, dv/dy)`` is computed on the sphere."
+                }
+              ]
             },
             {
               "name": "SpharmTransform.specsmooth",
               "module": "skyborn.spharm",
-              "qualname": "SpharmTransform.specsmooth"
+              "qualname": "SpharmTransform.specsmooth",
+              "params_override": [
+                {
+                  "name": "datagrid",
+                  "type": "FloatArray · required",
+                  "desc": "Input scalar grid field to smooth isotropically in spectral space."
+                },
+                {
+                  "name": "smooth",
+                  "type": "FloatArray · required",
+                  "desc": "1D array of spectral smoothing weights indexed by total wavenumber ``n`` (length ``ntrunc + 1``)."
+                },
+                {
+                  "name": "missing_policy",
+                  "type": "MissingPolicy | None · default: None",
+                  "desc": "Override for handling non-finite values (``'error'``, ``'fill'``, or ``'ignore'``). Uses the transform default when ``None``."
+                },
+                {
+                  "name": "gridfill_kwargs",
+                  "type": "Mapping[str, Any] | None · default: None",
+                  "desc": "Optional keyword arguments forwarded to :func:`skyborn.gridfill.gridfill` when ``missing_policy='fill'``."
+                }
+              ]
             },
             {
               "name": "regrid",
               "module": "skyborn.spharm",
-              "qualname": "regrid"
+              "qualname": "regrid",
+              "params_override": [
+                {
+                  "name": "grdin",
+                  "type": "Spharmt · required",
+                  "desc": "Source :class:`SpharmTransform` or :class:`Spharmt` defining the input grid geometry."
+                },
+                {
+                  "name": "grdout",
+                  "type": "Spharmt · required",
+                  "desc": "Target :class:`SpharmTransform` or :class:`Spharmt` defining the output grid geometry."
+                },
+                {
+                  "name": "datagrid",
+                  "type": "FloatArray · required",
+                  "desc": "Input scalar field defined on ``grdin``."
+                },
+                {
+                  "name": "ntrunc",
+                  "type": "int | None · default: None",
+                  "desc": "Optional triangular spectral truncation wavenumber applied during spectral regridding."
+                },
+                {
+                  "name": "smooth",
+                  "type": "FloatArray | None · default: None",
+                  "desc": "Optional 1D spectral smoothing weights indexed by total wavenumber ``n``."
+                },
+                {
+                  "name": "missing_policy",
+                  "type": "MissingPolicy | None · default: None",
+                  "desc": "Override for handling non-finite values (``'error'``, ``'fill'``, or ``'ignore'``)."
+                },
+                {
+                  "name": "gridfill_kwargs",
+                  "type": "Mapping[str, Any] | None · default: None",
+                  "desc": "Optional keyword arguments forwarded to :func:`skyborn.gridfill.gridfill` when ``missing_policy='fill'``."
+                }
+              ]
             }
           ]
         },
@@ -67,37 +199,251 @@
             {
               "name": "ReducedGaussianTransform",
               "module": "skyborn.spharm",
-              "qualname": "ReducedGaussianTransform"
+              "qualname": "ReducedGaussianTransform",
+              "params_override": [
+                {
+                  "name": "pl",
+                  "type": "IntArray · required",
+                  "desc": "1D array of longitude point counts per Gaussian latitude ring, ordered north-to-south (e.g., ECMWF O80–O1280)."
+                },
+                {
+                  "name": "rsphere",
+                  "type": "float · default: 6371200.0",
+                  "desc": "Radius of the sphere in meters."
+                },
+                {
+                  "name": "legfunc",
+                  "type": "str · default: 'stored'",
+                  "desc": "Legendre polynomial evaluation mode (``'stored'`` or ``'computed'``)."
+                },
+                {
+                  "name": "precision",
+                  "type": "str · default: 'auto'",
+                  "desc": "Floating-point precision mode (``'auto'``, ``'single'``/``'float32'``, or ``'double'``/``'float64'``)."
+                },
+                {
+                  "name": "layout",
+                  "type": "str · default: 'c'",
+                  "desc": "Array memory layout convention: ``'c'`` for ``(..., npoints)`` or ``'f'`` for ``(npoints, ...)``."
+                },
+                {
+                  "name": "lat_order",
+                  "type": "str · default: 'auto'",
+                  "desc": "Latitude ring ordering (``'auto'``, ``'north_to_south'``/``'N2S'``, or ``'south_to_north'``/``'S2N'``)."
+                },
+                {
+                  "name": "lat",
+                  "type": "FloatArray | None · default: None",
+                  "desc": "Optional 1D Gaussian latitude coordinates in degrees used to verify or infer ``lat_order``."
+                },
+                {
+                  "name": "missing_policy",
+                  "type": "MissingPolicy · default: 'error'",
+                  "desc": "Default policy for non-finite values in grid inputs (``'error'``, ``'fill'``, or ``'ignore'``)."
+                },
+                {
+                  "name": "gridfill_kwargs",
+                  "type": "Mapping[str, Any] | None · default: None",
+                  "desc": "Default keyword arguments forwarded to :func:`skyborn.gridfill.gridfill` when ``missing_policy='fill'``."
+                }
+              ]
             },
             {
               "name": "gaussian_lats_wts",
               "module": "skyborn.spharm",
-              "qualname": "gaussian_lats_wts"
+              "qualname": "gaussian_lats_wts",
+              "params_override": [
+                {
+                  "name": "nlat",
+                  "type": "int · required",
+                  "desc": "Number of Gaussian latitude rings between the North and South Poles."
+                }
+              ]
             },
             {
               "name": "getspecindx",
               "module": "skyborn.spharm",
-              "qualname": "getspecindx"
+              "qualname": "getspecindx",
+              "params_override": [
+                {
+                  "name": "ntrunc",
+                  "type": "int · required",
+                  "desc": "Triangular spectral truncation wavenumber ``T``; returns ``(indxm, indxn)`` arrays of length ``(ntrunc + 1) * (ntrunc + 2) // 2``."
+                }
+              ]
             },
             {
               "name": "legendre",
               "module": "skyborn.spharm",
-              "qualname": "legendre"
+              "qualname": "legendre",
+              "params_override": [
+                {
+                  "name": "lat",
+                  "type": "float · required",
+                  "desc": "Latitude in degrees north (``[-90, 90]``) at which to evaluate associated Legendre functions."
+                },
+                {
+                  "name": "ntrunc",
+                  "type": "int · required",
+                  "desc": "Triangular spectral truncation wavenumber."
+                }
+              ]
             },
             {
               "name": "getgeodesicpts",
               "module": "skyborn.spharm",
-              "qualname": "getgeodesicpts"
+              "qualname": "getgeodesicpts",
+              "params_override": [
+                {
+                  "name": "m",
+                  "type": "int · required",
+                  "desc": "Number of subdivisions along each icosahedron edge (produces ``10 * (m - 1)**2 + 2`` global points)."
+                }
+              ]
             },
             {
               "name": "specintrp",
               "module": "skyborn.spharm",
-              "qualname": "specintrp"
+              "qualname": "specintrp",
+              "params_override": [
+                {
+                  "name": "lon",
+                  "type": "float · required",
+                  "desc": "Target longitude in degrees east."
+                },
+                {
+                  "name": "dataspec",
+                  "type": "ComplexArray · required",
+                  "desc": "1D complex spherical harmonic coefficient vector."
+                },
+                {
+                  "name": "legfuncs",
+                  "type": "FloatArray · required",
+                  "desc": "Associated Legendre functions at the target latitude, as returned by :func:`legendre`."
+                }
+              ]
             },
             {
               "name": "gridfill",
               "module": "skyborn.spharm",
-              "qualname": "gridfill"
+              "qualname": "gridfill",
+              "params_override": [
+                {
+                  "name": "data",
+                  "type": "FloatArray · required",
+                  "desc": "Input scalar field on a regular, Gaussian, or packed reduced Gaussian grid with missing/NaN values."
+                },
+                {
+                  "name": "mask",
+                  "type": "ArrayLike | None · default: None",
+                  "desc": "Optional boolean mask where ``True`` marks missing grid points. Non-finite entries in ``data`` are also treated as missing."
+                },
+                {
+                  "name": "gridtype",
+                  "type": "str · default: 'regular'",
+                  "desc": "Grid geometry: ``'regular'``, ``'gaussian'``, or ``'reduced_gaussian'``."
+                },
+                {
+                  "name": "lat",
+                  "type": "FloatArray | None · default: None",
+                  "desc": "Optional 1D latitude coordinates in degrees used for spherical metric weights and latitude-order detection."
+                },
+                {
+                  "name": "pl",
+                  "type": "IntArray | None · default: None",
+                  "desc": "1D longitude counts per latitude ring required when ``gridtype='reduced_gaussian'``."
+                },
+                {
+                  "name": "rsphere",
+                  "type": "float · default: 6371200.0",
+                  "desc": "Sphere radius in meters."
+                },
+                {
+                  "name": "method",
+                  "type": "FillMethod · default: 'auto'",
+                  "desc": "Gap-filling solver: ``'auto'``, ``'harmonic'``, ``'biharmonic'``, ``'blend'``, ``'screened'``, ``'spectral'``, or ``'poisson'``."
+                },
+                {
+                  "name": "init",
+                  "type": "InitMode · default: 'zonal_mean'",
+                  "desc": "Initial guess inside gaps: ``'zonal_mean'``, ``'global_mean'``, ``'zonal_linear'``, ``'zero'``, ``'value'``, or ``'constant'``."
+                },
+                {
+                  "name": "initial_value",
+                  "type": "float · default: 0.0",
+                  "desc": "Constant background value used when ``init`` is ``'value'`` or ``'constant'``."
+                },
+                {
+                  "name": "tol",
+                  "type": "str | float · default: 'auto'",
+                  "desc": "Relative convergence tolerance or ``'auto'``."
+                },
+                {
+                  "name": "max_iter",
+                  "type": "str | int · default: 'auto'",
+                  "desc": "Maximum solver iterations or ``'auto'``."
+                },
+                {
+                  "name": "relax",
+                  "type": "float | None · default: None",
+                  "desc": "Explicit SOR relaxation factor override (computed automatically when ``None``)."
+                },
+                {
+                  "name": "length_scale",
+                  "type": "float | None · default: None",
+                  "desc": "Screening length scale in meters used by ``method='screened'``."
+                },
+                {
+                  "name": "blend_alpha",
+                  "type": "float · default: 0.5",
+                  "desc": "Harmonic/biharmonic blending weight used by ``method='blend'``."
+                },
+                {
+                  "name": "blend_length",
+                  "type": "float · default: 0.05",
+                  "desc": "Transition length scale (radians) used by ``method='blend'``."
+                },
+                {
+                  "name": "ntrunc",
+                  "type": "int | None · default: None",
+                  "desc": "Spectral truncation wavenumber for ``method='spectral'``."
+                },
+                {
+                  "name": "spectral_reg",
+                  "type": "float · default: 1e-06",
+                  "desc": "Spectral Tikhonov regularization parameter for ``method='spectral'``."
+                },
+                {
+                  "name": "layout",
+                  "type": "LayoutMode · default: 'auto'",
+                  "desc": "Array layout convention (``'auto'``, ``'c'``, or ``'f'``)."
+                },
+                {
+                  "name": "lat_order",
+                  "type": "LatOrderMode · default: 'auto'",
+                  "desc": "Latitude ordering (``'auto'``, ``'north_to_south'``/``'N2S'``, or ``'south_to_north'``/``'S2N'``)."
+                },
+                {
+                  "name": "precision",
+                  "type": "PrecisionMode · default: 'auto'",
+                  "desc": "Floating-point precision mode (``'auto'``, ``'float32'``, or ``'float64'``)."
+                },
+                {
+                  "name": "inplace",
+                  "type": "bool · default: False",
+                  "desc": "If ``True``, fill missing entries in place when array memory layout and dtype allow."
+                },
+                {
+                  "name": "return_info",
+                  "type": "bool · default: False",
+                  "desc": "If ``True``, return ``(filled, info)`` where ``info`` is a :class:`GridFillInfo` instance."
+                },
+                {
+                  "name": "plan",
+                  "type": "GridFillPlan | None · default: None",
+                  "desc": "Optional precomputed :class:`GridFillPlan` for fast repeated fills with a fixed mask."
+                }
+              ]
             }
           ]
         }
@@ -372,9 +718,236 @@
         },
         {
           "id": "gridfill",
-          "title": "skyborn.gridfill Poisson Gap-Filling",
-          "badge": "POISSON SOR SOLVER",
+          "title": "skyborn.gridfill — Unified Spherical, Spectral & Poisson Gap-Filling",
+          "badge": "SPHERICAL · SPECTRAL · POISSON",
           "entries": [
+            {
+              "name": "gridfill.gridfill",
+              "module": "skyborn.gridfill",
+              "qualname": "gridfill",
+              "sig_preview": "gridfill(data, *, mask=None, gridtype='regular', method='auto', return_info=False, plan=None, ...)",
+              "signatures": [
+                "gridfill(data: ndarray, *, mask=None, gridtype='regular', lat=None, pl=None, rsphere=6371200.0, method='auto', init='zonal_mean', tol='auto', max_iter='auto', ntrunc=None, spectral_reg=1e-06, layout='auto', lat_order='auto', precision='auto', inplace=False, return_info=False, plan=None) -> ndarray | tuple[ndarray, GridFillInfo]",
+                "gridfill(data: DataArray, *, x_dim=None, y_dim=None, mask=None, gridtype='regular', lat=None, method='auto', return_info=False, plan=None, keep_attrs=True, **kwargs) -> DataArray | tuple[DataArray, GridFillInfo]"
+              ]
+            },
+            {
+              "name": "gridfill.gridfill_vector",
+              "module": "skyborn.gridfill",
+              "qualname": "gridfill_vector",
+              "sig_preview": "gridfill_vector(u, v, *, mask=None, gridtype='regular', method='auto', return_info=False, ...)",
+              "signatures": [
+                "gridfill_vector(u: ndarray, v: ndarray, *, mask=None, mask_u=None, mask_v=None, gridtype='regular', lat=None, pl=None, rsphere=6371200.0, method='auto', vector_mode='auto', return_info=False, plan=None, **kwargs) -> tuple[ndarray, ndarray] | tuple[ndarray, ndarray, GridFillInfo]",
+                "gridfill_vector(u: DataArray, v: DataArray, *, x_dim=None, y_dim=None, mask=None, method='auto', return_info=False, plan=None, keep_attrs=True, **kwargs) -> tuple[DataArray, DataArray] | tuple[DataArray, DataArray, GridFillInfo]"
+              ]
+            },
+            {
+              "name": "GridFillPlan",
+              "module": "skyborn.gridfill",
+              "qualname": "GridFillPlan",
+              "sig_preview": "GridFillPlan(mask, *, gridtype='regular', lat=None, pl=None, method='auto', ...)",
+              "signatures": [
+                "GridFillPlan(mask: ArrayLike, *, gridtype: str='regular', lat: FloatArray | None=None, pl: IntArray | None=None, rsphere: float=6371200.0, method: FillMethod='auto', init: InitMode='zonal_mean', initial_value: float=0.0, tol: str | float='auto', max_iter: str | int='auto', relax: float | None=None, length_scale: float | None=None, blend_alpha: float=0.5, blend_length: float=0.05, ntrunc: int | None=None, spectral_reg: float=1e-06, layout: LayoutMode='auto', lat_order: LatOrderMode='auto', precision: PrecisionMode='auto', vector_mode: VectorMode='auto')"
+              ],
+              "params_override": [
+                {
+                  "name": "mask",
+                  "type": "ArrayLike · required",
+                  "desc": "Boolean mask where ``True`` marks missing grid points to precompute stencils for."
+                },
+                {
+                  "name": "gridtype",
+                  "type": "str · default: 'regular'",
+                  "desc": "Grid geometry: ``'regular'``, ``'gaussian'``, or ``'reduced_gaussian'``."
+                },
+                {
+                  "name": "lat",
+                  "type": "FloatArray | None · default: None",
+                  "desc": "1D latitude coordinates in degrees for spherical metric weights and ordering."
+                },
+                {
+                  "name": "pl",
+                  "type": "IntArray | None · default: None",
+                  "desc": "1D longitude counts per latitude ring required when ``gridtype='reduced_gaussian'``."
+                },
+                {
+                  "name": "rsphere",
+                  "type": "float · default: 6371200.0",
+                  "desc": "Sphere radius in meters."
+                },
+                {
+                  "name": "method",
+                  "type": "FillMethod · default: 'auto'",
+                  "desc": "Gap-filling solver: ``'auto'``, ``'harmonic'``, ``'biharmonic'``, ``'blend'``, ``'screened'``, ``'spectral'``, or ``'poisson'``."
+                },
+                {
+                  "name": "init",
+                  "type": "InitMode · default: 'zonal_mean'",
+                  "desc": "Initialization strategy inside gaps (``'zonal_mean'``, ``'global_mean'``, ``'zonal_linear'``, ``'zero'``, ``'value'``, or ``'constant'``)."
+                },
+                {
+                  "name": "initial_value",
+                  "type": "float · default: 0.0",
+                  "desc": "Constant background fill value when ``init`` is ``'value'`` or ``'constant'``."
+                },
+                {
+                  "name": "tol",
+                  "type": "str | float · default: 'auto'",
+                  "desc": "Relative convergence tolerance or ``'auto'``."
+                },
+                {
+                  "name": "max_iter",
+                  "type": "str | int · default: 'auto'",
+                  "desc": "Maximum solver iterations or ``'auto'``."
+                },
+                {
+                  "name": "relax",
+                  "type": "float | None · default: None",
+                  "desc": "Explicit SOR relaxation parameter override."
+                },
+                {
+                  "name": "length_scale",
+                  "type": "float | None · default: None",
+                  "desc": "Screening length scale in meters for ``method='screened'``."
+                },
+                {
+                  "name": "blend_alpha",
+                  "type": "float · default: 0.5",
+                  "desc": "Harmonic/biharmonic blending weight for ``method='blend'``."
+                },
+                {
+                  "name": "blend_length",
+                  "type": "float · default: 0.05",
+                  "desc": "Transition length scale (radians) for ``method='blend'``."
+                },
+                {
+                  "name": "ntrunc",
+                  "type": "int | None · default: None",
+                  "desc": "Spectral truncation wavenumber for ``method='spectral'``."
+                },
+                {
+                  "name": "spectral_reg",
+                  "type": "float · default: 1e-06",
+                  "desc": "Spectral Tikhonov regularization parameter for ``method='spectral'``."
+                },
+                {
+                  "name": "layout",
+                  "type": "LayoutMode · default: 'auto'",
+                  "desc": "Array layout convention (``'auto'``, ``'c'``, or ``'f'``)."
+                },
+                {
+                  "name": "lat_order",
+                  "type": "LatOrderMode · default: 'auto'",
+                  "desc": "Latitude ordering (``'auto'``, ``'north_to_south'``/``'N2S'``, or ``'south_to_north'``/``'S2N'``)."
+                },
+                {
+                  "name": "precision",
+                  "type": "PrecisionMode · default: 'auto'",
+                  "desc": "Floating-point precision mode (``'auto'``, ``'float32'``, or ``'float64'``)."
+                },
+                {
+                  "name": "vector_mode",
+                  "type": "VectorMode · default: 'auto'",
+                  "desc": "Vector coupling mode for ``gridfill_vector`` (``'auto'``, ``'spherical'``, or ``'component'``)."
+                }
+              ]
+            },
+            {
+              "name": "GridFillInfo",
+              "module": "skyborn.gridfill",
+              "qualname": "GridFillInfo",
+              "params_override": [
+                {
+                  "name": "converged",
+                  "type": "bool · required",
+                  "desc": "Whether the gap-filling solver reached the requested convergence tolerance."
+                },
+                {
+                  "name": "n_iter",
+                  "type": "int · required",
+                  "desc": "Total number of iterations executed by the solver."
+                },
+                {
+                  "name": "rel_residual",
+                  "type": "float · required",
+                  "desc": "Final relative residual norm at termination."
+                },
+                {
+                  "name": "abs_residual",
+                  "type": "float · required",
+                  "desc": "Final absolute residual norm at termination."
+                },
+                {
+                  "name": "est_error",
+                  "type": "float · required",
+                  "desc": "Estimated truncation or iteration error inside the filled gap."
+                },
+                {
+                  "name": "gap_radius",
+                  "type": "int · required",
+                  "desc": "Maximum graph/BFS distance (in grid cells) from any missing cell to the nearest valid cell."
+                },
+                {
+                  "name": "omega_used",
+                  "type": "float · required",
+                  "desc": "SOR relaxation factor used by the iterative solver."
+                },
+                {
+                  "name": "n_missing",
+                  "type": "int · required",
+                  "desc": "Total number of missing grid cells filled."
+                },
+                {
+                  "name": "method",
+                  "type": "str · required",
+                  "desc": "Resolved solver method name actually executed (e.g., ``'harmonic'``, ``'biharmonic'``, ``'spectral'``)."
+                }
+              ]
+            },
+            {
+              "name": "SphericalPlan",
+              "module": "skyborn.gridfill",
+              "qualname": "SphericalPlan",
+              "params_override": [
+                {
+                  "name": "colat_rad",
+                  "type": "ndarray · required",
+                  "desc": "1D colatitude array in radians ordered north-to-south (0 at North Pole to pi at South Pole)."
+                },
+                {
+                  "name": "mask",
+                  "type": "ndarray · required",
+                  "desc": "2D ``int32`` mask array of shape ``(nlat, nlon)`` where ``1`` marks missing cells and ``0`` marks valid cells."
+                }
+              ]
+            },
+            {
+              "name": "ReducedPlan",
+              "module": "skyborn.gridfill",
+              "qualname": "ReducedPlan",
+              "params_override": [
+                {
+                  "name": "pl",
+                  "type": "ndarray · required",
+                  "desc": "1D ``int64`` array of longitude point counts per Gaussian latitude ring (north-to-south)."
+                },
+                {
+                  "name": "colat_rad",
+                  "type": "ndarray · required",
+                  "desc": "1D colatitude array in radians corresponding to each latitude ring in ``pl``."
+                },
+                {
+                  "name": "mask",
+                  "type": "ndarray · required",
+                  "desc": "1D packed ``int32`` mask array of length ``sum(pl)`` where ``1`` marks missing points and ``0`` marks valid points."
+                }
+              ]
+            },
+            {
+              "name": "gridfill.xarray.gridfill",
+              "module": "skyborn.gridfill.xarray",
+              "qualname": "gridfill"
+            },
             {
               "name": "gridfill.fill",
               "module": "skyborn.gridfill",
@@ -443,7 +1016,64 @@
             {
               "name": "arrow_contour_clabel",
               "module": "skyborn.plot",
-              "qualname": "arrow_contour_clabel"
+              "qualname": "arrow_contour_clabel",
+              "params_override": [
+                {
+                  "name": "contour_set",
+                  "type": "QuadContourSet · required",
+                  "desc": "The contour set returned by :func:`arrow_contour`."
+                },
+                {
+                  "name": "fontsize",
+                  "type": "str | float | None · default: None",
+                  "desc": "Font size of contour labels (in points or Matplotlib size string)."
+                },
+                {
+                  "name": "inline",
+                  "type": "bool · default: True",
+                  "desc": "If ``True``, remove the underlying contour segment beneath each label."
+                },
+                {
+                  "name": "inline_spacing",
+                  "type": "float · default: 5",
+                  "desc": "Space in pixels left on each side of an inline contour label."
+                },
+                {
+                  "name": "fmt",
+                  "type": "Any · default: None",
+                  "desc": "Format string, callable, or dictionary mapping contour levels to label strings."
+                },
+                {
+                  "name": "colors",
+                  "type": "Any · default: None",
+                  "desc": "Color specification for contour labels; defaults to matching each contour line."
+                },
+                {
+                  "name": "use_clabeltext",
+                  "type": "bool · default: False",
+                  "desc": "If ``True``, use Matplotlib ``ClabelText`` so label rotation follows the contour curve."
+                },
+                {
+                  "name": "manual",
+                  "type": "Any · default: None",
+                  "desc": "Explicit label coordinates or interactive flag forwarded to ``Axes.clabel``; disables automatic arrowhead-avoiding placement when set."
+                },
+                {
+                  "name": "rightside_up",
+                  "type": "bool · default: True",
+                  "desc": "If ``True``, rotate labels so text is never upside down."
+                },
+                {
+                  "name": "zorder",
+                  "type": "float | None · default: None",
+                  "desc": "Drawing order of the contour label text artists."
+                },
+                {
+                  "name": "*args, **kwargs",
+                  "type": "optional",
+                  "desc": "Additional positional and keyword arguments forwarded to ``Axes.clabel``."
+                }
+              ]
             },
             {
               "name": "scatter",

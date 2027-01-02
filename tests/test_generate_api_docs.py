@@ -97,12 +97,101 @@ def test_format_annotation_normalizes_union_and_forward_ref_across_versions() ->
     assert "0x" not in gen._format_default(object())
 
 
+def test_render_inline_markup_converts_rst_external_links_safely() -> None:
+    gen = _load_generator()
+    raw = (
+        "Uses an `ECMWF formulation <https://dx.doi.org/10.5065/D6HX19NH>`__ and "
+        "the `CF spec <http://cfconventions.org/>`_. "
+        "Unsafe `click <javascript:alert(1)>`_ stays code."
+    )
+    rendered = gen.render_inline_markup(raw)
+    assert (
+        '<a class="api-ext-link" href="https://dx.doi.org/10.5065/D6HX19NH" '
+        'target="_blank" rel="noopener noreferrer">ECMWF formulation</a>'
+    ) in rendered
+    assert (
+        '<a class="api-ext-link" href="http://cfconventions.org/" '
+        'target="_blank" rel="noopener noreferrer">CF spec</a>'
+    ) in rendered
+    assert "</code>__" not in rendered
+    assert "javascript:alert(1)" in rendered
+    assert 'href="javascript:' not in rendered
+
+
+def test_format_default_renders_numpy_arrays_on_single_line() -> None:
+    gen = _load_generator()
+    small = np.array([1.0, 2.5, 3.0], dtype=np.float32)
+    large = np.linspace(100000.0, 100.0, 21, dtype=np.float32)
+    empty = np.array([], dtype=np.float64)
+
+    small_s = gen._format_default(small)
+    large_s = gen._format_default(large)
+    empty_s = gen._format_default(empty)
+
+    assert "\n" not in small_s
+    assert "\n" not in large_s
+    assert "\n" not in empty_s
+    assert small_s == "array([1, 2.5, 3], dtype=float32)"
+    assert large_s == "array([100000, 95005, ..., 100], shape=(21,), dtype=float32)"
+    assert empty_s == "array([], shape=(0,), dtype=float64)"
+
+
 def test_checked_in_api_html_matches_generator_and_passes_validation() -> None:
     gen = _load_generator()
     assert gen.main(["--check"]) == 0
 
     html_text = DOCS_API_PATH.read_text(encoding="utf-8")
     assert gen.validate_api_html(html_text) == []
+    assert "<td>—</td>" not in html_text
+
+    # Verify every <details class="api-entry"> has a unique api-... id & permalink
+    entry_tags = re.findall(r'<details\b[^>]*\bclass="api-entry"[^>]*>', html_text)
+    assert len(entry_tags) >= 87
+    entry_ids = [
+        m.group(1)
+        for tag in entry_tags
+        if (m := re.search(r'\bid="(api-[a-z0-9-]+)"', tag)) is not None
+    ]
+    assert len(entry_ids) == len(entry_tags)
+    assert len(set(entry_ids)) == len(entry_ids)
+    assert "api-interp-hybrid-to-pressure" in entry_ids
+    assert 'data-permalink-id="api-interp-hybrid-to-pressure"' in html_text
+
+    # Verify interp_hybrid_to_pressure renders clickable link & single-line default
+    ihp_match = re.search(
+        r'<details id="api-interp-hybrid-to-pressure".*?</details>',
+        html_text,
+        re.S,
+    )
+    assert ihp_match is not None
+    ihp_html = ihp_match.group(0)
+    assert (
+        '<a class="api-ext-link" href="https://dx.doi.org/10.5065/D6HX19NH"' in ihp_html
+    )
+    assert "shape=(21,), dtype=float32" in ihp_html
+
+    # Verify #gridfill card documents all 7 unified symbols + 3 legacy symbols
+    gf_match = re.search(
+        r'<div class="api-card" id="gridfill">.*?</div>\s*</div>\s*</div>',
+        html_text,
+        re.S,
+    )
+    assert gf_match is not None
+    gf_card = gf_match.group(0)
+    gf_names = re.findall(r'<span class="api-entry__name">([^<]+)</span>', gf_card)
+    for expected in (
+        "gridfill.gridfill",
+        "gridfill.gridfill_vector",
+        "GridFillPlan",
+        "GridFillInfo",
+        "SphericalPlan",
+        "ReducedPlan",
+        "gridfill.xarray.gridfill",
+        "gridfill.fill",
+        "gridfill.xarray.fill",
+        "gridfill.xarray.fill_multiple",
+    ):
+        assert expected in gf_names, f"Missing {expected} in #gridfill card: {gf_names}"
 
     # Verify plotting section requirements explicitly
     plot_match = re.search(r'<section id="plot".*?</section>', html_text, re.S)
@@ -164,6 +253,20 @@ def test_checked_in_api_html_matches_generator_and_passes_validation() -> None:
         ("result._skyborn_arrow_contour_artists", "_skyborn_arrow_contour_artists"),
         ('<p class="api-entry__desc"></p>', "empty <p class='api-entry__desc'>"),
         ("See signature above.", "See signature above."),
+        ("<tr><td><code>x</code></td><td>int</td><td>—</td></tr>", "blank parameter"),
+        (
+            "See <code>ECMWF formulation &lt;https://example.com&gt;</code>__.",
+            "leaked rST external link",
+        ),
+        (
+            "default: array([100000., 92500.,\n  100.], dtype=float32)",
+            "multi-line NumPy array repr",
+        ),
+        ('<details class="api-entry">no id</details>', "missing a deterministic"),
+        (
+            '<details id="api-sample" class="api-entry">dup</details>',
+            "duplicate API entry id",
+        ),
     ],
 )
 def test_validate_api_html_catches_regressions(
@@ -172,7 +275,9 @@ def test_validate_api_html_catches_regressions(
     gen = _load_generator()
     baseline = (
         '<input id="api-filter" /><button id="api-expand-toggle"></button>'
-        '<details class="api-entry">result._skyborn_contour_arrows</details>'
+        '<div id="api-filter-status"></div>'
+        '<details id="api-sample" class="api-entry">'
+        "result._skyborn_contour_arrows</details>"
     )
     errors = gen.validate_api_html(baseline + bad_snippet)
     assert any(expected_substr in err for err in errors), errors

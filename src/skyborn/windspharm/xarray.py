@@ -65,6 +65,23 @@ class VectorWind:
     gridtype : {'regular', 'gaussian'}, optional
         Explicit grid type override. If omitted, the grid type is inferred from
         latitude coordinates.
+    precision : {'auto', 'single', 'double'}, default 'auto'
+        Public output precision mode. ``'auto'`` preserves the promoted input
+        floating precision, ``'single'`` returns float32/complex64 outputs, and
+        ``'double'`` returns float64/complex128 outputs.
+    missing_policy : {'ignore', 'error', 'fill'}, optional
+        Policy for handling missing or non-finite values in input winds.
+        When omitted (``None``), finiteness is validated at initialization.
+    gridfill_kwargs : Mapping[str, Any], optional
+        Additional keyword arguments forwarded to :func:`skyborn.gridfill.gridfill`
+        when ``missing_policy='fill'``.
+    lat_order : str, default 'auto'
+        Latitude ordering hint for the underlying spherical harmonic transform
+        (``'auto'``, ``'north_to_south'``, ``'south_to_north'``, ``'N2S'``,
+        or ``'S2N'``).
+    max_ntrunc : int, optional
+        Optional maximum spectral truncation wavenumber supported by the
+        underlying transform (``0 <= max_ntrunc <= nlat - 1``).
 
     Attributes
     ----------
