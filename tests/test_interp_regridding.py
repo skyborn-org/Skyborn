@@ -1770,18 +1770,55 @@ class TestDescendingLatitudeAndValidation:
         )
 
         orig_native_weights = regridding_module._native_conservative_latitude_weights
+        supports_ext = regridding_module._native_supports_kwarg(
+            orig_native_weights, "unmapped_to_nan"
+        )
         calls = []
 
-        def spy_weights(src_lat, tgt_lat):
-            calls.append((src_lat.copy(), tgt_lat.copy()))
-            return orig_native_weights(src_lat, tgt_lat)
+        if supports_ext:
 
-        monkeypatch.setattr(
-            regridding_module, "_native_conservative_latitude_weights", spy_weights
-        )
+            def spy_weights_ext(
+                src_lat,
+                tgt_lat,
+                *,
+                src_bounds=None,
+                tgt_bounds=None,
+                unmapped_to_nan=False,
+                infer_local_bounds=False,
+            ):
+                calls.append((src_lat.copy(), tgt_lat.copy()))
+                return orig_native_weights(
+                    src_lat,
+                    tgt_lat,
+                    src_bounds=src_bounds,
+                    tgt_bounds=tgt_bounds,
+                    unmapped_to_nan=unmapped_to_nan,
+                    infer_local_bounds=infer_local_bounds,
+                )
 
-        regridder = ConservativeRegridder(src_grid, tgt_grid)
-        weights = regridder.lat_weights
+            monkeypatch.setattr(
+                regridding_module,
+                "_native_conservative_latitude_weights",
+                spy_weights_ext,
+            )
+            regridder = ConservativeRegridder(src_grid, tgt_grid)
+            weights = regridder.lat_weights
+        else:
+
+            def spy_weights_legacy(src_lat, tgt_lat):
+                calls.append((src_lat.copy(), tgt_lat.copy()))
+                return orig_native_weights(src_lat, tgt_lat)
+
+            monkeypatch.setattr(
+                regridding_module,
+                "_native_conservative_latitude_weights",
+                spy_weights_legacy,
+            )
+            weights = regridding_module._conservative_latitude_weights(
+                src_grid.lat, tgt_grid.lat
+            )
+            regridder = ConservativeRegridder(src_grid, tgt_grid)
+
         field = self._make_lat_lon_field(src_grid.lon, src_grid.lat)
         result = regridder.regrid_array(field)
 
