@@ -514,24 +514,28 @@ def _mlcape_profile_fallback(
     nan_res = (float("nan"), float("nan"), float("nan"), float("nan"))
     if not np.isfinite(depth_hpa) or depth_hpa <= 0.0:
         return nan_res
-    mask = np.isfinite(p) & np.isfinite(t) & np.isfinite(td) & (p > 0.0)
+    p64 = np.asarray(p, dtype=np.float64)
+    t64 = np.asarray(t, dtype=np.float64)
+    td64 = np.asarray(td, dtype=np.float64)
+    mask = np.isfinite(p64) & np.isfinite(t64) & np.isfinite(td64) & (p64 > 0.0)
     if int(np.count_nonzero(mask)) < 2:
         return nan_res
-    order = np.argsort(-p[mask], kind="mergesort")
-    pf = p[mask][order]
-    tf = t[mask][order]
-    tdf = td[mask][order]
+    order = np.argsort(-p64[mask], kind="mergesort")
+    pf = p64[mask][order]
+    tf = t64[mask][order]
+    tdf = td64[mask][order]
     p_bot = float(pf[0])
     p_top = p_bot - depth_hpa
     if p_top <= 0.0 or p_top < float(pf[-1]) - max(1.0e-5 * abs(p_top), 1.0e-8):
         return nan_res
 
     kappa = 287.05 / 1004.0
-    eps = 0.62197
+    eps = 0.622
     ln_p = np.log(pf)
     theta = (tf + 273.15) * (1000.0 / pf) ** kappa
     es = 6.112 * np.exp(17.67 * tdf / (tdf + 243.5))
-    mixr = eps * es / np.maximum(pf - es, 1.0e-12)
+    e_clamped = np.clip(es, 1.0e-10, 0.99 * pf)
+    mixr = eps * e_clamped / (pf - e_clamped)
 
     tol = max(1.0e-5 * abs(p_top), 1.0e-8)
     in_layer = pf >= p_top - tol
@@ -562,10 +566,15 @@ def _mlcape_profile_fallback(
 
     parcel_t = th_mean * (p_bot / 1000.0) ** kappa - 273.15
     e_parcel = p_bot * r_mean / (eps + r_mean)
-    if e_parcel <= 0.0:
+    if not np.isfinite(e_parcel) or e_parcel <= 0.0:
         return nan_res
     ln_ratio = float(np.log(e_parcel / 6.112))
-    parcel_td = 243.5 * ln_ratio / (17.67 - ln_ratio)
+    denom = 17.67 - ln_ratio
+    if abs(denom) <= 1.0e-12:
+        return nan_res
+    parcel_td = 243.5 * ln_ratio / denom
+    if not (np.isfinite(parcel_t) and np.isfinite(parcel_td)):
+        return nan_res
 
     above = pf < p_top - tol
     p_red = np.concatenate(([p_bot], pf[above]))

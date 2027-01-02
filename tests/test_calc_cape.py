@@ -843,3 +843,23 @@ def test_mixed_layer_cape_cin_matches_metpy_1d_3d_pint_and_xarray():
     assert grid_res[0].dims == ("lat", "lon")
     assert_allclose(grid_res[0].values, np.full((2, 3), ml_cape), rtol=1e-12)
     assert_allclose(grid_res[1].values, np.full((2, 3), ml_cin), rtol=1e-12)
+
+
+def test_mlcape_fallback_float32_and_nonfinite_guards():
+    """Fallback MLCAPE widens float32 inputs to float64 and guards bad vapor pressure."""
+    p = np.array([1000.0, 950.0, 900.0, 850.0, 700.0, 500.0, 300.0], dtype=np.float64)
+    t = np.array([30.0, 26.0, 22.0, 18.0, 8.0, -10.0, -35.0], dtype=np.float64)
+    td = np.array([24.0, 21.0, 18.0, 14.0, -2.0, -25.0, -50.0], dtype=np.float64)
+
+    ref = cape_core._mlcape_profile_fallback(p, t, td, 100.0)
+    f32 = cape_core._mlcape_profile_fallback(
+        p.astype(np.float32), t.astype(np.float32), td.astype(np.float32), 100.0
+    )
+    assert_allclose(f32, ref, rtol=1e-12, atol=1e-12, equal_nan=True)
+
+    # Extreme dewpoint is clamped cleanly to 0.99 * p without ZeroDivisionError
+    bad_td = np.array([1000.0, 1000.0, 1000.0, 1000.0, 1000.0, 1000.0, 1000.0])
+    clamped_res = cape_core._mlcape_profile_fallback(p, t, bad_td, 100.0)
+    assert len(clamped_res) == 4
+    nan_res = cape_core._mlcape_profile_fallback(p, t, np.full_like(td, np.nan), 100.0)
+    assert all(np.isnan(val) for val in nan_res)

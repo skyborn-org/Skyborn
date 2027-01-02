@@ -295,3 +295,21 @@ def test_bunkers_storm_motion_matches_metpy_and_chains_into_srh():
         assert_allclose(
             srh_grid_res[idx].values, np.full((nlat, nlon), srh_1d_res[idx]), rtol=1e-12
         )
+
+
+def test_bunkers_fallback_float32_widens_to_float64():
+    """Fallback Bunkers widens float32 profiles to float64 before math."""
+    p = np.array([1000.0, 950.0, 900.0, 800.0, 700.0, 600.0, 500.0, 400.0])
+    u = np.array([2.0, 5.0, 8.0, 12.0, 16.0, 20.0, 24.0, 28.0])
+    v = np.array([1.0, 4.0, 6.0, 7.0, 6.0, 5.0, 4.0, 3.0])
+    h = np.array([100.0, 550.0, 1050.0, 2050.0, 3150.0, 4400.0, 5800.0, 7400.0])
+
+    ref = srh_core._bunkers_profile_fallback(p, u, v, h)
+    f32 = srh_core._bunkers_profile_fallback(
+        p.astype(np.float32),
+        u.astype(np.float32),
+        v.astype(np.float32),
+        h.astype(np.float32),
+    )
+    for got_pair, ref_pair in zip(f32, ref):
+        assert_allclose(got_pair, ref_pair, rtol=1e-12, atol=1e-12)

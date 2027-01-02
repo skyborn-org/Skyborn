@@ -386,14 +386,24 @@ def _bunkers_profile_fallback(
     """Pure-NumPy Bunkers storm motion fallback for older skyborn-backend wheels."""
     nan = float("nan")
     nan_all = ((nan, nan), (nan, nan), (nan, nan))
-    mask = np.isfinite(p) & np.isfinite(u) & np.isfinite(v) & np.isfinite(h) & (p > 0.0)
+    p64 = np.asarray(p, dtype=np.float64)
+    u64 = np.asarray(u, dtype=np.float64)
+    v64 = np.asarray(v, dtype=np.float64)
+    h64 = np.asarray(h, dtype=np.float64)
+    mask = (
+        np.isfinite(p64)
+        & np.isfinite(u64)
+        & np.isfinite(v64)
+        & np.isfinite(h64)
+        & (p64 > 0.0)
+    )
     if int(np.count_nonzero(mask)) < 2:
         return nan_all
-    order = np.argsort(-p[mask], kind="mergesort")
-    pf = p[mask][order]
-    uf = u[mask][order]
-    vf = v[mask][order]
-    hf = h[mask][order]
+    order = np.argsort(-p64[mask], kind="mergesort")
+    pf = p64[mask][order]
+    uf = u64[mask][order]
+    vf = v64[mask][order]
+    hf = h64[mask][order]
     h_agl = hf - hf[0]
     ln_p = np.log(pf)
 
