@@ -15,13 +15,14 @@ from __future__ import annotations
 import dataclasses
 import inspect
 import warnings
-from typing import Any
+from typing import Any, overload
 
 import numpy as np
 import xarray
 from skybornbackend.interp import regrid as _native_regrid
 
 from skyborn._optional import import_optional_dependency
+from skyborn.calc._xarray_coords import classify_dimension_axis
 
 _native_nearest_neighbor_indices = _native_regrid.nearest_neighbor_indices
 _native_nearest_regrid_apply = _native_regrid.nearest_regrid_apply
@@ -308,12 +309,24 @@ def _supports_native_regular_grid(source: Grid, target: Grid) -> bool:
     )
 
 
-def _detect_coordinate_names(dataset: xarray.Dataset) -> tuple[str, str]:
+def _dataarray_to_temp_dataset(
+    dataarray: xarray.DataArray,
+) -> tuple[xarray.Dataset, str]:
+    """Wrap a DataArray in a single-variable Dataset with a collision-free name."""
+    var_name = "__skyborn_regrid_dataarray__"
+    while var_name in dataarray.coords:
+        var_name = f"_{var_name}"
+    return dataarray.to_dataset(name=var_name), var_name
+
+
+def _detect_coordinate_names(
+    dataset: xarray.Dataset | xarray.DataArray,
+) -> tuple[str, str]:
     """
-    Detect latitude and longitude coordinate names in the dataset.
+    Detect latitude and longitude coordinate names in a Dataset or DataArray.
 
     Args:
-        dataset: xarray Dataset
+        dataset: xarray Dataset or DataArray
 
     Returns:
         Tuple of (longitude_name, latitude_name)
@@ -326,18 +339,30 @@ def _detect_coordinate_names(dataset: xarray.Dataset) -> tuple[str, str]:
     lat_names = ["latitude", "lat", "y"]
 
     # Find longitude coordinate
-    lon_coord = None
+    lon_coord: str | None = None
     for name in lon_names:
         if name in dataset.dims:
             lon_coord = name
             break
 
     # Find latitude coordinate
-    lat_coord = None
+    lat_coord: str | None = None
     for name in lat_names:
         if name in dataset.dims:
             lat_coord = name
             break
+
+    # Fall back to CF-convention metadata and token-delimited axis detection
+    if lon_coord is None or lat_coord is None:
+        probe: xarray.DataArray | xarray.Dataset = dataset
+        for dim_name in dataset.dims:
+            if not isinstance(dim_name, str):
+                continue
+            axis = classify_dimension_axis(probe, dim_name)  # type: ignore[arg-type]
+            if axis == "x" and lon_coord is None:
+                lon_coord = dim_name
+            elif axis == "y" and lat_coord is None:
+                lat_coord = dim_name
 
     if lon_coord is None or lat_coord is None:
         available_dims = list(dataset.sizes.keys())
@@ -502,11 +527,13 @@ class Grid:
     @classmethod
     def from_dataset(
         cls,
-        dataset: xarray.Dataset,
+        dataset: xarray.Dataset | xarray.DataArray,
         lon_dim: str | None = None,
         lat_dim: str | None = None,
     ) -> Grid:
-        """Create a Grid from an xarray Dataset by auto-detecting coordinates and CF bounds."""
+        """Create a Grid from an xarray Dataset or DataArray by auto-detecting coordinates and CF bounds."""
+        if isinstance(dataset, xarray.DataArray):
+            dataset, _ = _dataarray_to_temp_dataset(dataset)
         if lon_dim is None or lat_dim is None:
             detected_lon, detected_lat = _detect_coordinate_names(dataset)
             lon_dim = lon_dim or detected_lon
@@ -563,6 +590,49 @@ class Regridder:
         """Regrid an array with dimensions (..., lon, lat) from source to target."""
         raise NotImplementedError
 
+    def regrid_dataarray(
+        self,
+        dataarray: xarray.DataArray,
+        lon_dim: str | None = None,
+        lat_dim: str | None = None,
+        *,
+        skipna: bool | None = None,
+        na_thres: float | None = None,
+    ) -> xarray.DataArray:
+        """
+        Regrid an xarray.DataArray from source to target.
+
+        Preserves original dimension order, variable name, attributes,
+        non-spatial coordinates, and Dask laziness.
+
+        Args:
+            dataarray: Input xarray DataArray
+            lon_dim: Name of longitude dimension (auto-detected if None)
+            lat_dim: Name of latitude dimension (auto-detected if None)
+            skipna: Optional override for NaN skipping behavior
+            na_thres: Optional override for missing-weight NaN threshold in [0.0, 1.0]
+
+        Returns:
+            Regridded xarray DataArray with preserved dimension order and attributes
+        """
+        if not isinstance(dataarray, xarray.DataArray):
+            raise TypeError(
+                f"regrid_dataarray() expects an xarray.DataArray, "
+                f"got {type(dataarray).__name__}"
+            )
+        tmp_ds, var_name = _dataarray_to_temp_dataset(dataarray)
+        regridded_ds = self.regrid_dataset(
+            tmp_ds,
+            lon_dim=lon_dim,
+            lat_dim=lat_dim,
+            skipna=skipna,
+            na_thres=na_thres,
+        )
+        result = regridded_ds[var_name].rename(dataarray.name)
+        result.attrs = dict(dataarray.attrs)
+        return result
+
+    @overload
     def regrid_dataset(
         self,
         dataset: xarray.Dataset,
@@ -571,20 +641,50 @@ class Regridder:
         *,
         skipna: bool | None = None,
         na_thres: float | None = None,
-    ) -> xarray.Dataset:
+    ) -> xarray.Dataset: ...
+
+    @overload
+    def regrid_dataset(
+        self,
+        dataset: xarray.DataArray,
+        lon_dim: str | None = None,
+        lat_dim: str | None = None,
+        *,
+        skipna: bool | None = None,
+        na_thres: float | None = None,
+    ) -> xarray.DataArray: ...
+
+    def regrid_dataset(
+        self,
+        dataset: xarray.Dataset | xarray.DataArray,
+        lon_dim: str | None = None,
+        lat_dim: str | None = None,
+        *,
+        skipna: bool | None = None,
+        na_thres: float | None = None,
+    ) -> xarray.Dataset | xarray.DataArray:
         """
-        Regrid an xarray.Dataset from source to target.
+        Regrid an xarray.Dataset or xarray.DataArray from source to target.
 
         Args:
-            dataset: Input xarray Dataset
+            dataset: Input xarray Dataset or DataArray
             lon_dim: Name of longitude dimension (auto-detected if None)
             lat_dim: Name of latitude dimension (auto-detected if None)
             skipna: Optional override for NaN skipping behavior
             na_thres: Optional override for missing-weight NaN threshold in [0.0, 1.0]
 
         Returns:
-            Regridded xarray Dataset with preserved dimension order
+            Regridded xarray Dataset or DataArray with preserved dimension order
+            and attributes
         """
+        if isinstance(dataset, xarray.DataArray):
+            return self.regrid_dataarray(
+                dataset,
+                lon_dim=lon_dim,
+                lat_dim=lat_dim,
+                skipna=skipna,
+                na_thres=na_thres,
+            )
         # Auto-detect coordinate names if not provided
         if lon_dim is None or lat_dim is None:
             detected_lon, detected_lat = _detect_coordinate_names(dataset)
@@ -655,7 +755,14 @@ class Regridder:
                     output_core_dims=[[lon_dim, lat_dim]],
                     exclude_dims={lon_dim, lat_dim},
                     vectorize=False,
-                    dask="allowed",
+                    dask="parallelized",
+                    dask_gufunc_kwargs={
+                        "output_sizes": {
+                            lon_dim: self.target.shape[0],
+                            lat_dim: self.target.shape[1],
+                        },
+                        "allow_rechunk": True,
+                    },
                     output_dtypes=[var.dtype],
                     keep_attrs=True,
                 )
@@ -1876,6 +1983,7 @@ def _resolve_dataset_mask(
 
 
 # Convenience function for easy regridding
+@overload
 def regrid_dataset(
     dataset: xarray.Dataset,
     target_grid: Grid,
@@ -1889,12 +1997,45 @@ def regrid_dataset(
     skipna: bool | None = None,
     na_thres: float = 1.0,
     mask: Array | xarray.DataArray | str | None = None,
-) -> xarray.Dataset:
+) -> xarray.Dataset: ...
+
+
+@overload
+def regrid_dataset(
+    dataset: xarray.DataArray,
+    target_grid: Grid,
+    method: str = "bilinear",
+    lon_dim: str | None = None,
+    lat_dim: str | None = None,
+    *,
+    periodic: bool = False,
+    unmapped_to_nan: bool = False,
+    extrap_method: str | None = None,
+    skipna: bool | None = None,
+    na_thres: float = 1.0,
+    mask: Array | xarray.DataArray | str | None = None,
+) -> xarray.DataArray: ...
+
+
+def regrid_dataset(
+    dataset: xarray.Dataset | xarray.DataArray,
+    target_grid: Grid,
+    method: str = "bilinear",
+    lon_dim: str | None = None,
+    lat_dim: str | None = None,
+    *,
+    periodic: bool = False,
+    unmapped_to_nan: bool = False,
+    extrap_method: str | None = None,
+    skipna: bool | None = None,
+    na_thres: float = 1.0,
+    mask: Array | xarray.DataArray | str | None = None,
+) -> xarray.Dataset | xarray.DataArray:
     """
-    Convenience function to regrid a dataset with optimized performance.
+    Convenience function to regrid an xarray Dataset or DataArray with optimized performance.
 
     Args:
-        dataset: Input xarray Dataset
+        dataset: Input xarray Dataset or DataArray
         target_grid: Target grid for regridding
         method: Interpolation method ('nearest', 'bilinear', 'conservative')
         lon_dim: Name of longitude dimension (auto-detected if None)
@@ -1909,17 +2050,25 @@ def regrid_dataset(
         mask: Optional 2D source mask (array, DataArray, or variable name in dataset)
 
     Returns:
-        Regridded xarray Dataset with preserved dimension order
+        Regridded xarray Dataset or DataArray with preserved dimension order
+        and attributes
     """
+    is_dataarray = isinstance(dataset, xarray.DataArray)
+    work_dataset: xarray.Dataset
+    if is_dataarray:
+        work_dataset, _ = _dataarray_to_temp_dataset(dataset)
+    else:
+        work_dataset = dataset
+
     if lon_dim is None or lat_dim is None:
-        detected_lon, detected_lat = _detect_coordinate_names(dataset)
+        detected_lon, detected_lat = _detect_coordinate_names(work_dataset)
         lon_dim = lon_dim or detected_lon
         lat_dim = lat_dim or detected_lat
 
-    resolved_mask = _resolve_dataset_mask(dataset, mask, lon_dim, lat_dim)
-    source_grid = Grid.from_dataset(dataset, lon_dim=lon_dim, lat_dim=lat_dim)
+    resolved_mask = _resolve_dataset_mask(work_dataset, mask, lon_dim, lat_dim)
+    source_grid = Grid.from_dataset(work_dataset, lon_dim=lon_dim, lat_dim=lat_dim)
 
-    return _select_regridder(
+    regridder = _select_regridder(
         source_grid,
         target_grid,
         method,
@@ -1929,8 +2078,15 @@ def regrid_dataset(
         skipna=skipna,
         na_thres=na_thres,
         mask=resolved_mask,
-    ).regrid_dataset(
-        dataset,
+    )
+    if is_dataarray:
+        return regridder.regrid_dataarray(
+            dataset,
+            lon_dim=lon_dim,
+            lat_dim=lat_dim,
+        )
+    return regridder.regrid_dataset(
+        work_dataset,
         lon_dim=lon_dim,
         lat_dim=lat_dim,
     )

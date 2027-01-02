@@ -35,6 +35,10 @@ from scipy import fft as scipy_fft
 from scipy.stats.mstats import mquantiles
 
 from skyborn._optional import import_optional_dependency
+from skyborn._xarray_dispatch import (
+    any_xarray_dataarray,
+    validate_all_xarray_dataarrays,
+)
 
 ARIMA: Any = None
 
@@ -306,13 +310,110 @@ def sm_ar1_sim(
 # --------
 
 
+_GRANGER_TEST_NAMES: tuple[str, ...] = (
+    "ssr_ftest",
+    "ssr_chi2test",
+    "lrtest",
+    "params_ftest",
+)
+_LIANG_SCALAR_KEYS: tuple[str, ...] = (
+    "T21",
+    "tau21",
+    "Z",
+    "dH1_star",
+    "dH1_noise",
+)
+
+
+def _prepare_xarray_causality_inputs(
+    func_name: str,
+    y1: Any,
+    y2: Any,
+    dim: str | None,
+) -> tuple[
+    np.ndarray, np.ndarray, str, tuple[Any, ...], tuple[int, ...], dict[Any, Any]
+]:
+    """Resolve time dimension, align coordinates, and broadcast spatial dims."""
+    import xarray as xr
+
+    from skyborn.calc._xarray_coords import detect_axis_indices
+
+    if dim is not None:
+        if dim not in y1.dims or dim not in y2.dims:
+            raise ValueError(
+                f"{func_name}(): dim={dim!r} must exist on both y1 (dims={y1.dims}) "
+                f"and y2 (dims={y2.dims})."
+            )
+        time_dim: Any = dim
+    elif y1.ndim == 1 and y2.ndim == 1:
+        if y1.dims[0] == y2.dims[0]:
+            time_dim = y1.dims[0]
+        else:
+            if y1.size != y2.size:
+                raise ValueError(
+                    f"{func_name}(): 1D inputs with different dimension names "
+                    f"({y1.dims[0]!r} vs {y2.dims[0]!r}) must have the same length."
+                )
+            arr1 = np.asarray(y1.values, dtype=np.float64)[None, :]
+            arr2 = np.asarray(y2.values, dtype=np.float64)[None, :]
+            return arr1, arr2, str(y1.dims[0]), (), (), {}
+    else:
+        _, _, _, t1 = detect_axis_indices(y1)
+        _, _, _, t2 = detect_axis_indices(y2)
+        time_dim = None
+        if t1 is not None and y1.dims[t1] in y2.dims:
+            time_dim = y1.dims[t1]
+        elif t2 is not None and y2.dims[t2] in y1.dims:
+            time_dim = y2.dims[t2]
+        else:
+            shared = [d for d in y1.dims if d in y2.dims]
+            if len(shared) == 1:
+                time_dim = shared[0]
+        if time_dim is None:
+            raise ValueError(
+                f"{func_name}(): could not infer shared time dimension from "
+                f"y1.dims={y1.dims} and y2.dims={y2.dims}; specify dim explicitly."
+            )
+
+    y1_aligned, y2_aligned = xr.align(y1, y2, join="inner")
+    y1_b, y2_b = xr.broadcast(y1_aligned, y2_aligned)
+    spatial_dims = tuple(d for d in y1_b.dims if d != time_dim)
+    y1_t = y1_b.transpose(*spatial_dims, time_dim)
+    y2_t = y2_b.transpose(*spatial_dims, time_dim)
+
+    spatial_dim_set = set(spatial_dims)
+    spatial_coords = {
+        name: coord
+        for name, coord in y1_t.coords.items()
+        if set(coord.dims).issubset(spatial_dim_set)
+    }
+
+    spatial_shape = tuple(int(s) for s in y1_t.shape[:-1])
+    nt = y1_t.sizes[time_dim]
+    arr1 = np.asarray(y1_t.values, dtype=np.float64).reshape(-1, nt)
+    arr2 = np.asarray(y2_t.values, dtype=np.float64).reshape(-1, nt)
+    return arr1, arr2, str(time_dim), spatial_dims, spatial_shape, spatial_coords
+
+
+def _causality_common_attrs(y1: Any, y2: Any, time_dim: str) -> dict[str, Any]:
+    """Build descriptive metadata attributes for xarray causality outputs."""
+    attrs: dict[str, Any] = {"time_dim": time_dim}
+    if y1.name is not None:
+        attrs["target_name"] = str(y1.name)
+    if y2.name is not None:
+        attrs["source_name"] = str(y2.name)
+    return attrs
+
+
 def granger_causality(
-    y1: np.ndarray,
-    y2: np.ndarray,
+    y1: Any,
+    y2: Any,
     maxlag: int | list[int] = 1,
     addconst: bool = True,
     verbose: bool = True,
-) -> dict[Any, Any]:
+    *,
+    dim: str | None = None,
+) -> Any:
     """Granger causality tests
 
     Four tests for the Granger non-causality of 2 time series.
@@ -331,6 +432,9 @@ def granger_causality(
         Include a constant in the model.
     verbose : bool, optional
         Print results
+    dim : str, optional
+        Time dimension name when ``y1`` and ``y2`` are ``xarray.DataArray``
+        inputs. If ``None``, inferred automatically.
 
     Returns
     -------
@@ -369,6 +473,71 @@ def granger_causality(
     Granger, C. W. J. (1988). Some recent development in a concept of causality. Journal of Econometrics, 39(1-2), 199-211.
 
     """
+
+    if any_xarray_dataarray(y1, y2):
+        validate_all_xarray_dataarrays("granger_causality", {"y1": y1, "y2": y2})
+        import xarray as xr
+
+        arr1, arr2, time_dim, spatial_dims, spatial_shape, spatial_coords = (
+            _prepare_xarray_causality_inputs("granger_causality", y1, y2, dim)
+        )
+        lags = (
+            list(range(1, maxlag + 1))
+            if isinstance(maxlag, int)
+            else [int(lag) for lag in maxlag]
+        )
+        n_pts = arr1.shape[0]
+        n_lags = len(lags)
+        results_stat = {
+            name: np.full((n_pts, n_lags), np.nan, dtype=np.float64)
+            for name in _GRANGER_TEST_NAMES
+        }
+        results_pval = {
+            name: np.full((n_pts, n_lags), np.nan, dtype=np.float64)
+            for name in _GRANGER_TEST_NAMES
+        }
+        for idx in range(n_pts):
+            s1, s2 = arr1[idx], arr2[idx]
+            if spatial_dims and (
+                not np.all(np.isfinite(s1)) or not np.all(np.isfinite(s2))
+            ):
+                continue
+            raw = granger_causality(
+                s1, s2, maxlag=maxlag, addconst=addconst, verbose=verbose
+            )
+            for lag_i, lag in enumerate(lags):
+                test_dict = raw[lag][0]
+                for name in _GRANGER_TEST_NAMES:
+                    if name in test_dict:
+                        results_stat[name][idx, lag_i] = float(test_dict[name][0])
+                        results_pval[name][idx, lag_i] = float(test_dict[name][1])
+
+        out_dims = (*spatial_dims, "lag")
+        out_shape = (*spatial_shape, n_lags)
+        data_vars: dict[str, Any] = {}
+        for name in _GRANGER_TEST_NAMES:
+            data_vars[f"{name}_statistic"] = (
+                out_dims,
+                results_stat[name].reshape(out_shape),
+                {"long_name": f"Granger {name} test statistic"},
+            )
+            data_vars[f"{name}_pvalue"] = (
+                out_dims,
+                results_pval[name].reshape(out_shape),
+                {"long_name": f"Granger {name} p-value"},
+            )
+        coords = {**spatial_coords, "lag": np.asarray(lags, dtype=int)}
+        attrs = {
+            **_causality_common_attrs(y1, y2, time_dim),
+            "addconst": bool(addconst),
+        }
+        return xr.Dataset(data_vars, coords=coords, attrs=attrs)
+
+    if dim is not None:
+        raise TypeError(
+            "granger_causality() got unsupported keyword argument 'dim' for "
+            "NumPy array inputs."
+        )
 
     if len(y1) != len(y2):
         raise ValueError("Timeseries must be of same length")
@@ -606,8 +775,8 @@ class Surrogate:
 
 
 def liang_causality(
-    y1: np.ndarray,
-    y2: np.ndarray,
+    y1: Any,
+    y2: Any,
     npt: int = 1,
     signif_test: str = "isospec",
     nsim: int = 1000,
@@ -620,7 +789,9 @@ def liang_causality(
         | np.random.SeedSequence
         | None
     ) = None,
-) -> dict[str, Any]:
+    *,
+    dim: str | None = None,
+) -> Any:
     """Liang-Kleeman information flow
 
     Estimate the Liang information transfer from series y2 to series y1 with
@@ -649,6 +820,9 @@ def liang_causality(
         Random number generator or seed for reproducible surrogate
         significance bounds. When ``None``, uses the global ``numpy.random``
         state for backwards compatibility.
+    dim : str, optional
+        Time dimension name when ``y1`` and ``y2`` are ``xarray.DataArray``
+        inputs. If ``None``, inferred automatically.
 
     Returns
     -------
@@ -682,6 +856,68 @@ def liang_causality(
     Liang, X.S. (2016) Information flow and causality as rigorous notions ab initio. Physical review, E 94, 052201
 
     """
+
+    if any_xarray_dataarray(y1, y2):
+        validate_all_xarray_dataarrays("liang_causality", {"y1": y1, "y2": y2})
+        import xarray as xr
+
+        arr1, arr2, time_dim, spatial_dims, spatial_shape, spatial_coords = (
+            _prepare_xarray_causality_inputs("liang_causality", y1, y2, dim)
+        )
+        n_pts = arr1.shape[0]
+        qs_arr = np.asarray(qs, dtype=np.float64)
+        n_qs = qs_arr.size
+
+        scalars = {
+            key: np.full(n_pts, np.nan, dtype=np.float64) for key in _LIANG_SCALAR_KEYS
+        }
+        t21_noise = np.full((n_pts, n_qs), np.nan, dtype=np.float64)
+        tau21_noise = np.full((n_pts, n_qs), np.nan, dtype=np.float64)
+        point_rng = None if rng is None else np.random.default_rng(rng)
+
+        for idx in range(n_pts):
+            s1, s2 = arr1[idx], arr2[idx]
+            if spatial_dims and (
+                not np.all(np.isfinite(s1)) or not np.all(np.isfinite(s2))
+            ):
+                continue
+            pt_res = liang_causality(
+                s1,
+                s2,
+                npt=npt,
+                signif_test=signif_test,
+                nsim=nsim,
+                qs=qs,
+                surrogate_backend=surrogate_backend,
+                rng=point_rng,
+            )
+            for key in _LIANG_SCALAR_KEYS:
+                scalars[key][idx] = float(pt_res[key])
+            t21_noise[idx] = np.asarray(pt_res["T21_noise"], dtype=np.float64)
+            tau21_noise[idx] = np.asarray(pt_res["tau21_noise"], dtype=np.float64)
+
+        data_vars: dict[str, Any] = {
+            key: (spatial_dims, scalars[key].reshape(spatial_shape))
+            for key in _LIANG_SCALAR_KEYS
+        }
+        noise_dims = (*spatial_dims, "quantile")
+        noise_shape = (*spatial_shape, n_qs)
+        data_vars["T21_noise"] = (noise_dims, t21_noise.reshape(noise_shape))
+        data_vars["tau21_noise"] = (noise_dims, tau21_noise.reshape(noise_shape))
+        coords = {**spatial_coords, "quantile": qs_arr}
+        attrs = {
+            **_causality_common_attrs(y1, y2, time_dim),
+            "npt": int(npt),
+            "signif_test": signif_test,
+            "nsim": int(nsim),
+        }
+        return xr.Dataset(data_vars, coords=coords, attrs=attrs)
+
+    if dim is not None:
+        raise TypeError(
+            "liang_causality() got unsupported keyword argument 'dim' for "
+            "NumPy array inputs."
+        )
 
     y1 = np.asarray(y1, dtype=np.float64)
     y2 = np.asarray(y2, dtype=np.float64)
@@ -842,8 +1078,66 @@ def _liang_python(y1: np.ndarray, y2: np.ndarray, npt: int = 1) -> dict[str, flo
     return res
 
 
-def liang(y1: np.ndarray, y2: np.ndarray, npt: int = 1) -> dict[str, float]:
-    """Estimate Liang information flow using the compiled backend when available."""
+def liang(
+    y1: Any,
+    y2: Any,
+    npt: int = 1,
+    *,
+    dim: str | None = None,
+) -> Any:
+    """Estimate Liang information flow using the compiled backend when available.
+
+    Parameters
+    ----------
+    y1, y2 : array-like or xarray.DataArray
+        Target and source time series (1D NumPy arrays or 1D/N-D
+        ``xarray.DataArray`` objects).
+    npt : int, optional
+        Time advance in performing Euler forward differencing (default: 1).
+    dim : str, optional
+        Time dimension name when ``y1`` and ``y2`` are ``xarray.DataArray``
+        inputs. If ``None``, inferred automatically.
+
+    Returns
+    -------
+    dict or xarray.Dataset
+        Dictionary of Liang information-flow metrics for NumPy inputs, or an
+        ``xarray.Dataset`` over remaining spatial dimensions for
+        ``xarray.DataArray`` inputs.
+    """
+    if any_xarray_dataarray(y1, y2):
+        validate_all_xarray_dataarrays("liang", {"y1": y1, "y2": y2})
+        import xarray as xr
+
+        arr1, arr2, time_dim, spatial_dims, spatial_shape, spatial_coords = (
+            _prepare_xarray_causality_inputs("liang", y1, y2, dim)
+        )
+        n_pts = arr1.shape[0]
+        scalars = {
+            key: np.full(n_pts, np.nan, dtype=np.float64) for key in _LIANG_SCALAR_KEYS
+        }
+        for idx in range(n_pts):
+            s1, s2 = arr1[idx], arr2[idx]
+            if spatial_dims and (
+                not np.all(np.isfinite(s1)) or not np.all(np.isfinite(s2))
+            ):
+                continue
+            pt_res = liang(s1, s2, npt=npt)
+            for key in _LIANG_SCALAR_KEYS:
+                scalars[key][idx] = float(pt_res[key])
+
+        data_vars = {
+            key: (spatial_dims, scalars[key].reshape(spatial_shape))
+            for key in _LIANG_SCALAR_KEYS
+        }
+        attrs = {**_causality_common_attrs(y1, y2, time_dim), "npt": int(npt)}
+        return xr.Dataset(data_vars, coords=spatial_coords, attrs=attrs)
+
+    if dim is not None:
+        raise TypeError(
+            "liang() got unsupported keyword argument 'dim' for NumPy array inputs."
+        )
+
     y1 = np.asarray(y1, dtype=np.float64)
     y2 = np.asarray(y2, dtype=np.float64)
     if y1.ndim != 1 or y2.ndim != 1:

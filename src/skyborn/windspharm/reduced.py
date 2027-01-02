@@ -4,10 +4,16 @@ from __future__ import annotations
 
 import inspect
 import math
-from typing import Any, Literal, cast
+from abc import ABCMeta
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 import numpy as np
 
+from skyborn._xarray_dispatch import (
+    any_xarray_dataarray,
+    load_xarray_attr,
+    validate_all_xarray_dataarrays,
+)
 from skyborn.spharm import ReducedGaussianSpharmt, gaussian_lats_wts
 
 ArrayLike = np.ndarray | np.ma.MaskedArray
@@ -17,9 +23,61 @@ _REDUCED_SPHARM_SUPPORTS_MAX_NTRUNC = (
 )
 
 
-class ReducedVectorWind:
+class _ReducedVectorWindMeta(ABCMeta):
+    """Dispatch ``ReducedVectorWind(u_da, v_da, ...)`` to xarray wrapper."""
+
+    if not TYPE_CHECKING:
+
+        def __call__(cls, *args: Any, **kwargs: Any) -> Any:
+            if cls is ReducedVectorWind:
+                has_u_pos = len(args) >= 1
+                has_v_pos = len(args) >= 2
+                u_val = args[0] if has_u_pos else kwargs.get("u")
+                v_val = args[1] if has_v_pos else kwargs.get("v")
+                if any_xarray_dataarray(u_val, v_val):
+                    remaining_kwargs = dict(kwargs)
+                    if has_u_pos:
+                        if "u" in remaining_kwargs:
+                            raise TypeError(
+                                "ReducedVectorWind() got multiple values "
+                                "for argument 'u'"
+                            )
+                    elif "u" in remaining_kwargs:
+                        remaining_kwargs.pop("u")
+                    else:
+                        raise TypeError(
+                            "ReducedVectorWind() missing 1 required "
+                            "positional argument: 'u'"
+                        )
+                    if has_v_pos:
+                        if "v" in remaining_kwargs:
+                            raise TypeError(
+                                "ReducedVectorWind() got multiple values "
+                                "for argument 'v'"
+                            )
+                    elif "v" in remaining_kwargs:
+                        remaining_kwargs.pop("v")
+                    else:
+                        raise TypeError(
+                            "ReducedVectorWind() missing 1 required "
+                            "positional argument: 'v'"
+                        )
+
+                    validate_all_xarray_dataarrays(
+                        "ReducedVectorWind", {"u": u_val, "v": v_val}
+                    )
+                    xr_cls = load_xarray_attr("skyborn.windspharm", "ReducedVectorWind")
+                    return xr_cls(u_val, v_val, *args[2:], **remaining_kwargs)
+            return super().__call__(*args, **kwargs)
+
+
+class ReducedVectorWind(metaclass=_ReducedVectorWindMeta):
     """
     Vector wind analysis on packed reduced Gaussian grids.
+
+    Automatically dispatches ``xarray.DataArray`` inputs to
+    :class:`skyborn.windspharm.xarray.ReducedVectorWind` while routing NumPy
+    array inputs directly to the reduced-Gaussian spherical harmonic backend.
 
     Parameters
     ----------
@@ -103,9 +161,7 @@ class ReducedVectorWind:
             or not math.isfinite(float(rsphere))
             or float(rsphere) <= 0.0
         ):
-            raise ValueError(
-                f"rsphere must be a finite positive number, got {rsphere}"
-            )
+            raise ValueError(f"rsphere must be a finite positive number, got {rsphere}")
         validated_max_ntrunc = self._validate_max_ntrunc(len(self.pl), max_ntrunc)
         self._output_dtype = self._infer_output_dtype(u, v)
         self._precision = ReducedGaussianSpharmt._validate_precision(precision)
@@ -568,3 +624,10 @@ class ReducedVectorWind:
         etax, etay = self.s._synthesize_gradient(etaspec, ntrunc)
         rws = -eta * div - (uchi * etax + vchi * etay)
         return self._restore_grid(rws)
+
+
+_rvw_init_sig = inspect.signature(ReducedVectorWind.__init__)
+ReducedVectorWind.__signature__ = _rvw_init_sig.replace(  # type: ignore[attr-defined]
+    parameters=tuple(_rvw_init_sig.parameters.values())[1:],
+    return_annotation=inspect.Signature.empty,
+)

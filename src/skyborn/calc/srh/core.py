@@ -35,8 +35,11 @@ from skyborn.calc._convective_helpers import (
     _as_grid_float_array,
     _as_numpy,
     _broadcast_vertical_coord,
+    _flatten_grid_nd,
     _pack_if_noncontiguous,
     _select_xarray_template,
+    _unflatten_surface_nd,
+    _validate_convective_xarray_inputs,
     _wrap_xarray_result,
 )
 
@@ -282,37 +285,69 @@ def calculate_storm_relative_helicity(
     h_in, u_in, v_in, depth_val, bottom_val, su_val, sv_val, any_pint = (
         _normalize_srh_inputs(height, u, v, depth, bottom, storm_u, storm_v)
     )
-    h = _as_numpy(h_in)
-    ua = _as_numpy(u_in)
-    va = _as_numpy(v_in)
-    u_ndim = np.ndim(ua)
+    is_xarray = _validate_convective_xarray_inputs(
+        "calculate_storm_relative_helicity",
+        {"height": height, "u": u, "v": v},
+        allow_1d_numpy_coords=("height",),
+    )
+    h = np.asarray(_as_numpy(h_in))
+    ua = np.asarray(_as_numpy(u_in))
+    va = np.asarray(_as_numpy(v_in))
 
-    if u_ndim == 1:
+    if ua.ndim == 1:
         out = srh_profile(h, ua, va, depth_val, bottom_val, su_val, sv_val)
         if any_pint:
             return tuple(attach_pint_units(x, "m**2 / s**2") for x in out)
         return out
 
-    if u_ndim == 3:
-        out = srh_grid(h, ua, va, depth_val, bottom_val, su_val, sv_val)
-        template = _select_xarray_template(u, height, v)
-        if template is not None:
-            out = tuple(
-                _wrap_xarray_result(
-                    template,
-                    arr,
-                    units="m2 s-2",
-                    long_name="storm-relative helicity",
+    if ua.ndim >= 3:
+        if va.shape != ua.shape:
+            raise ValueError("height, u, and v must share a shape")
+        if h.ndim == 1:
+            lead_shape, core_shape, (u3, v3) = _flatten_grid_nd(ua, va)
+            h3 = h
+        elif h.shape == ua.shape:
+            lead_shape, core_shape, (h3, u3, v3) = _flatten_grid_nd(h, ua, va)
+        else:
+            raise ValueError("height, u, and v must share a shape")
+        spatial_shape = (core_shape[1], core_shape[2])
+        su_grid = (
+            np.broadcast_to(
+                np.asarray(su_val), (*lead_shape, *np.shape(su_val))
+            ).reshape(spatial_shape)
+            if lead_shape and np.ndim(su_val) == 2
+            else su_val
+        )
+        sv_grid = (
+            np.broadcast_to(
+                np.asarray(sv_val), (*lead_shape, *np.shape(sv_val))
+            ).reshape(spatial_shape)
+            if lead_shape and np.ndim(sv_val) == 2
+            else sv_val
+        )
+        out = tuple(
+            _unflatten_surface_nd(arr, lead_shape, spatial_shape)
+            for arr in srh_grid(h3, u3, v3, depth_val, bottom_val, su_grid, sv_grid)
+        )
+        if is_xarray:
+            template = _select_xarray_template(u, height, v)
+            if template is not None:
+                out = tuple(
+                    _wrap_xarray_result(
+                        template,
+                        arr,
+                        units="m2 s-2",
+                        long_name="storm-relative helicity",
+                    )
+                    for arr in out
                 )
-                for arr in out
-            )
         if any_pint:
             out = tuple(attach_pint_units(item, "m**2 / s**2") for item in out)
         return out
 
-    if np.ndim(h) not in (1, 3):
-        raise ValueError(f"height must be 1D or 3D, got shape {np.shape(h)}")
-    raise ValueError(f"u must be 1D or 3D, got shape {np.shape(ua)}")
+    if h.ndim not in (1,) and h.ndim < 3:
+        raise ValueError(f"height must be 1D or 3D+, got shape {np.shape(h)}")
+    raise ValueError(f"u must be 1D or 3D+, got shape {np.shape(ua)}")
 
 
 # ---------------------------------------------------------------------------
