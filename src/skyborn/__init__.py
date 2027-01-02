@@ -67,6 +67,7 @@ _OBJECT_EXPORTS = {
     "mk_test": ("skyborn.calc.mann_kendall", "mk_test"),
     "pearson_correlation": ("skyborn.calc.calculations", "pearson_correlation"),
     "potential_intensity": ("skyborn.calc.GPI.core", "potential_intensity"),
+    "spatial_correlation": ("skyborn.calc.calculations", "spatial_correlation"),
     "spearman_correlation": ("skyborn.calc.calculations", "spearman_correlation"),
     "trend_analysis": ("skyborn.calc.mann_kendall", "trend_analysis"),
     "troposphere": ("skyborn.calc", "troposphere"),
