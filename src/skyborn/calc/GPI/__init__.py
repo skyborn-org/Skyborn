@@ -61,7 +61,7 @@ Journal of Geophysical Research, 107(D24), 4801.
 
 from skybornbackend.calc.GPI import tropical_cyclone_potential_intensity
 
-from . import xarray
+from . import xarray as xarray
 from .core import log_decompose_pi, pi_log_decomposition, potential_intensity
 
 __version__ = "1.0.0"
