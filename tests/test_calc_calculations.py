@@ -602,6 +602,188 @@ class TestSpatialCorrelation:
                 # Check p-value
                 assert abs(p_ours[lat, lon] - p_scipy) < 1e-8
 
+    @staticmethod
+    def _reference_pearsonr_grid(data: np.ndarray, predictor: np.ndarray):
+        """Per-cell reference using scipy.stats.pearsonr with >=3 valid pair rule."""
+        from scipy.stats import pearsonr
+
+        _, n_lat, n_lon = data.shape
+        r_ref = np.full((n_lat, n_lon), np.nan, dtype=np.float64)
+        p_ref = np.full((n_lat, n_lon), np.nan, dtype=np.float64)
+        pred_valid_mask = ~np.isnan(predictor)
+        for i in range(n_lat):
+            for j in range(n_lon):
+                series = data[:, i, j]
+                valid = pred_valid_mask & ~np.isnan(series)
+                if np.count_nonzero(valid) < 3:
+                    continue
+                x = series[valid]
+                y = predictor[valid]
+                if np.ptp(x) == 0.0 or np.ptp(y) == 0.0:
+                    continue
+                r_val, p_val = pearsonr(x, y)
+                r_ref[i, j] = r_val
+                p_ref[i, j] = p_val
+        return r_ref, p_ref
+
+    @pytest.mark.parametrize("mode", ["clean", "sparse_nan", "dense_nan"])
+    def test_spatial_correlation_parity_vs_scipy_across_chunks(self, monkeypatch, mode):
+        """Chunked results should match scipy.stats.pearsonr across clean and NaN grids."""
+        monkeypatch.setattr(calculations_module, "_SPATIAL_CORR_CHUNK_SIZE", 17)
+        rng = np.random.default_rng(2026)
+        n_time, n_lat, n_lon = 45, 7, 8  # 56 cells (non-multiple of 17)
+        predictor = rng.standard_normal(n_time)
+        data = rng.standard_normal((n_time, n_lat, n_lon))
+
+        # Include constant data cells and perfect positive/negative correlations
+        data[:, 0, 0] = 3.5
+        data[:, 0, 1] = 2.0 * predictor - 1.0
+        data[:, 0, 2] = -0.5 * predictor + 4.0
+
+        if mode == "sparse_nan":
+            data[rng.random(data.shape) < 0.08] = np.nan
+            predictor[[2, 19]] = np.nan
+        elif mode == "dense_nan":
+            data[rng.random(data.shape) < 0.65] = np.nan
+            predictor[rng.random(n_time) < 0.25] = np.nan
+            # Ensure a cell has < 3 valid pairs
+            data[:, 1, 0] = np.nan
+            data[:2, 1, 0] = [1.0, 2.0]
+            # Ensure a cell has constant valid data despite NaNs
+            data[:, 1, 1] = 7.0
+            data[:5, 1, 1] = np.nan
+
+        r_got, p_got = spatial_correlation(data, predictor)
+        r_ref, p_ref = self._reference_pearsonr_grid(data, predictor)
+
+        assert_array_equal(np.isnan(r_got), np.isnan(r_ref))
+        assert_array_equal(np.isnan(p_got), np.isnan(p_ref))
+
+        finite_r = ~np.isnan(r_ref)
+        finite_p = ~np.isnan(p_ref)
+        assert np.max(np.abs(r_got[finite_r] - r_ref[finite_r])) < 1e-12
+        assert np.max(np.abs(p_got[finite_p] - p_ref[finite_p])) < 1e-10
+
+    @pytest.mark.parametrize("n_lon", [15, 16, 17, 33])
+    def test_spatial_correlation_chunk_boundaries(self, monkeypatch, n_lon):
+        """Grids at chunk_size - 1, chunk_size, chunk_size + 1, and >2 chunks match reference."""
+        monkeypatch.setattr(calculations_module, "_SPATIAL_CORR_CHUNK_SIZE", 16)
+        rng = np.random.default_rng(100 + n_lon)
+        n_time, n_lat = 30, 1
+        predictor = rng.standard_normal(n_time)
+        data = rng.standard_normal((n_time, n_lat, n_lon))
+        data[rng.random(data.shape) < 0.1] = np.nan
+
+        r_got, p_got = spatial_correlation(data, predictor)
+        r_ref, p_ref = self._reference_pearsonr_grid(data, predictor)
+
+        assert r_got.shape == (n_lat, n_lon)
+        assert p_got.shape == (n_lat, n_lon)
+        assert np.nanmax(np.abs(r_got - r_ref)) < 1e-12
+        assert np.nanmax(np.abs(p_got - p_ref)) < 1e-10
+
+    def test_spatial_correlation_non_contiguous_slices_and_immutability(self):
+        """Non-contiguous slices should match contiguous copies and never mutate inputs."""
+        rng = np.random.default_rng(7)
+        full_data = rng.standard_normal((35, 16, 20))
+        full_data[rng.random(full_data.shape) < 0.1] = np.nan
+        predictor = rng.standard_normal(35)
+        predictor[[0, 12]] = np.nan
+
+        sliced_data = full_data[:, ::2, ::2]
+        assert not sliced_data.flags["C_CONTIGUOUS"]
+
+        data_snapshot = full_data.copy()
+        pred_snapshot = predictor.copy()
+
+        r_slice, p_slice = spatial_correlation(sliced_data, predictor)
+        r_contig, p_contig = spatial_correlation(sliced_data.copy(), predictor.copy())
+
+        assert_array_equal(np.isnan(r_slice), np.isnan(r_contig))
+        assert_array_almost_equal(r_slice, r_contig, decimal=12)
+        assert_array_almost_equal(p_slice, p_contig, decimal=10)
+
+        # Verify caller-owned buffers were not mutated
+        assert_array_equal(full_data, data_snapshot)
+        assert_array_equal(predictor, pred_snapshot)
+
+        # Also verify clean non-contiguous slice and buffer immutability
+        clean_full = rng.standard_normal((35, 16, 20))
+        clean_pred = rng.standard_normal(35)
+        clean_slice = clean_full[:, ::2, ::2]
+        clean_snap = clean_full.copy()
+        pred_clean_snap = clean_pred.copy()
+
+        r_cs, p_cs = spatial_correlation(clean_slice, clean_pred)
+        r_cc, p_cc = spatial_correlation(clean_slice.copy(), clean_pred.copy())
+        assert_array_almost_equal(r_cs, r_cc, decimal=12)
+        assert_array_almost_equal(p_cs, p_cc, decimal=10)
+        assert_array_equal(clean_full, clean_snap)
+        assert_array_equal(clean_pred, pred_clean_snap)
+
+    def test_spatial_correlation_constant_cells_and_all_nan_predictor(self):
+        """Constant data cells and predictors with <3 valid points should yield NaN."""
+        rng = np.random.default_rng(99)
+        n_time = 25
+        predictor = rng.standard_normal(n_time)
+        data = rng.standard_normal((n_time, 4, 4))
+        data[:, 0, :] = 42.0  # Constant data cells (clean grid)
+
+        r_clean, p_clean = spatial_correlation(data, predictor)
+        assert np.all(np.isnan(r_clean[0, :]))
+        assert np.all(np.isnan(p_clean[0, :]))
+        assert np.all(np.isfinite(r_clean[1:, :]))
+
+        # All-NaN predictor
+        r_all_nan, p_all_nan = spatial_correlation(data, np.full(n_time, np.nan))
+        assert r_all_nan.shape == (4, 4)
+        assert p_all_nan.shape == (4, 4)
+        assert np.all(np.isnan(r_all_nan))
+        assert np.all(np.isnan(p_all_nan))
+
+        # Predictor with only 2 valid timestamps
+        pred_two_valid = np.full(n_time, np.nan)
+        pred_two_valid[[3, 10]] = [1.0, 2.0]
+        r_two, p_two = spatial_correlation(data, pred_two_valid)
+        assert np.all(np.isnan(r_two))
+        assert np.all(np.isnan(p_two))
+
+    def test_spatial_correlation_peak_memory_bounded_by_chunk_size(self):
+        """Peak temporary memory on a 3D NaN grid should stay bounded by chunk buffers."""
+        import tracemalloc
+
+        rng = np.random.default_rng(314)
+        n_time, n_lat, n_lon = 200, 120, 180  # 21,600 cells (~5.3 chunks of 4096)
+        data = rng.standard_normal((n_time, n_lat, n_lon))
+        data[rng.random(data.shape) < 0.05] = np.nan
+        predictor = rng.standard_normal(n_time)
+        predictor[[5, 50]] = np.nan
+
+        # Warm up lazy scipy.stats import outside measurement
+        spatial_correlation(data[:, :2, :2], predictor)
+
+        chunk_buffer_bytes = (
+            n_time
+            * calculations_module._SPATIAL_CORR_CHUNK_SIZE
+            * np.dtype(np.float64).itemsize
+        )
+        # Allow up to 4.5x a single chunk buffer (well below the legacy ~4.4x full-volume allocation)
+        max_allowed_bytes = int(4.5 * chunk_buffer_bytes)
+
+        tracemalloc.start()
+        try:
+            r_out, p_out = spatial_correlation(data, predictor)
+            _, peak_bytes = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+
+        assert r_out.shape == (n_lat, n_lon)
+        assert p_out.shape == (n_lat, n_lon)
+        assert peak_bytes < max_allowed_bytes, (
+            f"Peak memory {peak_bytes / (1024 ** 2):.1f} MiB exceeded "
+            f"bound {max_allowed_bytes / (1024 ** 2):.1f} MiB"
+        )
+
 
 class TestLongitudeConversion:
     """Test longitude coordinate conversion functionality."""
