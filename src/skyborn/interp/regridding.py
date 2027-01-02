@@ -1920,13 +1920,13 @@ class ConservativeRegridder(Regridder):
             inv_w = self._mean(invalid.astype(np.float64))
             with np.errstate(divide="ignore", invalid="ignore"):
                 result = np.true_divide(total, total_w)
-            return np.where((total_w > 0.0) & (inv_w == 0.0), result, np.nan)
+            return np.where((total_w > 0.0) & (inv_w == 0.0), result, np.nan)  # type: ignore[no-any-return, unused-ignore]
 
         valid_w = self._mean((~invalid).astype(np.float64))
         with np.errstate(divide="ignore", invalid="ignore"):
             result = np.true_divide(total, valid_w)
         if eff_na_thres >= 1.0:
-            return np.where((total_w > 0.0) & (valid_w > 0.0), result, np.nan)
+            return np.where((total_w > 0.0) & (valid_w > 0.0), result, np.nan)  # type: ignore[no-any-return, unused-ignore]
         with np.errstate(divide="ignore", invalid="ignore"):
             missing_frac = np.maximum(0.0, 1.0 - np.true_divide(valid_w, total_w))
         keep = (total_w > 0.0) & (valid_w > 0.0) & (missing_frac <= eff_na_thres)
