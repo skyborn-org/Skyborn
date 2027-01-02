@@ -29,7 +29,7 @@
     <div class="rail topbar-inner">
       <div class="topbar-left">
         <a href="../index.html" class="brand-cell" aria-label="Skyborn home">
-          <img src="../assets/skyborn-tile-icon.svg?v=0.5.2" alt="Skyborn" width="26" height="26" />
+          <img src="../assets/skyborn-tile-icon.svg?v=0.5.2" alt="" width="26" height="26" />
         </a>
         <nav class="topbar-nav" aria-label="Primary navigation">
           <!-- NAV:TOPBAR:START -->
@@ -51,6 +51,7 @@
         <a class="github-cta hud-label" href="https://github.com/skyborn-org/skyborn-tutorials/blob/main/01_circulation_and_windspharm/windspharm_tutorial.ipynb" target="_blank" rel="noopener noreferrer">
           <span>NOTEBOOK</span>
           <span aria-hidden="true">↗</span>
+          <span class="sr-only"> (opens in new tab)</span>
         </a>
       </div>
     </div>
@@ -221,7 +222,7 @@ ax.set_title(&quot;ERA5 January 2019 200 hPa wind speed and curved vectors&quot;
 
 save_figure(fig, &quot;windspharm_jet_200hpa_curly.png&quot;)
 plt.show()</code></pre>
-  <figure class="nb-fig"><img src="../assets/figures/windspharm_jet_200hpa_curly.png" alt="windspharm_jet_200hpa_curly.png" loading="lazy" /></figure>
+  <figure class="nb-fig"><img src="../assets/figures/windspharm_jet_200hpa_curly.png" alt="Global map of ERA5 January 2019 200 hPa wind speed shaded in meters per second with curved curly_vector streamlines highlighting the Northern and Southern Hemisphere jet streams" loading="lazy" /><figcaption class="nb-fig__caption">Figure 1. ERA5 January 2019 200 hPa wind speed and curved streamlines rendered with skyborn.plot.curly_vector.</figcaption></figure>
 </div>
 <div class="nb-md">
 <h2>3. Relative Vorticity and Horizontal Divergence (<code>vrtdiv</code>)</h2>
@@ -271,7 +272,7 @@ plt.show()
 </code></pre>
   <pre class="nb-out"><code>Vorticity range:  -6.15e-05 to 7.68e-05 s^-1
 Divergence range: -3.68e-05 to 3.43e-05 s^-1</code></pre>
-<figure class="nb-fig"><img src="../assets/figures/windspharm_vorticity_divergence.png" alt="windspharm_vorticity_divergence.png" loading="lazy" /></figure>
+<figure class="nb-fig"><img src="../assets/figures/windspharm_vorticity_divergence.png" alt="Two-panel global maps of ERA5 January 2019 200 hPa (a) relative vorticity in 10^-5 s^-1 and (b) horizontal divergence in 10^-6 s^-1 computed with windspharm vrtdiv" loading="lazy" /><figcaption class="nb-fig__caption">Figure 2. ERA5 January 2019 200 hPa relative vorticity (a) and horizontal divergence (b) computed via vrtdiv.</figcaption></figure>
 </div>
 <div class="nb-md">
 <h2>4. Streamfunction &amp; Velocity Potential (<code>sfvp</code>) with <code>arrow_contour</code></h2>
@@ -336,7 +337,7 @@ ax2.set_title(r&quot;b   200 hPa velocity potential $\chi$ &amp; divergent wind&
 
 save_figure(fig, &quot;windspharm_sfvp_analysis.png&quot;)
 plt.show()</code></pre>
-  <figure class="nb-fig"><img src="../assets/figures/windspharm_sfvp_analysis.png" alt="windspharm_sfvp_analysis.png" loading="lazy" /></figure>
+  <figure class="nb-fig"><img src="../assets/figures/windspharm_sfvp_analysis.png" alt="Two-panel global maps of January 2019 200 hPa (a) streamfunction psi with directional arrow_contour lines and (b) velocity potential chi overlaid with divergent wind vectors from sfvp" loading="lazy" /><figcaption class="nb-fig__caption">Figure 3. January 2019 200 hPa streamfunction ψ with directional arrow_contour (a) and velocity potential χ with divergent wind vectors (b).</figcaption></figure>
 </div>
 <div class="nb-md">
 <h2>5. Helmholtz Decomposition at <code>850 hPa</code> (July Asian–African Monsoon)</h2>
@@ -411,7 +412,7 @@ save_figure(fig, &quot;windspharm_helmholtz.png&quot;)
 plt.show()</code></pre>
   <pre class="nb-out"><code>Max total/rot/div speed: 24.69 / 22.97 / 9.56 m s^-1
 Reconstruction residual max |u - (u_rot+u_div)|: 4.68e+00 m s^-1</code></pre>
-<figure class="nb-fig"><img src="../assets/figures/windspharm_helmholtz.png" alt="windspharm_helmholtz.png" loading="lazy" /></figure>
+<figure class="nb-fig"><img src="../assets/figures/windspharm_helmholtz.png" alt="Multi-panel Helmholtz decomposition of July 2019 850 hPa Asian–African monsoon winds separating total wind speed and vectors into rotational (non-divergent) and divergent (irrotational) wind components" loading="lazy" /><figcaption class="nb-fig__caption">Figure 4. Helmholtz decomposition of July 2019 850 hPa Asian–African monsoon winds into total, rotational, and divergent components.</figcaption></figure>
 </div>
 <div class="nb-md">
 <h2>6. 200 hPa Rossby Wave Source (RWS) &amp; Spectral Truncation</h2>
@@ -458,7 +459,7 @@ cb.ax.tick_params(labelsize=8.0)
 save_figure(fig, &quot;windspharm_rossby_wave_source.png&quot;)
 plt.show()
 </code></pre>
-  <figure class="nb-fig"><img src="../assets/figures/windspharm_rossby_wave_source.png" alt="windspharm_rossby_wave_source.png" loading="lazy" /></figure>
+  <figure class="nb-fig"><img src="../assets/figures/windspharm_rossby_wave_source.png" alt="Two-panel global maps of 200 hPa T42 Rossby wave source in 10^-11 s^-2 overlaid with 35 and 55 m/s zonal jet-core contours for (a) January 2019 and (b) July 2019" loading="lazy" /><figcaption class="nb-fig__caption">Figure 5. 200 hPa T42 Rossby wave source (10⁻¹¹ s⁻²) and zonal jet cores (35 and 55 m s⁻¹ contours) for January 2019 (a) and July 2019 (b).</figcaption></figure>
 </div>
 <div class="nb-cell">
   <div class="nb-cell__bar">
@@ -492,7 +493,7 @@ cb_t.ax.tick_params(labelsize=8.0)
 save_figure(fig, &quot;windspharm_rossby_wave_source_truncations.png&quot;)
 plt.show()
 </code></pre>
-  <figure class="nb-fig"><img src="../assets/figures/windspharm_rossby_wave_source_truncations.png" alt="windspharm_rossby_wave_source_truncations.png" loading="lazy" /></figure>
+  <figure class="nb-fig"><img src="../assets/figures/windspharm_rossby_wave_source_truncations.png" alt="Three-panel comparison of 200 hPa Rossby wave source in 10^-11 s^-2 evaluated at T21, T42, and T63 spectral truncations showing progressively finer-scale forcing structures" loading="lazy" /><figcaption class="nb-fig__caption">Figure 6. Sensitivity of 200 hPa Rossby wave source (10⁻¹¹ s⁻²) across T21, T42, and T63 spectral truncations.</figcaption></figure>
 </div>
 <div class="nb-md">
 <h2>7. 4D Multi-Level Batch Workflow (<code>StandardVectorWind</code> + <code>prep_data</code> / <code>recover_data</code>)</h2>
@@ -534,7 +535,7 @@ Recovered 4D vorticity shape:           (12, 3, 181, 360)
       <div class="rail-ticks" aria-hidden="true"><span class="tick tick--left"></span><span class="tick tick--right"></span></div>
       <div class="footer-inner">
         <div class="footer-brand">
-          <img src="../assets/skyborn-tile-icon.svg?v=0.5.2" alt="Skyborn icon" width="20" height="20" />
+          <img src="../assets/skyborn-tile-icon.svg?v=0.5.2" alt="" width="20" height="20" />
           <span class="hud-label" data-i18n="foot.copy">SKYBORN V0.5.4 · BSD-3-CLAUSE · SKYBORN-ORG</span>
         </div>
         <div class="footer-links hud-label">
@@ -543,9 +544,9 @@ Recovered 4D vorticity shape:           (12, 3, 181, 360)
           <a href="../api.html" data-i18n="foot.api">API REFERENCE</a>
           <a href="../tutorials.html" data-i18n="foot.tut">TUTORIALS</a>
           <a href="../changelog.html" data-i18n="foot.chg">CHANGELOG</a>
-          <a href="https://github.com/skyborn-org/Skyborn" target="_blank" rel="noopener noreferrer" data-i18n="foot.github">GITHUB</a>
+          <a href="https://github.com/skyborn-org/Skyborn" target="_blank" rel="noopener noreferrer"><span data-i18n="foot.github">GITHUB</span><span class="sr-only" data-en=" (opens in new tab)" data-zh="（在新标签页打开）"> (opens in new tab)</span></a>
           <!-- NAV:FOOTER:END -->
-          <a href="https://github.com/skyborn-org/skyborn-tutorials/blob/main/01_circulation_and_windspharm/windspharm_tutorial.ipynb" target="_blank" rel="noopener noreferrer">SOURCE IPYNB <span aria-hidden="true">↗</span></a>
+          <a href="https://github.com/skyborn-org/skyborn-tutorials/blob/main/01_circulation_and_windspharm/windspharm_tutorial.ipynb" target="_blank" rel="noopener noreferrer">SOURCE IPYNB <span aria-hidden="true">↗</span><span class="sr-only"> (opens in new tab)</span></a>
           <a href="#nb-top" data-i18n="foot.top">TOP ↑</a>
         </div>
       </div>

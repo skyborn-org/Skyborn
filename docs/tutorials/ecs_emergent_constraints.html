@@ -29,7 +29,7 @@
     <div class="rail topbar-inner">
       <div class="topbar-left">
         <a href="../index.html" class="brand-cell" aria-label="Skyborn home">
-          <img src="../assets/skyborn-tile-icon.svg?v=0.5.2" alt="Skyborn" width="26" height="26" />
+          <img src="../assets/skyborn-tile-icon.svg?v=0.5.2" alt="" width="26" height="26" />
         </a>
         <nav class="topbar-nav" aria-label="Primary navigation">
           <!-- NAV:TOPBAR:START -->
@@ -51,6 +51,7 @@
         <a class="github-cta hud-label" href="https://github.com/skyborn-org/skyborn-tutorials/blob/main/02_trends_and_attribution/ecs_emergent_constraints_analysis.ipynb" target="_blank" rel="noopener noreferrer">
           <span>NOTEBOOK</span>
           <span aria-hidden="true">↗</span>
+          <span class="sr-only"> (opens in new tab)</span>
         </a>
       </div>
     </div>
@@ -300,7 +301,7 @@ ax3.set_title(&quot;c   CMIP6 vs. constrained warming paths&quot;, loc=&quot;lef
 
 fig.savefig(FIG_DIR / &quot;ecs_emergent_constraint_overview.png&quot;, dpi=300, bbox_inches=&quot;tight&quot;, facecolor=&quot;white&quot;)
 plt.show()</code></pre>
-<figure class="nb-fig"><img src="../assets/figures/ecs_emergent_constraint_overview.png" alt="ecs_emergent_constraint_overview.png" loading="lazy" /></figure>
+<figure class="nb-fig"><img src="../assets/figures/ecs_emergent_constraint_overview.png" alt="Three-panel emergent constraint analysis of CMIP6 Equilibrium Climate Sensitivity: (a) linear regression between historical warming predictor and ECS, (b) prior versus constrained ECS probability density functions narrowing from 3.80 to 3.26 degrees Celsius, and (c) historical and SSP2-4.5/SSP5-8.5 GMST anomaly projections comparing all CMIP6 models against TCR-screened models" loading="lazy" /><figcaption class="nb-fig__caption">Figure 1. Emergent constraint on CMIP6 Equilibrium Climate Sensitivity (ECS): (a) emergent relationship, (b) prior vs. constrained ECS PDF (−37.6% variance), and (c) unconstrained vs. TCR-screened GMST warming paths under SSP2-4.5 and SSP5-8.5.</figcaption></figure>
 </div>
 <div class="nb-md">
 <h2>4. End-of-Century SSP Warming &amp; Spread Reduction (2081–2100)</h2>
@@ -406,7 +407,7 @@ plt.show()</code></pre>
 SSP2-4.5: raw 5-95% span 2.02 degC -&gt; screened 1.50 degC (+25.9% spread reduction)
 SSP3-7.0: raw 5-95% span 2.82 degC -&gt; screened 1.60 degC (+43.4% spread reduction)
 SSP5-8.5: raw 5-95% span 3.05 degC -&gt; screened 2.02 degC (+33.8% spread reduction)</code></pre>
-<figure class="nb-fig"><img src="../assets/figures/ecs_ssp_constraint_comparison.png" alt="ecs_ssp_constraint_comparison.png" loading="lazy" /></figure>
+<figure class="nb-fig"><img src="../assets/figures/ecs_ssp_constraint_comparison.png" alt="Two-panel comparison of end-of-century (2081–2100) warming across SSP1-2.6, SSP2-4.5, SSP3-7.0, and SSP5-8.5: (a) 5–95% warming ranges and medians for unconstrained versus screened CMIP6 ensembles, and (b) percentage reduction in 5–95% projection spread ranging from 2.5% under SSP1-2.6 to 43.4% under SSP3-7.0" loading="lazy" /><figcaption class="nb-fig__caption">Figure 2. End-of-century (2081–2100) warming 5–95% ranges and medians (a) and projection spread reduction across SSP1-2.6, SSP2-4.5, SSP3-7.0, and SSP5-8.5 (b).</figcaption></figure>
 </div>
 <div class="nb-md">
 <h2>Summary</h2>
@@ -427,7 +428,7 @@ SSP5-8.5: raw 5-95% span 3.05 degC -&gt; screened 2.02 degC (+33.8% spread reduc
       <div class="rail-ticks" aria-hidden="true"><span class="tick tick--left"></span><span class="tick tick--right"></span></div>
       <div class="footer-inner">
         <div class="footer-brand">
-          <img src="../assets/skyborn-tile-icon.svg?v=0.5.2" alt="Skyborn icon" width="20" height="20" />
+          <img src="../assets/skyborn-tile-icon.svg?v=0.5.2" alt="" width="20" height="20" />
           <span class="hud-label" data-i18n="foot.copy">SKYBORN V0.5.4 · BSD-3-CLAUSE · SKYBORN-ORG</span>
         </div>
         <div class="footer-links hud-label">
@@ -436,9 +437,9 @@ SSP5-8.5: raw 5-95% span 3.05 degC -&gt; screened 2.02 degC (+33.8% spread reduc
           <a href="../api.html" data-i18n="foot.api">API REFERENCE</a>
           <a href="../tutorials.html" data-i18n="foot.tut">TUTORIALS</a>
           <a href="../changelog.html" data-i18n="foot.chg">CHANGELOG</a>
-          <a href="https://github.com/skyborn-org/Skyborn" target="_blank" rel="noopener noreferrer" data-i18n="foot.github">GITHUB</a>
+          <a href="https://github.com/skyborn-org/Skyborn" target="_blank" rel="noopener noreferrer"><span data-i18n="foot.github">GITHUB</span><span class="sr-only" data-en=" (opens in new tab)" data-zh="（在新标签页打开）"> (opens in new tab)</span></a>
           <!-- NAV:FOOTER:END -->
-          <a href="https://github.com/skyborn-org/skyborn-tutorials/blob/main/02_trends_and_attribution/ecs_emergent_constraints_analysis.ipynb" target="_blank" rel="noopener noreferrer">SOURCE IPYNB <span aria-hidden="true">↗</span></a>
+          <a href="https://github.com/skyborn-org/skyborn-tutorials/blob/main/02_trends_and_attribution/ecs_emergent_constraints_analysis.ipynb" target="_blank" rel="noopener noreferrer">SOURCE IPYNB <span aria-hidden="true">↗</span><span class="sr-only"> (opens in new tab)</span></a>
           <a href="#nb-top" data-i18n="foot.top">TOP ↑</a>
         </div>
       </div>

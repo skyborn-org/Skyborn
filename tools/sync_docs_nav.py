@@ -99,9 +99,18 @@ def render_topbar_links(
         if external:
             attrs.append('target="_blank"')
             attrs.append('rel="noopener noreferrer"')
-        attrs.append(f'data-i18n="{html.escape(item["i18nKey"], quote=True)}"')
-        label = html.escape(item["en"])
-        lines.append(f"{indent}<a {' '.join(attrs)}>{label}</a>")
+            i18n_key = html.escape(item["i18nKey"], quote=True)
+            label = html.escape(item["en"])
+            lines.append(
+                f"{indent}<a {' '.join(attrs)}>"
+                f'<span data-i18n="{i18n_key}">{label}</span>'
+                '<span class="sr-only" data-en=" (opens in new tab)" '
+                'data-zh="（在新标签页打开）"> (opens in new tab)</span></a>'
+            )
+        else:
+            attrs.append(f'data-i18n="{html.escape(item["i18nKey"], quote=True)}"')
+            label = html.escape(item["en"])
+            lines.append(f"{indent}<a {' '.join(attrs)}>{label}</a>")
     lines.append(f"{indent}{TOPBAR_END}")
     return "\n".join(lines)
 
@@ -121,9 +130,18 @@ def render_footer_links(
         if external:
             attrs.append('target="_blank"')
             attrs.append('rel="noopener noreferrer"')
-        attrs.append(f'data-i18n="{html.escape(item["i18nKey"], quote=True)}"')
-        label = html.escape(item["en"])
-        lines.append(f"{indent}<a {' '.join(attrs)}>{label}</a>")
+            i18n_key = html.escape(item["i18nKey"], quote=True)
+            label = html.escape(item["en"])
+            lines.append(
+                f"{indent}<a {' '.join(attrs)}>"
+                f'<span data-i18n="{i18n_key}">{label}</span>'
+                '<span class="sr-only" data-en=" (opens in new tab)" '
+                'data-zh="（在新标签页打开）"> (opens in new tab)</span></a>'
+            )
+        else:
+            attrs.append(f'data-i18n="{html.escape(item["i18nKey"], quote=True)}"')
+            label = html.escape(item["en"])
+            lines.append(f"{indent}<a {' '.join(attrs)}>{label}</a>")
     lines.append(f"{indent}{FOOTER_END}")
     return "\n".join(lines)
 

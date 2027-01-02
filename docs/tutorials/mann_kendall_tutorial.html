@@ -29,7 +29,7 @@
     <div class="rail topbar-inner">
       <div class="topbar-left">
         <a href="../index.html" class="brand-cell" aria-label="Skyborn home">
-          <img src="../assets/skyborn-tile-icon.svg?v=0.5.2" alt="Skyborn" width="26" height="26" />
+          <img src="../assets/skyborn-tile-icon.svg?v=0.5.2" alt="" width="26" height="26" />
         </a>
         <nav class="topbar-nav" aria-label="Primary navigation">
           <!-- NAV:TOPBAR:START -->
@@ -51,6 +51,7 @@
         <a class="github-cta hud-label" href="https://github.com/skyborn-org/skyborn-tutorials/blob/main/02_trends_and_attribution/mann_kendall_tutorial.ipynb" target="_blank" rel="noopener noreferrer">
           <span>NOTEBOOK</span>
           <span aria-hidden="true">↗</span>
+          <span class="sr-only"> (opens in new tab)</span>
         </a>
       </div>
     </div>
@@ -237,7 +238,7 @@ ax.set_title(&quot;GPCP annual precipitation trend benchmark (72 × 144 grid, 45
 save_figure(fig, &quot;mk_four_method_benchmark.png&quot;)
 plt.show()
 </code></pre>
-  <figure class="nb-fig"><img src="../assets/figures/mk_four_method_benchmark.png" alt="mk_four_method_benchmark.png" loading="lazy" /></figure>
+  <figure class="nb-fig"><img src="../assets/figures/mk_four_method_benchmark.png" alt="Bar chart benchmarking GPCP annual precipitation trend computation across a 72 by 144 grid over 45 years, comparing Skyborn vectorized Rust implementations against SciPy grid-point loops for Original, Yue–Wang, Hamed–Rao, and Seasonal Mann–Kendall methods" loading="lazy" /><figcaption class="nb-fig__caption">Figure 1. Wall-clock speed benchmark for GPCP annual precipitation trend calculation (72 × 144 grid, 45 years) across four Mann–Kendall variants.</figcaption></figure>
 </div>
 <div class="nb-md">
 <h2>3. Global Precipitation Trends with <code>skyborn.plot.scatter</code> Stippling</h2>
@@ -288,7 +289,7 @@ cb.ax.tick_params(labelsize=8.2)
 save_figure(fig, &quot;mk_precipitation_trends_comparison.png&quot;)
 plt.show()
 </code></pre>
-  <figure class="nb-fig"><img src="../assets/figures/mk_precipitation_trends_comparison.png" alt="mk_precipitation_trends_comparison.png" loading="lazy" /></figure>
+  <figure class="nb-fig"><img src="../assets/figures/mk_precipitation_trends_comparison.png" alt="Four-panel global map of 1979–2023 GPCP precipitation trends in mm per day per decade with display-thinned stippling where p is less than 0.05, comparing (a) OLS linear trend, (b) Original Mann–Kendall, (c) Yue–Wang prewhitened Mann–Kendall, and (d) Hamed–Rao variance-corrected Mann–Kendall" loading="lazy" /><figcaption class="nb-fig__caption">Figure 2. Global GPCP precipitation trends (1979–2023, mm day⁻¹ decade⁻¹) with p &lt; 0.05 stippling comparing OLS, Original MK, Yue–Wang prewhitened MK, and Hamed–Rao variance-corrected MK.</figcaption></figure>
 </div>
 <div class="nb-md">
 <h2>4. Regional Trend Envelope with <code>gradient_fill_between</code></h2>
@@ -331,7 +332,7 @@ ax.set_title(&quot;Maritime Continent annual precipitation spread (IQR envelope)
 save_figure(fig, &quot;mk_regional_gradient_trend.png&quot;)
 plt.show()
 </code></pre>
-  <figure class="nb-fig"><img src="../assets/figures/mk_regional_gradient_trend.png" alt="mk_regional_gradient_trend.png" loading="lazy" /></figure>
+  <figure class="nb-fig"><img src="../assets/figures/mk_regional_gradient_trend.png" alt="Time series plot of Maritime Continent annual precipitation from 1979 to 2023 showing the interquartile range envelope shaded with gradient_fill_between and overlaid with the Hamed–Rao Mann–Kendall trend line" loading="lazy" /><figcaption class="nb-fig__caption">Figure 3. Maritime Continent annual precipitation interquartile spread (shaded with gradient_fill_between) and Hamed–Rao Mann–Kendall trend.</figcaption></figure>
 </div>
           </div>
         </div>
@@ -344,7 +345,7 @@ plt.show()
       <div class="rail-ticks" aria-hidden="true"><span class="tick tick--left"></span><span class="tick tick--right"></span></div>
       <div class="footer-inner">
         <div class="footer-brand">
-          <img src="../assets/skyborn-tile-icon.svg?v=0.5.2" alt="Skyborn icon" width="20" height="20" />
+          <img src="../assets/skyborn-tile-icon.svg?v=0.5.2" alt="" width="20" height="20" />
           <span class="hud-label" data-i18n="foot.copy">SKYBORN V0.5.4 · BSD-3-CLAUSE · SKYBORN-ORG</span>
         </div>
         <div class="footer-links hud-label">
@@ -353,9 +354,9 @@ plt.show()
           <a href="../api.html" data-i18n="foot.api">API REFERENCE</a>
           <a href="../tutorials.html" data-i18n="foot.tut">TUTORIALS</a>
           <a href="../changelog.html" data-i18n="foot.chg">CHANGELOG</a>
-          <a href="https://github.com/skyborn-org/Skyborn" target="_blank" rel="noopener noreferrer" data-i18n="foot.github">GITHUB</a>
+          <a href="https://github.com/skyborn-org/Skyborn" target="_blank" rel="noopener noreferrer"><span data-i18n="foot.github">GITHUB</span><span class="sr-only" data-en=" (opens in new tab)" data-zh="（在新标签页打开）"> (opens in new tab)</span></a>
           <!-- NAV:FOOTER:END -->
-          <a href="https://github.com/skyborn-org/skyborn-tutorials/blob/main/02_trends_and_attribution/mann_kendall_tutorial.ipynb" target="_blank" rel="noopener noreferrer">SOURCE IPYNB <span aria-hidden="true">↗</span></a>
+          <a href="https://github.com/skyborn-org/skyborn-tutorials/blob/main/02_trends_and_attribution/mann_kendall_tutorial.ipynb" target="_blank" rel="noopener noreferrer">SOURCE IPYNB <span aria-hidden="true">↗</span><span class="sr-only"> (opens in new tab)</span></a>
           <a href="#nb-top" data-i18n="foot.top">TOP ↑</a>
         </div>
       </div>

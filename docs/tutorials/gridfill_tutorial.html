@@ -29,7 +29,7 @@
     <div class="rail topbar-inner">
       <div class="topbar-left">
         <a href="../index.html" class="brand-cell" aria-label="Skyborn home">
-          <img src="../assets/skyborn-tile-icon.svg?v=0.5.2" alt="Skyborn" width="26" height="26" />
+          <img src="../assets/skyborn-tile-icon.svg?v=0.5.2" alt="" width="26" height="26" />
         </a>
         <nav class="topbar-nav" aria-label="Primary navigation">
           <!-- NAV:TOPBAR:START -->
@@ -51,6 +51,7 @@
         <a class="github-cta hud-label" href="https://github.com/skyborn-org/skyborn-tutorials/blob/main/03_interpolation_and_gridfill/gridfill_tutorial.ipynb" target="_blank" rel="noopener noreferrer">
           <span>NOTEBOOK</span>
           <span aria-hidden="true">↗</span>
+          <span class="sr-only"> (opens in new tab)</span>
         </a>
       </div>
     </div>
@@ -247,7 +248,7 @@ cb_d.ax.tick_params(labelsize=8.0)
 
 save_figure(fig, &quot;gridfill_uv_reconstruction.png&quot;)
 plt.show()</code></pre>
-  <figure class="nb-fig"><img src="../assets/figures/gridfill_uv_reconstruction.png" alt="gridfill_uv_reconstruction.png" loading="lazy" /></figure>
+  <figure class="nb-fig"><img src="../assets/figures/gridfill_uv_reconstruction.png" alt="Four-panel global map of July 2019 ERA5 850 hPa wind speed and curved vectors: (a) original complete wind field, (b) simulated missing satellite-swath gaps, (c) Poisson gridfill reconstruction restoring wind flow across the gaps, and (d) wind speed difference between filled and original fields" loading="lazy" /><figcaption class="nb-fig__caption">Figure 1. Poisson gridfill reconstruction of ERA5 July 2019 850 hPa winds across simulated satellite-swath gaps: (a) original field, (b) masked gaps, (c) reconstructed field, and (d) filled-minus-original speed residual.</figcaption></figure>
 </div>
 <div class="nb-md">
 <h2>2. GPCP Precipitation Gap-Filling: <code>initzonal=False</code> vs. <code>initzonal=True</code></h2>
@@ -299,7 +300,7 @@ plt.show()
 </code></pre>
   <pre class="nb-out"><code>GPCP gap RMSE (initzonal=False): 2.218 mm day^-1
 GPCP gap RMSE (initzonal=True):  2.214 mm day^-1</code></pre>
-<figure class="nb-fig"><img src="../assets/figures/gridfill_gpcp_comparison.png" alt="gridfill_gpcp_comparison.png" loading="lazy" /></figure>
+<figure class="nb-fig"><img src="../assets/figures/gridfill_gpcp_comparison.png" alt="Three-panel global map of GPCP climatological precipitation (mm/day) comparing gap-filling initialization modes: (a) masked precipitation input, (b) Poisson gridfill with initzonal=False achieving 2.22 mm/day gap RMSE, and (c) Poisson gridfill with initzonal=True achieving 2.21 mm/day gap RMSE" loading="lazy" /><figcaption class="nb-fig__caption">Figure 2. GPCP climatological precipitation gap-filling comparing zero initialization (initzonal=False, RMSE 2.22 mm day⁻¹) and zonal-mean initialization (initzonal=True, RMSE 2.21 mm day⁻¹).</figcaption></figure>
 </div>
           </div>
         </div>
@@ -312,7 +313,7 @@ GPCP gap RMSE (initzonal=True):  2.214 mm day^-1</code></pre>
       <div class="rail-ticks" aria-hidden="true"><span class="tick tick--left"></span><span class="tick tick--right"></span></div>
       <div class="footer-inner">
         <div class="footer-brand">
-          <img src="../assets/skyborn-tile-icon.svg?v=0.5.2" alt="Skyborn icon" width="20" height="20" />
+          <img src="../assets/skyborn-tile-icon.svg?v=0.5.2" alt="" width="20" height="20" />
           <span class="hud-label" data-i18n="foot.copy">SKYBORN V0.5.4 · BSD-3-CLAUSE · SKYBORN-ORG</span>
         </div>
         <div class="footer-links hud-label">
@@ -321,9 +322,9 @@ GPCP gap RMSE (initzonal=True):  2.214 mm day^-1</code></pre>
           <a href="../api.html" data-i18n="foot.api">API REFERENCE</a>
           <a href="../tutorials.html" data-i18n="foot.tut">TUTORIALS</a>
           <a href="../changelog.html" data-i18n="foot.chg">CHANGELOG</a>
-          <a href="https://github.com/skyborn-org/Skyborn" target="_blank" rel="noopener noreferrer" data-i18n="foot.github">GITHUB</a>
+          <a href="https://github.com/skyborn-org/Skyborn" target="_blank" rel="noopener noreferrer"><span data-i18n="foot.github">GITHUB</span><span class="sr-only" data-en=" (opens in new tab)" data-zh="（在新标签页打开）"> (opens in new tab)</span></a>
           <!-- NAV:FOOTER:END -->
-          <a href="https://github.com/skyborn-org/skyborn-tutorials/blob/main/03_interpolation_and_gridfill/gridfill_tutorial.ipynb" target="_blank" rel="noopener noreferrer">SOURCE IPYNB <span aria-hidden="true">↗</span></a>
+          <a href="https://github.com/skyborn-org/skyborn-tutorials/blob/main/03_interpolation_and_gridfill/gridfill_tutorial.ipynb" target="_blank" rel="noopener noreferrer">SOURCE IPYNB <span aria-hidden="true">↗</span><span class="sr-only"> (opens in new tab)</span></a>
           <a href="#nb-top" data-i18n="foot.top">TOP ↑</a>
         </div>
       </div>

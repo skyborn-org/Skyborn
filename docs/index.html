@@ -30,7 +30,7 @@
     <div class="rail topbar-inner">
       <div class="topbar-left">
         <a href="#skyborn" class="brand-cell" aria-label="Skyborn home">
-          <img src="assets/skyborn-tile-icon.svg?v=0.5.2" alt="Skyborn" width="26" height="26" />
+          <img src="assets/skyborn-tile-icon.svg?v=0.5.2" alt="" width="26" height="26" />
         </a>
         <nav class="topbar-nav" aria-label="Primary navigation">
           <!-- NAV:TOPBAR:START -->
@@ -53,6 +53,7 @@
         <a class="github-cta hud-label" href="https://github.com/skyborn-org/Skyborn" target="_blank" rel="noopener noreferrer">
           <span>GITHUB</span>
           <span aria-hidden="true">↗</span>
+          <span class="sr-only"> (opens in new tab)</span>
         </a>
       </div>
     </div>
@@ -96,7 +97,7 @@
             <a href="#get-it" class="invert-block invert-block--primary hud-label" data-i18n="hero.ctaInstall">PIP INSTALL SKYBORN</a>
             <a href="api.html" class="invert-block hud-label" data-i18n="hero.ctaApi">API REFERENCE →</a>
             <a href="tutorials.html" class="invert-block hud-label" data-i18n="hero.ctaTut">TUTORIALS →</a>
-            <a href="https://github.com/skyborn-org/Skyborn" class="invert-block hud-label" target="_blank" rel="noopener noreferrer" data-i18n="hero.ctaGithub">GITHUB ↗</a>
+            <a href="https://github.com/skyborn-org/Skyborn" class="invert-block hud-label" target="_blank" rel="noopener noreferrer"><span data-i18n="hero.ctaGithub">GITHUB ↗</span><span class="sr-only" data-en=" (opens in new tab)" data-zh="（在新标签页打开）"> (opens in new tab)</span></a>
           </div>
 
           <p class="hero-meta hud-label" data-i18n="hero.meta">BSD-3-CLAUSE · PYTHON 3.10–3.15 · LINUX · MACOS · WINDOWS · ZERO FORTRAN COMPILERS</p>
@@ -233,8 +234,20 @@
           <figure class="plate-frame">
             <figcaption class="plate-caption hud-label" data-i18n="arch.plateCap">FIG 01 · SKYBORN ECOSYSTEM ARCHITECTURE — PY3-NONE-ANY ORCHESTRATION OVER THREE RUST CRATES</figcaption>
             <div class="plate-inner">
-              <img id="arch-plate" src="assets/architecture.svg" alt="Skyborn Pure-Python orchestration layer backed by skyborn-backend, skyborn-spharm, and skyborn-plot Pure-Rust crates" width="960" height="440" />
+              <img id="arch-plate" src="assets/architecture.svg" alt="Skyborn Pure-Python orchestration layer backed by skyborn-backend, skyborn-spharm, and skyborn-plot Pure-Rust crates" aria-describedby="arch-plate-desc" width="960" height="440" />
             </div>
+            <details class="plate-details">
+              <summary class="plate-details__summary hud-label" data-i18n="arch.descToggle">TEXT DESCRIPTION OF ARCHITECTURE DIAGRAM</summary>
+              <div id="arch-plate-desc" class="plate-details__body" data-i18n="arch.descBody">
+                <p>Skyborn v0.5.4 is packaged as a pure-Python <code>py3-none-any</code> wheel (Hatchling, Python 3.10+) with zero Fortran or C compiler requirements, integrating NumPy, xarray, Dask, Matplotlib, and Cartopy across four top-level namespace groups (<code>skyborn.calc</code> &amp; <code>ROF</code>, <code>skyborn.interp</code> &amp; <code>gridfill</code>, <code>skyborn.spharm</code> / <code>windspharm</code>, and <code>skyborn.plot</code> &amp; <code>cdo</code>).</p>
+                <ul>
+                  <li><strong>skyborn-backend</strong> (Pure Rust <code>_backend_rs</code>, PyO3 + Rayon): Mann–Kendall v2 &amp; Theil–Sen batch trends, GPI/CAPE/DCAPE/SRH thermodynamics, Poisson &amp; <code>SphericalPlan</code> gridfill, hybrid-to-pressure and bilinear/conservative regridding, Eady growth rate, Lanczos filtering, and causality.</li>
+                  <li><strong>skyborn-spharm</strong> (Pure Rust <code>_spharm_rs</code>, faer + rustfft): zero-copy C-order &amp; S2N spherical harmonic transforms, native float32/float64 with f64 tables, F480 (960×1920) high-resolution grids, reduced Gaussian O80–O1280 grids, and drop-in <code>Spharmt</code> &amp; <code>VectorWind</code> APIs.</li>
+                  <li><strong>skyborn-plot</strong> (Pure Rust <code>_plot_rs</code>, PyO3 + Rayon): NCL-style <code>curly_vector</code> integration, batched glyph tracing &amp; thinning, swept &amp; open contour arrowheads, <code>ref_length_px</code> cross-panel key scaling, and Cartopy maps &amp; vertical profiles.</li>
+                  <li><strong>Optional [cdo]</strong> (<code>pip install "skyborn[cdo]"</code> → <code>skyborn-cdo</code>): bundled CDO CLI binary for Linux x86_64, macOS arm64, and Windows AMD64.</li>
+                </ul>
+              </div>
+            </details>
           </figure>
         </div>
       </div>
@@ -284,8 +297,19 @@
           <figure class="plate-frame plate-frame--spaced">
             <figcaption class="plate-caption hud-label" data-i18n="bench.plateCap">FIG 02 · PURE-RUST KERNELS &amp; ZERO-COPY PYTHON BENCHMARKS</figcaption>
             <div class="plate-inner">
-              <img id="bench-plate" src="assets/benchmarks.svg?v=0.5.2" alt="Skyborn Pure-Rust kernel and zero-copy Python wrapper benchmarks" width="900" height="360" loading="lazy" />
+              <img id="bench-plate" src="assets/benchmarks.svg?v=0.5.2" alt="Skyborn Pure-Rust kernel and zero-copy Python wrapper benchmarks" aria-describedby="bench-plate-desc" width="900" height="360" loading="lazy" />
             </div>
+            <details class="plate-details">
+              <summary class="plate-details__summary hud-label" data-i18n="bench.descToggle">TEXT DESCRIPTION OF BENCHMARK CHART</summary>
+              <div id="bench-plate-desc" class="plate-details__body" data-i18n="bench.descBody">
+                <p>Two-panel benchmark summary comparing median wall-clock timings for Skyborn Pure-Rust core kernels (left, logarithmic milliseconds) and vectorized Python / lazy import gains (right, speedup multiplier).</p>
+                <ul>
+                  <li><strong>Pure-Rust Core Kernels:</strong> MK Hamed–Rao (60×500): 0.63 ms vs. 400.96 ms (633.3×); MK Original (60×2000): 2.59 ms vs. 1465.5 ms (566.9×); CAPE Grid (11×64×128): 7.74 ms vs. 382.03 ms (49.39×); GPI Gridded (8×32×64): 1.30 ms vs. 37.44 ms (28.80×); Conservative Regrid (12×360×181): 2.92 ms vs. 74.39 ms (25.46×).</li>
+                  <li><strong>Vectorized Python &amp; Lazy Import Gains:</strong> ROF Monte Carlo (n=4000): 11.37 vs. 6231.2 ms (548.20×); ROF Ledoit–Wolf creg (200×39): 0.158 vs. 8.20 ms (52.05×); Lanczos 1D Batch (2000×365): 6.78 vs. 162.26 ms (23.92×); cold <code>import skyborn.plot</code>: 95.5 vs. 1613.9 ms (16.90×); Lanczos 3D Reflect (12×73×144): 1.64 vs. 23.61 ms (14.44×); 4D Regrid Bilinear / Conservative: 2.77 vs. 12.03 ms (4.34× / 3.56×).</li>
+                  <li><strong>Additional highlights:</strong> Geostrophic wind 3.16×; Spharm F480 S2N transform 70.47 ms (error 3.53e−9 vs. f64).</li>
+                </ul>
+              </div>
+            </details>
           </figure>
 
           <p class="bench-note hud-label" data-i18n="bench.note">MEDIAN WALL-CLOCK SPEEDUPS VERIFIED WITH FULL NUMERICAL PARITY AGAINST REFERENCE IMPLEMENTATIONS AND PRIOR RELEASES</p>
@@ -583,11 +607,11 @@ pip install git+https://github.com/skyborn-org/Skyborn.git</code></pre>
                 </div>
                 <div class="spec-row">
                   <span class="spec-row__key">Zenodo DOI</span>
-                  <span class="spec-row__val"><a href="https://doi.org/10.5281/zenodo.18075252" target="_blank" rel="noopener noreferrer"><code>10.5281/zenodo.18075252</code> ↗</a></span>
+                  <span class="spec-row__val"><a href="https://doi.org/10.5281/zenodo.18075252" target="_blank" rel="noopener noreferrer"><code>10.5281/zenodo.18075252</code> <span aria-hidden="true">↗</span><span class="sr-only"> (opens in new tab)</span></a></span>
                 </div>
                 <div class="spec-row">
                   <span class="spec-row__key">Tutorial Repo</span>
-                  <span class="spec-row__val"><a href="https://github.com/skyborn-org/skyborn-tutorials" target="_blank" rel="noopener noreferrer"><code>skyborn-org/skyborn-tutorials</code> ↗</a></span>
+                  <span class="spec-row__val"><a href="https://github.com/skyborn-org/skyborn-tutorials" target="_blank" rel="noopener noreferrer"><code>skyborn-org/skyborn-tutorials</code> <span aria-hidden="true">↗</span><span class="sr-only"> (opens in new tab)</span></a></span>
                 </div>
               </div>
 
@@ -595,7 +619,7 @@ pip install git+https://github.com/skyborn-org/Skyborn.git</code></pre>
                 <a href="api.html" class="invert-block invert-block--primary hud-label" data-i18n="get.apiBtn">API REFERENCE →</a>
                 <a href="tutorials.html" class="invert-block hud-label" data-i18n="get.tutBtn">TUTORIALS →</a>
                 <a href="changelog.html" class="invert-block hud-label" data-i18n="get.chgBtn">CHANGELOG →</a>
-                <a href="https://github.com/skyborn-org/Skyborn" class="invert-block hud-label" target="_blank" rel="noopener noreferrer" data-i18n="get.repoBtn">GITHUB REPO ↗</a>
+                <a href="https://github.com/skyborn-org/Skyborn" class="invert-block hud-label" target="_blank" rel="noopener noreferrer"><span data-i18n="get.repoBtn">GITHUB REPO ↗</span><span class="sr-only" data-en=" (opens in new tab)" data-zh="（在新标签页打开）"> (opens in new tab)</span></a>
               </div>
             </div>
           </div>
@@ -613,7 +637,7 @@ pip install git+https://github.com/skyborn-org/Skyborn.git</code></pre>
       </div>
       <div class="footer-inner">
         <div class="footer-brand">
-          <img src="assets/skyborn-tile-icon.svg?v=0.5.2" alt="Skyborn icon" width="20" height="20" />
+          <img src="assets/skyborn-tile-icon.svg?v=0.5.2" alt="" width="20" height="20" />
           <span class="hud-label" data-i18n="foot.copy">SKYBORN V0.5.4 · BSD-3-CLAUSE · SKYBORN-ORG</span>
         </div>
         <div class="footer-links hud-label">
@@ -622,9 +646,9 @@ pip install git+https://github.com/skyborn-org/Skyborn.git</code></pre>
           <a href="api.html" data-i18n="foot.api">API REFERENCE</a>
           <a href="tutorials.html" data-i18n="foot.tut">TUTORIALS</a>
           <a href="changelog.html" data-i18n="foot.chg">CHANGELOG</a>
-          <a href="https://github.com/skyborn-org/Skyborn" target="_blank" rel="noopener noreferrer" data-i18n="foot.github">GITHUB</a>
+          <a href="https://github.com/skyborn-org/Skyborn" target="_blank" rel="noopener noreferrer"><span data-i18n="foot.github">GITHUB</span><span class="sr-only" data-en=" (opens in new tab)" data-zh="（在新标签页打开）"> (opens in new tab)</span></a>
           <!-- NAV:FOOTER:END -->
-          <a href="https://github.com/skyborn-org/Skyborn/issues" target="_blank" rel="noopener noreferrer" data-i18n="foot.issues">ISSUES</a>
+          <a href="https://github.com/skyborn-org/Skyborn/issues" target="_blank" rel="noopener noreferrer"><span data-i18n="foot.issues">ISSUES</span><span class="sr-only" data-en=" (opens in new tab)" data-zh="（在新标签页打开）"> (opens in new tab)</span></a>
           <a href="#skyborn" data-i18n="foot.top">TOP ↑</a>
         </div>
       </div>
