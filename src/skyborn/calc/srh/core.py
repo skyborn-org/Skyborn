@@ -26,6 +26,12 @@ import numpy as np
 import xarray as xr
 
 from skyborn._units import attach_pint_units, normalize_input, normalize_scalar
+from skyborn.calc._convective_helpers import (
+    _as_grid_float_array,
+    _as_numpy,
+    _pack_if_noncontiguous,
+    _wrap_xarray_result,
+)
 
 __all__ = [
     "calculate_storm_relative_helicity",
@@ -34,10 +40,6 @@ __all__ = [
 ]
 
 _BACKEND = import_module("skybornbackend.calc.srh.srh_core")
-
-
-def _as_numpy(values):
-    return getattr(values, "values", values)
 
 
 def _normalize_srh_inputs(height, u, v, depth, bottom, storm_u, storm_v):
@@ -67,52 +69,6 @@ def _normalize_srh_inputs(height, u, v, depth, bottom, storm_u, storm_v):
         su_val,
         sv_val,
         any_pint,
-    )
-
-
-def _as_grid_float_array(values, *, allow_f32_broadcast: bool = False) -> np.ndarray:
-    """Convert input to float64, preserving float32 1D-broadcast views for Rust."""
-    arr = np.asarray(_as_numpy(values))
-    if (
-        allow_f32_broadcast
-        and arr.dtype == np.float32
-        and arr.ndim == 3
-        and arr.strides[1] == 0
-        and arr.strides[2] == 0
-    ):
-        return arr
-    if arr.dtype != np.float64:
-        arr = np.asarray(arr, dtype=np.float64)
-    return arr
-
-
-def _pack_if_noncontiguous(
-    arr: np.ndarray, *, allow_broadcast_1d: bool = False
-) -> np.ndarray:
-    """Keep C/F-contiguous and Broadcast1D views zero-copy; pack strided views."""
-    if arr.flags.c_contiguous or arr.flags.f_contiguous:
-        return arr
-    if (
-        allow_broadcast_1d
-        and arr.ndim == 3
-        and arr.strides[1] == 0
-        and arr.strides[2] == 0
-    ):
-        return arr
-    return np.ascontiguousarray(arr, dtype=np.float64)
-
-
-def _wrap_xarray_result(height: xr.DataArray, values: np.ndarray) -> xr.DataArray:
-    dims = list(height.dims[-2:])
-    coords = {}
-    for dim in dims:
-        if dim in height.coords:
-            coords[dim] = height.coords[dim]
-    return xr.DataArray(
-        values,
-        dims=dims or ["y", "x"],
-        coords=coords,
-        attrs={"units": "m2 s-2", "long_name": "storm-relative helicity"},
     )
 
 
@@ -243,7 +199,15 @@ def calculate_storm_relative_helicity(
     if np.ndim(h) == 3:
         out = srh_grid(h, ua, va, depth_val, bottom_val, su_val, sv_val)
         if is_xarray:
-            out = tuple(_wrap_xarray_result(height, arr) for arr in out)
+            out = tuple(
+                _wrap_xarray_result(
+                    height,
+                    arr,
+                    units="m2 s-2",
+                    long_name="storm-relative helicity",
+                )
+                for arr in out
+            )
         if any_pint:
             out = tuple(attach_pint_units(item, "m**2 / s**2") for item in out)
         return out

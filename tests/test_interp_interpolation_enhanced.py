@@ -317,7 +317,9 @@ class TestInterpolationEdgeCases:
         assert compiled.shape == (1, 3, 1)
         assert np.all(np.isfinite(compiled.values))
 
-        with pytest.raises(RuntimeError, match="requires the compiled Fortran backend"):
+        with pytest.raises(
+            RuntimeError, match="requires the compiled `skyborn-backend`"
+        ):
             interp_hybrid_to_pressure(
                 data=data,
                 ps=ps,
@@ -964,7 +966,9 @@ class TestInterpolationEdgeCases:
             interpolation_mod, "_dvinth2p_ecmwf_nodes_corder_pa_into", None
         )
 
-        with pytest.raises(RuntimeError, match="requires the compiled Fortran backend"):
+        with pytest.raises(
+            RuntimeError, match="requires the compiled `skyborn-backend`"
+        ):
             interp_hybrid_to_pressure(
                 data=data,
                 ps=ps,
@@ -1040,7 +1044,9 @@ class TestInterpolationEdgeCases:
             interpolation_mod, "_dvinth2p_ecmwf_nodes_corder_pa_into", None
         )
 
-        with pytest.raises(RuntimeError, match="requires the compiled Fortran backend"):
+        with pytest.raises(
+            RuntimeError, match="requires the compiled `skyborn-backend`"
+        ):
             interp_hybrid_to_pressure(
                 data=data,
                 ps=ps,
@@ -1111,7 +1117,9 @@ class TestInterpolationEdgeCases:
         monkeypatch.setattr(interpolation_mod, "_dsigma2hybrid_nodes_into", None)
         monkeypatch.setattr(interpolation_mod, "_dsigma2hybrid_nodes_corder_into", None)
 
-        with pytest.raises(RuntimeError, match="requires the compiled Fortran backend"):
+        with pytest.raises(
+            RuntimeError, match="requires the compiled `skyborn-backend`"
+        ):
             interp_sigma_to_hybrid(
                 data=data,
                 sig_coords=sig_coords,
@@ -1313,7 +1321,9 @@ class TestInterpolationEdgeCases:
         monkeypatch.setattr(interpolation_mod, "_dsigma2hybrid_nodes_into", None)
         monkeypatch.setattr(interpolation_mod, "_dsigma2hybrid_nodes_corder_into", None)
 
-        with pytest.raises(RuntimeError, match="requires the compiled Fortran backend"):
+        with pytest.raises(
+            RuntimeError, match="requires the compiled `skyborn-backend`"
+        ):
             interp_sigma_to_hybrid(
                 data=data,
                 sig_coords=sig_coords,
@@ -1889,7 +1899,9 @@ class TestInterpolationHelperCoverage:
             interpolation_mod, "_dpressure_at_hybrid_levels_pa_into", None
         )
 
-        with pytest.raises(RuntimeError, match="requires the compiled Fortran backend"):
+        with pytest.raises(
+            RuntimeError, match="requires the compiled `skyborn-backend`"
+        ):
             pressure_at_hybrid_levels(
                 np.array([100000.0]),
                 np.array([0.0, 0.2]),

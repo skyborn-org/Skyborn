@@ -10,12 +10,15 @@ The interface handles automatic data validation, unit conversions, and
 integration with the optimized Fortran backend.
 """
 
+import logging
 import warnings
 from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
 from skybornbackend.calc.GPI import tropical_cyclone_potential_intensity as _gpi_module
+
+logger = logging.getLogger(__name__)
 
 # Fortran UNDEF value constant
 UNDEF = -9.99e33
@@ -240,8 +243,9 @@ def _validate_input_arrays(*arrays, names=None):
     _warn_float32_downcast(downcast_sources, stacklevel=2)
 
     if has_missing:
-        print(
-            f"Missing values detected in: {', '.join(missing_sources)}. Using missing value handling version."
+        logger.info(
+            "Missing values detected in: %s. Using missing value handling version.",
+            ", ".join(missing_sources),
         )
 
     result = validated if len(validated) > 1 else validated[0]
