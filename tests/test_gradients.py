@@ -7,6 +7,7 @@ and oceanic data on spherical coordinates.
 
 import gc
 import tracemalloc
+import warnings
 
 import numpy as np
 import pytest
@@ -294,7 +295,8 @@ class TestZonalGradient:
         )
 
         assert gradient.shape == field.shape
-        assert np.all(np.isfinite(gradient))
+        assert np.all(np.isnan(gradient[:, [0, -1], :]))
+        assert np.all(np.isfinite(gradient[:, 1:-1, :]))
 
     def test_calculate_zonal_gradient_4d(self):
         """Test zonal gradient for 4D data."""
@@ -308,7 +310,8 @@ class TestZonalGradient:
         )
 
         assert gradient.shape == field.shape
-        assert np.all(np.isfinite(gradient))
+        assert np.all(np.isnan(gradient[:, :, [0, -1], :]))
+        assert np.all(np.isfinite(gradient[:, :, 1:-1, :]))
 
     def test_calculate_zonal_gradient_climate_data(self, sample_climate_data):
         """Test zonal gradient with realistic climate data."""
@@ -326,7 +329,162 @@ class TestZonalGradient:
         )
 
         assert gradient.shape == temp_slice.shape
-        assert np.all(np.isfinite(gradient))
+        assert np.all(np.isnan(gradient[[0, -1], :]))
+        assert np.all(np.isfinite(gradient[1:-1, :]))
+
+    def test_zonal_gradient_global_seam_accuracy_and_nan_poles(self):
+        """Global 1-degree grid should have second-order seam accuracy and NaN poles without warnings."""
+        lats = np.linspace(-90.0, 90.0, 181)
+        lons = np.arange(0.0, 360.0, 1.0)
+        lat_rad = np.radians(lats)[:, None]
+        lon_rad = np.radians(lons)[None, :]
+
+        # f(lat, lon) = cos(lon) * cos(lat) => (1 / (R cos(lat))) df/dlon = -sin(lon) / R
+        field = np.cos(lon_rad) * np.cos(lat_rad)
+        expected = -np.sin(lon_rad) / EARTH_RADIUS
+
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always", RuntimeWarning)
+            grad_auto = calculate_zonal_gradient(field, lons, lats)
+            grad_true = calculate_zonal_gradient(field, lons, lats, cyclic=True)
+
+        assert not caught
+        assert_array_almost_equal(grad_auto[1:-1, :], grad_true[1:-1, :])
+
+        # Poles must be NaN; all non-pole latitudes must be finite.
+        assert np.all(np.isnan(grad_auto[[0, -1], :]))
+        assert np.all(np.isfinite(grad_auto[1:-1, :]))
+
+        # Equator seam error at indices 0 and -1 must match interior centered-difference error.
+        eq_idx = 90
+        seam_err = np.max(np.abs(grad_auto[eq_idx, [0, -1]] - expected[0, [0, -1]]))
+        interior_err = np.max(np.abs(grad_auto[eq_idx, 1:-1] - expected[0, 1:-1]))
+        assert seam_err <= interior_err * (1.0 + 1e-12)
+        assert interior_err < 1e-11
+
+        # Explicit cyclic=False falls back to one-sided differences with much larger seam error.
+        grad_noncyclic = calculate_zonal_gradient(field, lons, lats, cyclic=False)
+        assert np.all(np.isnan(grad_noncyclic[[0, -1], :]))
+        assert_array_almost_equal(grad_noncyclic[1:-1, 1:-1], grad_auto[1:-1, 1:-1])
+        noncyclic_seam_err = np.abs(grad_noncyclic[eq_idx, 0] - expected[0, 0])
+        assert noncyclic_seam_err > 100.0 * interior_err
+
+    @pytest.mark.parametrize(
+        "lons",
+        [
+            np.linspace(0.0, 360.0, 73),
+            np.linspace(-180.0, 180.0, 73),
+        ],
+    )
+    def test_zonal_gradient_duplicate_endpoint_cyclic_grids(self, lons):
+        """Duplicate-endpoint 0..360 and -180..180 grids should wrap via neighbors 1 and -2."""
+        lats = np.array([-45.0, 0.0, 45.0])
+        lon_rad = np.radians(lons)[None, :]
+        lat_rad = np.radians(lats)[:, None]
+        field = np.sin(2.0 * lon_rad) * np.cos(lat_rad)
+        expected = 2.0 * np.cos(2.0 * lon_rad) / EARTH_RADIUS
+
+        grad = calculate_zonal_gradient(field, lons, lats)
+        assert np.all(np.isfinite(grad))
+        assert_array_almost_equal(grad[:, 0], grad[:, -1])
+
+        seam_err = np.max(np.abs(grad[:, [0, -1]] - expected[:, [0, -1]]))
+        interior_err = np.max(np.abs(grad[:, 1:-1] - expected[:, 1:-1]))
+        assert seam_err <= interior_err * (1.0 + 1e-12)
+
+    def test_zonal_gradient_regional_grid_stays_noncyclic(self):
+        """Regional longitude grids (< 360 deg) should default to non-cyclic boundaries."""
+        lats = np.array([0.0, 30.0])
+        lons = np.linspace(100.0, 140.0, 41)
+        field = np.broadcast_to(lons[None, :], (2, lons.size)).copy()
+
+        grad_auto = calculate_zonal_gradient(field, lons, lats)
+        grad_false = calculate_zonal_gradient(field, lons, lats, cyclic=False)
+        assert_array_almost_equal(grad_auto, grad_false)
+
+        expected = 1.0 / (np.radians(1.0) * EARTH_RADIUS * np.cos(np.radians(lats))[:, None])
+        assert np.allclose(grad_auto, expected, rtol=1e-12)
+
+    def test_zonal_gradient_cyclic_edge_cases(self):
+        """Verify <3 lon points, descending longitudes, and non-uniform cyclic grids."""
+        lats = np.array([0.0, 45.0])
+
+        # Fewer than 3 longitude points: falls back to non-cyclic difference
+        lons_2 = np.array([0.0, 180.0])
+        field_2 = np.array([[0.0, 180.0], [0.0, 180.0]])
+        grad_2_auto = calculate_zonal_gradient(field_2, lons_2, lats)
+        grad_2_true = calculate_zonal_gradient(field_2, lons_2, lats, cyclic=True)
+        grad_2_false = calculate_zonal_gradient(field_2, lons_2, lats, cyclic=False)
+        assert_array_almost_equal(grad_2_auto, grad_2_false)
+        assert_array_almost_equal(grad_2_true, grad_2_false)
+
+        # Descending longitudes: auto-detection keeps cyclic=False
+        lons_desc = np.linspace(355.0, 0.0, 72)
+        field_desc = np.sin(np.radians(lons_desc))[None, :] * np.cos(np.radians(lats))[:, None]
+        grad_desc_auto = calculate_zonal_gradient(field_desc, lons_desc, lats)
+        grad_desc_false = calculate_zonal_gradient(field_desc, lons_desc, lats, cyclic=False)
+        assert_array_almost_equal(grad_desc_auto, grad_desc_false)
+
+        # Non-uniform cyclic grid: explicit cyclic=True uses 3-point non-uniform formula across seam
+        lons_nonunif = np.array([0.0, 1.0, 3.0, 6.0, 10.0, 90.0, 180.0, 270.0, 355.0, 358.0])
+        field_nonunif = np.cos(np.radians(lons_nonunif))[None, :] * np.cos(np.radians(lats))[:, None]
+        grad_nu_auto = calculate_zonal_gradient(field_nonunif, lons_nonunif, lats)
+        grad_nu_false = calculate_zonal_gradient(field_nonunif, lons_nonunif, lats, cyclic=False)
+        assert_array_almost_equal(grad_nu_auto, grad_nu_false)
+
+        grad_nu_cyclic = calculate_zonal_gradient(field_nonunif, lons_nonunif, lats, cyclic=True)
+        expected_nu = -np.sin(np.radians(lons_nonunif))[None, :] / EARTH_RADIUS
+        assert np.abs(grad_nu_cyclic[0, 0] - expected_nu[0, 0]) < np.abs(
+            grad_nu_false[0, 0] - expected_nu[0, 0]
+        )
+        assert np.abs(grad_nu_cyclic[0, -1] - expected_nu[0, -1]) < np.abs(
+            grad_nu_false[0, -1] - expected_nu[0, -1]
+        )
+
+    def test_zonal_gradient_xarray_parity_cyclic_and_nan_poles(self):
+        """xarray.DataArray path should match NumPy for cyclic wrapping and NaN poles."""
+        lats = np.linspace(-90.0, 90.0, 37)
+        lons = np.linspace(0.0, 355.0, 72)
+        lat_grid, lon_grid = np.meshgrid(lats, lons, indexing="ij")
+        field_np = np.cos(np.radians(lon_grid)) * np.cos(np.radians(lat_grid))
+        field_da = xr.DataArray(
+            field_np,
+            dims=["lat", "lon"],
+            coords={"lat": lats, "lon": lons},
+            attrs={"units": "K"},
+            name="temp",
+        )
+
+        for cyclic_opt in (None, True, False):
+            gz_np = calculate_zonal_gradient(field_np, lons, lats, cyclic=cyclic_opt)
+            gz_xr = calculate_zonal_gradient(field_da, cyclic=cyclic_opt)
+            assert isinstance(gz_xr, xr.DataArray)
+            assert gz_xr.dims == field_da.dims
+            assert gz_xr.attrs == field_da.attrs
+            assert gz_xr.name == field_da.name
+            assert np.all(np.isnan(gz_xr.values[[0, -1], :]))
+            assert np.all(np.isfinite(gz_xr.values[1:-1, :]))
+            np.testing.assert_allclose(gz_xr.values, gz_np, equal_nan=True)
+
+    @pytest.mark.parametrize(
+        "lons",
+        [
+            np.arange(0.0, 360.51, 0.5),
+            np.array([0.0, 5.0, 90.0, 180.0, 270.0, 355.0, 360.2]),
+        ],
+    )
+    def test_zonal_gradient_longitude_overshoot_guard(self, lons):
+        """Longitudes overshooting 360 deg must stay non-cyclic and reject cyclic=True."""
+        lats = np.array([0.0, 45.0])
+        field = np.cos(np.radians(lons))[None, :] * np.cos(np.radians(lats))[:, None]
+
+        gz_auto = calculate_zonal_gradient(field, lons, lats)
+        gz_noncyclic = calculate_zonal_gradient(field, lons, lats, cyclic=False)
+        assert np.all(np.isfinite(gz_auto))
+        assert_array_almost_equal(gz_auto, gz_noncyclic)
+
+        with pytest.raises(ValueError, match="cyclic boundary wrapping"):
+            calculate_zonal_gradient(field, lons, lats, cyclic=True)
 
 
 class TestVerticalGradient:
@@ -406,11 +564,12 @@ class TestGradientsIntegration:
         assert grad_lat.shape == temp_2d.shape
         assert grad_lon.shape == temp_2d.shape
         assert np.all(np.isfinite(grad_lat))
-        assert np.all(np.isfinite(grad_lon))
+        assert np.all(np.isnan(grad_lon[[0, -1], :]))
+        assert np.all(np.isfinite(grad_lon[1:-1, :]))
 
         # Gradients should have reasonable magnitudes
         assert np.abs(np.mean(grad_lat)) < 1e-3  # K/m
-        assert np.abs(np.mean(grad_lon)) < 1e-3  # K/m
+        assert np.abs(np.nanmean(grad_lon)) < 1e-3  # K/m
 
     def test_gradients_error_handling(self):
         """Test comprehensive error handling."""
@@ -483,7 +642,8 @@ class TestGradientsPerformance:
         )
 
         assert gradient.shape == field.shape
-        assert np.all(np.isfinite(gradient))
+        assert np.all(np.isnan(gradient[:, :, [0, -1], :]))
+        assert np.all(np.isfinite(gradient[:, :, 1:-1, :]))
 
 
 class TestGradientsEdgeCases:
@@ -524,9 +684,12 @@ class TestGradientsEdgeCases:
         assert gradient.shape == field.shape
         assert np.all(np.isfinite(gradient))
 
-        # The gradient should be approximately 2*cos(2*theta) scaled by Earth radius
-        expected_magnitude = 2.0 / (np.pi / 180.0 * EARTH_RADIUS)
-        assert np.abs(np.mean(gradient[0, 10:-10])) < expected_magnitude * 2
+        # Analytical zonal gradient at the equator: (1 / R) d/dlon sin(2*lon) = 2*cos(2*lon) / R
+        expected = (2.0 * np.cos(np.radians(lons * 2)) / EARTH_RADIUS).reshape(1, -1)
+        seam_err = np.max(np.abs(gradient[0, [0, -1]] - expected[0, [0, -1]]))
+        interior_err = np.max(np.abs(gradient[0, 1:-1] - expected[0, 1:-1]))
+        assert seam_err <= interior_err * (1.0 + 1e-12)
+        assert np.allclose(gradient, expected, rtol=1e-2)
 
 
 def _reference_gradient(
@@ -657,9 +820,9 @@ class TestGradientsInplaceAndMemory:
         calculate_vertical_gradient(field_np, plev, pressure_axis=1)
         gz_np = calculate_zonal_gradient(field_np, lon, lat, lon_axis=3, lat_axis=2)
         assert_array_equal(field_np, snapshot)
-        # Poles (|cos(±90°)| <= 1e-12) must remain 0.0
-        assert_array_equal(gz_np[:, :, 0, :], 0.0)
-        assert_array_equal(gz_np[:, :, -1, :], 0.0)
+        # Poles (|cos(±90°)| <= 1e-12) must be masked with NaN
+        assert np.all(np.isnan(gz_np[:, :, 0, :]))
+        assert np.all(np.isnan(gz_np[:, :, -1, :]))
 
         calculate_gradient(field_da, axis="plev")
         calculate_meridional_gradient(field_da)
@@ -670,7 +833,9 @@ class TestGradientsInplaceAndMemory:
         assert gz_da.dims == field_da.dims
         assert gz_da.attrs == field_da.attrs
         assert gz_da.name == field_da.name
-        assert np.max(np.abs(gz_da.values - gz_np)) <= 1e-15
+        np.testing.assert_allclose(
+            gz_da.values, gz_np, rtol=0.0, atol=1e-15, equal_nan=True
+        )
 
     def test_bounded_peak_memory_4d_gradients(self):
         """Peak memory stays below 1.25x output size on 4D vertical, meridional, and zonal gradients."""
