@@ -883,6 +883,8 @@ def _extract_extras_from_ast(
                     and isinstance(kw.value.value, str)
                 ):
                     extras.append(kw.value.value)
+        elif func_name == "require_dask_array":
+            extras.append("dask")
     return extras, called_names
 
 

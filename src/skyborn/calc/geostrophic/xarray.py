@@ -253,54 +253,139 @@ def geostrophic_wind(
     # Normalize geopotential / geopotential height to meters
     z_norm = normalize_input(z, "m", name="z", allow_geopotential=True)
 
-    # Extract numpy array, preserving sentinel missing_value entries if converted
-    z_data = np.asarray(z_norm.value.values)
-    if np.isfinite(missing_value):
-        if z_norm.was_converted:
-            raw_vals = np.asarray(z.data.magnitude if is_pint_backed(z) else z.values)
-            z_data = np.where(
-                raw_vals == missing_value, z_data.dtype.type(missing_value), z_data
+    from skyborn._dask import (
+        ensure_contiguous_array,
+        is_dask_backed,
+        validate_single_chunk_core_dims,
+    )
+
+    if is_dask_backed(z_norm.value):
+        y_dim_name = str(z.dims[ydim])
+        x_dim_name = str(z.dims[xdim])
+        validate_single_chunk_core_dims(
+            z_norm.value, [y_dim_name, x_dim_name], func_name="geostrophic_wind"
+        )
+        z_work = z_norm.value
+        if np.isfinite(missing_value):
+            sentinel = z_work.dtype.type(missing_value)
+            if z_norm.was_converted:
+                raw_z = (
+                    xr.DataArray(z.data.magnitude, dims=z.dims, coords=z.coords)
+                    if is_pint_backed(z)
+                    else z
+                )
+                z_work = xr.where(raw_z == missing_value, sentinel, z_work)
+            if np.issubdtype(z_work.dtype, np.floating):
+                z_work = xr.where(z_work.isnull(), sentinel, z_work)
+
+        def _geostrophic_block(z_block: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+            z_c = ensure_contiguous_array(z_block)
+            if z_c.ndim == 2:
+                block_order = "yx"
+                ug_b, vg_b = interface.geostrophic_wind(
+                    z_c, glon, glat, block_order, missing_value=missing_value
+                )
+            elif z_c.ndim == 3:
+                block_order = "tyx"
+                ug_b, vg_b = interface.geostrophic_wind(
+                    z_c, glon, glat, block_order, missing_value=missing_value
+                )
+            elif z_c.ndim == 4:
+                block_order = "tzyx"
+                ug_b, vg_b = interface.geostrophic_wind(
+                    z_c, glon, glat, block_order, missing_value=missing_value
+                )
+            else:
+                lead_shape = z_c.shape[:-2]
+                z_3d = z_c.reshape((-1, z_c.shape[-2], z_c.shape[-1]))
+                ug_3d, vg_3d = interface.geostrophic_wind(
+                    z_3d, glon, glat, "tyx", missing_value=missing_value
+                )
+                ug_b = ug_3d.reshape(lead_shape + z_c.shape[-2:])
+                vg_b = vg_3d.reshape(lead_shape + z_c.shape[-2:])
+            return np.asarray(ug_b, dtype=np.float64), np.asarray(
+                vg_b, dtype=np.float64
             )
-        if np.issubdtype(z_data.dtype, np.floating) and np.isnan(z_data).any():
-            z_data = np.where(
-                np.isnan(z_data), z_data.dtype.type(missing_value), z_data
-            )
 
-    # Call the core geostrophic calculation function
-    ug_data, vg_data = interface.geostrophic_wind(
-        z_data, glon, glat, dim_order, missing_value=missing_value
-    )
+        ug, vg = xr.apply_ufunc(
+            _geostrophic_block,
+            z_work,
+            input_core_dims=[[y_dim_name, x_dim_name]],
+            output_core_dims=[[y_dim_name, x_dim_name], [y_dim_name, x_dim_name]],
+            dask="parallelized",
+            output_dtypes=[np.float64, np.float64],
+            keep_attrs=False,
+        )
+        if tuple(ug.dims) != tuple(z.dims):
+            ug = ug.transpose(*z.dims)
+            vg = vg.transpose(*z.dims)
+        ug = ug.assign_attrs(
+            {
+                "long_name": "Zonal geostrophic wind component",
+                "units": "m s-1",
+                "standard_name": "eastward_geostrophic_wind",
+                "description": "Zonal (eastward) component of geostrophic wind calculated from geopotential height",
+            }
+        )
+        vg = vg.assign_attrs(
+            {
+                "long_name": "Meridional geostrophic wind component",
+                "units": "m s-1",
+                "standard_name": "northward_geostrophic_wind",
+                "description": "Meridional (northward) component of geostrophic wind calculated from geopotential height",
+            }
+        )
+    else:
+        # Extract numpy array, preserving sentinel missing_value entries if converted
+        z_data = np.asarray(z_norm.value.values)
+        if np.isfinite(missing_value):
+            if z_norm.was_converted:
+                raw_vals = np.asarray(
+                    z.data.magnitude if is_pint_backed(z) else z.values
+                )
+                z_data = np.where(
+                    raw_vals == missing_value, z_data.dtype.type(missing_value), z_data
+                )
+            if np.issubdtype(z_data.dtype, np.floating) and np.isnan(z_data).any():
+                z_data = np.where(
+                    np.isnan(z_data), z_data.dtype.type(missing_value), z_data
+                )
 
-    # Create output coordinates (same as input)
-    output_coords = {}
-    for dim_name in z.dims:
-        if dim_name in z.coords:
-            output_coords[dim_name] = z.coords[dim_name]
+        # Call the core geostrophic calculation function
+        ug_data, vg_data = interface.geostrophic_wind(
+            z_data, glon, glat, dim_order, missing_value=missing_value
+        )
 
-    # Create DataArrays for wind components
-    ug = xr.DataArray(
-        ug_data,
-        dims=z.dims,
-        coords=output_coords,
-        attrs={
-            "long_name": "Zonal geostrophic wind component",
-            "units": "m s-1",
-            "standard_name": "eastward_geostrophic_wind",
-            "description": "Zonal (eastward) component of geostrophic wind calculated from geopotential height",
-        },
-    )
+        # Create output coordinates (same as input)
+        output_coords = {}
+        for dim_name in z.dims:
+            if dim_name in z.coords:
+                output_coords[dim_name] = z.coords[dim_name]
 
-    vg = xr.DataArray(
-        vg_data,
-        dims=z.dims,
-        coords=output_coords,
-        attrs={
-            "long_name": "Meridional geostrophic wind component",
-            "units": "m s-1",
-            "standard_name": "northward_geostrophic_wind",
-            "description": "Meridional (northward) component of geostrophic wind calculated from geopotential height",
-        },
-    )
+        # Create DataArrays for wind components
+        ug = xr.DataArray(
+            ug_data,
+            dims=z.dims,
+            coords=output_coords,
+            attrs={
+                "long_name": "Zonal geostrophic wind component",
+                "units": "m s-1",
+                "standard_name": "eastward_geostrophic_wind",
+                "description": "Zonal (eastward) component of geostrophic wind calculated from geopotential height",
+            },
+        )
+
+        vg = xr.DataArray(
+            vg_data,
+            dims=z.dims,
+            coords=output_coords,
+            attrs={
+                "long_name": "Meridional geostrophic wind component",
+                "units": "m s-1",
+                "standard_name": "northward_geostrophic_wind",
+                "description": "Meridional (northward) component of geostrophic wind calculated from geopotential height",
+            },
+        )
 
     if z_norm.was_pint:
         ug = attach_pint_units(ug, "m / s")
