@@ -6,35 +6,52 @@ iterative relaxation methods to solve Poisson's equation. It preserves coordinat
 information and metadata throughout the computation process.
 
 Main Functions:
-    fill : Fill missing values in xarray DataArray
+    gridfill : Fill missing values in global scalar xarray DataArrays using
+        spherical PDE or spectral solvers (delegating to ``skybornspharm``)
+    gridfill_vector : Fill missing values in paired ``(u, v)`` vector wind
+        xarray DataArrays on the sphere (delegating to ``skybornspharm``)
+    fill : Legacy planar 2D Poisson relaxation for xarray DataArrays
+    fill_multiple : Legacy planar Poisson fill across multiple DataArrays
+    validate_grid_coverage : Analyze grid data coverage before filling
 
 Examples:
     >>> import xarray as xr
-    >>> import numpy as np
-    >>> from skyborn.gridfill.xarray import fill
+    >>> from skyborn.gridfill.xarray import gridfill, fill
     >>>
     >>> # Load data with missing values
     >>> data = xr.open_dataarray('temperature_with_gaps.nc')
     >>>
-    >>> # Fill missing values preserving metadata
-    >>> filled_data = fill(data, eps=1e-4)
-    >>> print(filled_data.attrs)  # Original attributes preserved
+    >>> # Modern spherical gap filling preserving coordinates and attributes
+    >>> filled_data = gridfill(data)
+    >>> print(filled_data.attrs == data.attrs)
 """
 
 from __future__ import annotations
 
+import importlib
 import warnings
 from typing import Any
 
-__all__ = ["fill", "fill_multiple", "validate_grid_coverage"]
+__all__ = [
+    "fill",
+    "fill_multiple",
+    "gridfill",
+    "gridfill_vector",
+    "validate_grid_coverage",
+]
 
 import numpy as np
 import numpy.ma as ma
 import xarray as xr
+from skybornspharm import (
+    GridFillInfo,
+    GridFillPlan,
+    gridfill as _spharm_gridfill,
+    gridfill_vector as _spharm_gridfill_vector,
+)
 
-from . import gridfill
-
-_DEFAULT_CORE_FILL = gridfill.fill
+_gridfill_core = importlib.import_module("skyborn.gridfill.gridfill")
+_DEFAULT_CORE_FILL = _gridfill_core.fill
 
 # Type aliases for better readability
 DataArray = xr.DataArray
@@ -370,11 +387,15 @@ def fill(
 
     # Convert to masked array for gridfill processing
     data_values = data.values
+    core_fill = getattr(gridfill, "fill", _gridfill_core.fill)
+    active_fill = (
+        core_fill if core_fill is not _DEFAULT_CORE_FILL else _gridfill_core.fill
+    )
 
     # Handle different types of missing values
     if hasattr(data_values, "mask"):
         # Already a masked array
-        filled_values, converged = gridfill.fill(
+        filled_values, converged = active_fill(
             data_values,
             xdim=x_dim_idx,
             ydim=y_dim_idx,
@@ -394,8 +415,8 @@ def fill(
             # No missing values to fill
             warnings.warn("No missing values found in input data")
             return data if not keep_attrs else data.copy()
-        if gridfill.fill is _DEFAULT_CORE_FILL:
-            filled_values, converged = gridfill._fill_with_mask_corder(
+        if active_fill is _DEFAULT_CORE_FILL:
+            filled_values, converged = _gridfill_core._fill_with_mask_corder(
                 data_values,
                 mask,
                 xdim=x_dim_idx,
@@ -411,7 +432,7 @@ def fill(
             )
         else:
             masked_data = ma.array(data_values, mask=mask)
-            filled_values, converged = gridfill.fill(
+            filled_values, converged = active_fill(
                 masked_data,
                 xdim=x_dim_idx,
                 ydim=y_dim_idx,
@@ -620,3 +641,415 @@ def validate_grid_coverage(
         "missing_points": missing_points,
         "messages": messages,
     }
+
+
+def _resolve_spherical_dims(
+    data: DataArray,
+    x_dim: str | None,
+    y_dim: str | None,
+) -> tuple[str, str, tuple[str, ...]]:
+    """Resolve latitude/longitude dimension names and C-order target dims."""
+    if x_dim is None or y_dim is None:
+        detected_y, detected_x, _, _ = _find_spatial_coordinates(data)
+        if x_dim is None:
+            x_dim = detected_x
+        if y_dim is None:
+            y_dim = detected_y
+
+    if x_dim not in data.dims:
+        raise ValueError(
+            f"x_dim '{x_dim}' not found in data dimensions: {list(data.dims)}"
+        )
+    if y_dim not in data.dims:
+        raise ValueError(
+            f"y_dim '{y_dim}' not found in data dimensions: {list(data.dims)}"
+        )
+    if x_dim == y_dim:
+        raise ValueError(f"x_dim and y_dim must be distinct, got '{x_dim}'")
+
+    other_dims = tuple(dim for dim in data.dims if dim not in (y_dim, x_dim))
+    target_dims = other_dims + (y_dim, x_dim)
+    return y_dim, x_dim, target_dims
+
+
+def _prepare_spherical_mask(
+    mask: DataArray | np.ndarray | None,
+    orig_dims: tuple[str, ...],
+    target_dims: tuple[str, ...],
+    y_dim: str,
+    x_dim: str,
+) -> np.ndarray | None:
+    """Align optional mask DataArray or ndarray with C-order target_dims."""
+    if mask is None:
+        return None
+    if isinstance(mask, xr.DataArray):
+        if set(mask.dims) == {y_dim, x_dim}:
+            return np.asarray(mask.transpose(y_dim, x_dim).values, dtype=bool)
+        if set(mask.dims) == set(target_dims):
+            return np.asarray(mask.transpose(*target_dims).values, dtype=bool)
+        raise ValueError(
+            f"mask dimensions {list(mask.dims)} do not match spatial dimensions "
+            f"[{y_dim!r}, {x_dim!r}] or data dimensions {list(target_dims)}"
+        )
+
+    mask_arr = np.asarray(mask, dtype=bool)
+    if mask_arr.ndim == len(orig_dims) and orig_dims != target_dims:
+        perm = [orig_dims.index(dim) for dim in target_dims]
+        mask_arr = np.transpose(mask_arr, perm)
+    return mask_arr
+
+
+def _extract_values_and_mask(
+    data_t: DataArray,
+    mask_arr: np.ndarray | None,
+) -> tuple[np.ndarray, np.ndarray | None]:
+    """Extract plain ndarray values and combine any MaskedArray mask."""
+    raw = data_t.values
+    if hasattr(raw, "mask"):
+        ma_mask = np.asarray(ma.getmaskarray(raw), dtype=bool)
+        values = np.asarray(raw.data)
+        combined = ma_mask if mask_arr is None else (ma_mask | mask_arr)
+        return values, combined
+    return np.asarray(raw), mask_arr
+
+
+def _wrap_filled_dataarray(
+    filled_values: np.ndarray,
+    template_t: DataArray,
+    orig_dims: tuple[str, ...],
+    keep_attrs: bool,
+) -> DataArray:
+    """Wrap filled ndarray back into an xarray DataArray with original layout."""
+    result = xr.DataArray(
+        filled_values,
+        coords=template_t.coords,
+        dims=template_t.dims,
+        name=template_t.name,
+        attrs=dict(template_t.attrs) if keep_attrs else {},
+    )
+    if template_t.dims != orig_dims:
+        result = result.transpose(*orig_dims)
+    return result
+
+
+def gridfill(
+    data: DataArray,
+    *,
+    x_dim: str | None = None,
+    y_dim: str | None = None,
+    mask: DataArray | np.ndarray | None = None,
+    gridtype: str = "regular",
+    lat: np.ndarray | None = None,
+    rsphere: float = 6371200.0,
+    method: str = "auto",
+    init: str = "zonal_mean",
+    initial_value: float = 0.0,
+    tol: str | float = "auto",
+    max_iter: str | int = "auto",
+    relax: float | None = None,
+    length_scale: float | None = None,
+    blend_alpha: float = 0.5,
+    blend_length: float = 0.05,
+    ntrunc: int | None = None,
+    spectral_reg: float = 1e-6,
+    lat_order: str = "auto",
+    precision: str = "auto",
+    return_info: bool = False,
+    plan: GridFillPlan | None = None,
+    keep_attrs: bool = True,
+) -> DataArray | tuple[DataArray, GridFillInfo]:
+    """
+    Fill missing values in a global scalar xarray DataArray on the sphere.
+
+    Detects latitude and longitude coordinates automatically, preserves
+    coordinates, dimension order, name, and attributes, and delegates to
+    :func:`skybornspharm.gridfill` (backed by the Rust ``skybornbackend``
+    and ``skybornspharm`` kernels).
+
+    Parameters
+    ----------
+    data : xarray.DataArray
+        Input scalar DataArray containing missing values (NaN, masked values,
+        or positions specified by ``mask``). Supports 2D ``(lat, lon)`` and
+        higher-dimensional arrays such as ``(time, lat, lon)`` or
+        ``(time, level, lat, lon)`` in any dimension order.
+    x_dim : str, optional
+        Longitude dimension name. Auto-detected from metadata if omitted.
+    y_dim : str, optional
+        Latitude dimension name. Auto-detected from metadata if omitted.
+    mask : xarray.DataArray or numpy.ndarray, optional
+        Explicit boolean mask where ``True`` marks missing grid points.
+    gridtype : str, default "regular"
+        Grid geometry: ``"regular"`` or ``"gaussian"``.
+    lat : numpy.ndarray, optional
+        1D latitude coordinates in degrees. Auto-extracted from
+        ``data.coords[y_dim]`` when omitted.
+    rsphere : float, default 6371200.0
+        Sphere radius in meters.
+    method : str, default "auto"
+        Solver method (``"auto"``, ``"harmonic"``, ``"biharmonic"``,
+        ``"blend"``, ``"screened"``, ``"spectral"``, or ``"poisson"``).
+    init : str, default "zonal_mean"
+        Initialization mode (``"zonal_mean"``, ``"global_mean"``,
+        ``"zonal_linear"``, ``"zero"``, ``"value"``, or ``"constant"``).
+    initial_value : float, default 0.0
+        Fill value used when ``init`` is ``"value"`` or ``"constant"``.
+    tol : str or float, default "auto"
+        Convergence tolerance or ``"auto"``.
+    max_iter : str or int, default "auto"
+        Maximum iteration count or ``"auto"``.
+    relax : float, optional
+        Explicit relaxation parameter override.
+    length_scale : float, optional
+        Screening length scale in meters for ``method="screened"``.
+    blend_alpha : float, default 0.5
+        Blending weight for ``method="blend"``.
+    blend_length : float, default 0.05
+        Blending length scale for ``method="blend"``.
+    ntrunc : int, optional
+        Spectral truncation wavenumber for ``method="spectral"``.
+    spectral_reg : float, default 1e-6
+        Spectral regularization parameter for ``method="spectral"``.
+    lat_order : str, default "auto"
+        Latitude ordering (``"auto"``, ``"north_to_south"``, or
+        ``"south_to_north"``).
+    precision : str, default "auto"
+        Floating-point precision mode (``"auto"``, ``"float32"``, or
+        ``"float64"``).
+    return_info : bool, default False
+        If ``True``, also return :class:`skyborn.gridfill.GridFillInfo`.
+    plan : GridFillPlan, optional
+        Reusable precomputed :class:`skyborn.gridfill.GridFillPlan`.
+    keep_attrs : bool, default True
+        Preserve input DataArray attributes in the returned DataArray.
+
+    Returns
+    -------
+    xarray.DataArray or tuple[xarray.DataArray, GridFillInfo]
+        Filled DataArray (and ``GridFillInfo`` when ``return_info=True``).
+    """
+    if not isinstance(data, xr.DataArray):
+        raise TypeError(f"data must be xarray.DataArray, got {type(data).__name__}")
+
+    orig_dims = tuple(str(d) for d in data.dims)
+    y_name, x_name, target_dims = _resolve_spherical_dims(data, x_dim, y_dim)
+    data_t = data.transpose(*target_dims) if orig_dims != target_dims else data
+
+    lat_values = lat
+    if lat_values is None and y_name in data.coords:
+        lat_values = np.asarray(data.coords[y_name].values, dtype=np.float64)
+
+    mask_arr = _prepare_spherical_mask(mask, orig_dims, target_dims, y_name, x_name)
+    values, effective_mask = _extract_values_and_mask(data_t, mask_arr)
+
+    result = _spharm_gridfill(
+        values,
+        mask=effective_mask,
+        gridtype=gridtype,
+        lat=lat_values,
+        rsphere=rsphere,
+        method=method,
+        init=init,
+        initial_value=initial_value,
+        tol=tol,
+        max_iter=max_iter,
+        relax=relax,
+        length_scale=length_scale,
+        blend_alpha=blend_alpha,
+        blend_length=blend_length,
+        ntrunc=ntrunc,
+        spectral_reg=spectral_reg,
+        layout="c",
+        lat_order=lat_order,
+        precision=precision,
+        return_info=return_info,
+        plan=plan,
+    )
+
+    if return_info:
+        filled_values, info = result
+        return (
+            _wrap_filled_dataarray(filled_values, data_t, orig_dims, keep_attrs),
+            info,
+        )
+    return _wrap_filled_dataarray(result, data_t, orig_dims, keep_attrs)
+
+
+def gridfill_vector(
+    u: DataArray,
+    v: DataArray,
+    *,
+    x_dim: str | None = None,
+    y_dim: str | None = None,
+    mask: DataArray | np.ndarray | None = None,
+    mask_u: DataArray | np.ndarray | None = None,
+    mask_v: DataArray | np.ndarray | None = None,
+    gridtype: str = "regular",
+    lat: np.ndarray | None = None,
+    rsphere: float = 6371200.0,
+    method: str = "auto",
+    vector_mode: str = "auto",
+    init: str = "zonal_mean",
+    initial_value: float = 0.0,
+    tol: str | float = "auto",
+    max_iter: str | int = "auto",
+    relax: float | None = None,
+    length_scale: float | None = None,
+    blend_alpha: float = 0.5,
+    blend_length: float = 0.05,
+    ntrunc: int | None = None,
+    spectral_reg: float = 1e-6,
+    lat_order: str = "auto",
+    precision: str = "auto",
+    return_info: bool = False,
+    plan: GridFillPlan | None = None,
+    keep_attrs: bool = True,
+) -> tuple[DataArray, DataArray] | tuple[DataArray, DataArray, GridFillInfo]:
+    """
+    Fill missing values in paired vector wind DataArrays ``(u, v)`` on the sphere.
+
+    Detects latitude and longitude coordinates automatically, preserves
+    coordinates, dimension order, names, and attributes for both components,
+    and delegates to :func:`skybornspharm.gridfill_vector`.
+
+    Parameters
+    ----------
+    u, v : xarray.DataArray
+        Zonal and meridional wind component DataArrays with matching dimensions
+        and shapes.
+    x_dim : str, optional
+        Longitude dimension name. Auto-detected from ``u`` if omitted.
+    y_dim : str, optional
+        Latitude dimension name. Auto-detected from ``u`` if omitted.
+    mask, mask_u, mask_v : xarray.DataArray or numpy.ndarray, optional
+        Shared or per-component boolean masks where ``True`` marks missing
+        points.
+    gridtype : str, default "regular"
+        Grid geometry: ``"regular"`` or ``"gaussian"``.
+    lat : numpy.ndarray, optional
+        1D latitude coordinates in degrees. Auto-extracted from
+        ``u.coords[y_dim]`` when omitted.
+    rsphere : float, default 6371200.0
+        Sphere radius in meters.
+    method : str, default "auto"
+        Solver method (``"auto"``, ``"harmonic"``, ``"biharmonic"``,
+        ``"blend"``, ``"screened"``, ``"spectral"``, or ``"poisson"``).
+    vector_mode : str, default "auto"
+        Vector handling mode (``"auto"``, ``"cartesian"``, ``"spectral"``,
+        or ``"component"``).
+    init : str, default "zonal_mean"
+        Initialization mode.
+    initial_value : float, default 0.0
+        Fill value used when ``init`` is ``"value"`` or ``"constant"``.
+    tol : str or float, default "auto"
+        Convergence tolerance or ``"auto"``.
+    max_iter : str or int, default "auto"
+        Maximum iteration count or ``"auto"``.
+    relax : float, optional
+        Explicit relaxation parameter override.
+    length_scale : float, optional
+        Screening length scale in meters for ``method="screened"``.
+    blend_alpha : float, default 0.5
+        Blending weight for ``method="blend"``.
+    blend_length : float, default 0.05
+        Blending length scale for ``method="blend"``.
+    ntrunc : int, optional
+        Spectral truncation wavenumber for ``method="spectral"``.
+    spectral_reg : float, default 1e-6
+        Spectral regularization parameter for ``method="spectral"``.
+    lat_order : str, default "auto"
+        Latitude ordering.
+    precision : str, default "auto"
+        Floating-point precision mode.
+    return_info : bool, default False
+        If ``True``, also return :class:`skyborn.gridfill.GridFillInfo`.
+    plan : GridFillPlan, optional
+        Reusable precomputed :class:`skyborn.gridfill.GridFillPlan`.
+    keep_attrs : bool, default True
+        Preserve input DataArray attributes for both ``u`` and ``v``.
+
+    Returns
+    -------
+    tuple[xarray.DataArray, xarray.DataArray] or tuple[xarray.DataArray, xarray.DataArray, GridFillInfo]
+        Filled ``(u, v)`` DataArrays (and ``GridFillInfo`` when ``return_info=True``).
+    """
+    if not isinstance(u, xr.DataArray):
+        raise TypeError(f"u must be xarray.DataArray, got {type(u).__name__}")
+    if not isinstance(v, xr.DataArray):
+        raise TypeError(f"v must be xarray.DataArray, got {type(v).__name__}")
+
+    orig_u_dims = tuple(str(d) for d in u.dims)
+    orig_v_dims = tuple(str(d) for d in v.dims)
+    y_name, x_name, target_dims = _resolve_spherical_dims(u, x_dim, y_dim)
+
+    if set(orig_v_dims) != set(target_dims):
+        raise ValueError(
+            f"u and v must have the same dimensions, got {list(orig_u_dims)} and {list(orig_v_dims)}"
+        )
+
+    u_t = u.transpose(*target_dims) if orig_u_dims != target_dims else u
+    v_t = v.transpose(*target_dims) if orig_v_dims != target_dims else v
+    if u_t.shape != v_t.shape:
+        raise ValueError(
+            f"u and v must have the same shape after alignment, got {u_t.shape} and {v_t.shape}"
+        )
+
+    lat_values = lat
+    if lat_values is None and y_name in u.coords:
+        lat_values = np.asarray(u.coords[y_name].values, dtype=np.float64)
+
+    mask_arr = _prepare_spherical_mask(mask, orig_u_dims, target_dims, y_name, x_name)
+    mask_u_arr = _prepare_spherical_mask(
+        mask_u, orig_u_dims, target_dims, y_name, x_name
+    )
+    mask_v_arr = _prepare_spherical_mask(
+        mask_v, orig_v_dims, target_dims, y_name, x_name
+    )
+
+    u_vals, eff_mask_u = _extract_values_and_mask(u_t, mask_u_arr)
+    v_vals, eff_mask_v = _extract_values_and_mask(v_t, mask_v_arr)
+
+    result = _spharm_gridfill_vector(
+        u_vals,
+        v_vals,
+        mask=mask_arr,
+        mask_u=eff_mask_u,
+        mask_v=eff_mask_v,
+        gridtype=gridtype,
+        lat=lat_values,
+        rsphere=rsphere,
+        method=method,
+        vector_mode=vector_mode,
+        init=init,
+        initial_value=initial_value,
+        tol=tol,
+        max_iter=max_iter,
+        relax=relax,
+        length_scale=length_scale,
+        blend_alpha=blend_alpha,
+        blend_length=blend_length,
+        ntrunc=ntrunc,
+        spectral_reg=spectral_reg,
+        layout="c",
+        lat_order=lat_order,
+        precision=precision,
+        return_info=return_info,
+        plan=plan,
+    )
+
+    if return_info:
+        u_filled, v_filled, info = result
+        return (
+            _wrap_filled_dataarray(u_filled, u_t, orig_u_dims, keep_attrs),
+            _wrap_filled_dataarray(v_filled, v_t, orig_v_dims, keep_attrs),
+            info,
+        )
+    u_filled, v_filled = result
+    return (
+        _wrap_filled_dataarray(u_filled, u_t, orig_u_dims, keep_attrs),
+        _wrap_filled_dataarray(v_filled, v_t, orig_v_dims, keep_attrs),
+    )
+
+
+# Preserve compatibility for callers/tests monkeypatching ``xarray.gridfill.fill``.
+setattr(gridfill, "fill", _gridfill_core.fill)

@@ -17,6 +17,29 @@ from skyborn.interp.errors import ChunkError, CoordinateError, DimensionError
 rcm2points_module = importlib.import_module("skyborn.interp.rcm2points")
 
 
+def _backend_enforces_pass3_5deg_cap() -> bool:
+    """Detect whether the installed skyborn-backend enforces the 5-degree Pass 3 cap.
+
+    Skyborn pins ``skyborn-backend>=0.2.4``; releases prior to the Pass 3
+    ``CurvPointBins`` fix inherited the legacy Fortran ``iu=2`` (degrees) vs
+    ``dkm`` (km) unit mismatch and included points >5 degrees away across the
+    latitude band. Probing a single missing-hole target whose nearest valid
+    source points lie ~9.5 degrees away distinguishes the two regimes cleanly.
+    """
+    lat2d = np.array([[0.0, 0.0, 0.0], [1.0, 1.0, 1.0]], dtype=np.float64)
+    lon2d = np.array([[0.0, 1.0, 10.0], [0.0, 1.0, 10.0]], dtype=np.float64)
+    fi = np.array([[np.nan, np.nan, 100.0], [np.nan, np.nan, 100.0]], dtype=np.float64)
+    probe = rcm2points(
+        lat2d,
+        lon2d,
+        fi,
+        np.array([0.5], dtype=np.float64),
+        np.array([0.5], dtype=np.float64),
+        msg=np.nan,
+    )
+    return bool(np.isnan(np.asarray(probe, dtype=np.float64)[0]))
+
+
 @pytest.fixture
 def sample_curvilinear_grid():
     """Create a sample curvilinear grid for testing."""
@@ -281,8 +304,22 @@ class TestRcm2pointsWithMissingValues:
         lon1d = np.array([105.3, 107.4, 108.9, 110.6, 111.8], dtype=np.float64)
 
         result = rcm2points(lat2d, lon2d, fi, lat1d, lon1d, msg=np.nan)
-        expected = np.array(
-            [
+        # Pass 3 with the 5-degree spherical-cap fix excludes source points >5 deg
+        # great-circle distance; legacy skyborn-backend<=0.2.4 inherited the Fortran
+        # `iu=2` degrees vs `dkm` km mismatch and included the full latitude band.
+        if _backend_enforces_pass3_5deg_cap():
+            expected_base = np.array(
+                [
+                    13.468617317679213,
+                    13.750729461092286,
+                    14.289386433566783,
+                    15.733453743433014,
+                    16.066726469145774,
+                ],
+                dtype=np.float64,
+            )
+        else:
+            expected_base = np.array(
                 [
                     13.468617317679213,
                     14.024388522768298,
@@ -290,23 +327,9 @@ class TestRcm2pointsWithMissingValues:
                     15.677107503362189,
                     16.066726469145774,
                 ],
-                [
-                    14.968617317679213,
-                    15.524388522768302,
-                    15.820910237746906,
-                    17.17710750336219,
-                    17.566726469145774,
-                ],
-                [
-                    16.468617317679215,
-                    17.024388522768305,
-                    17.320910237746908,
-                    18.67710750336219,
-                    19.066726469145774,
-                ],
-            ],
-            dtype=np.float64,
-        )
+                dtype=np.float64,
+            )
+        expected = np.stack([expected_base + k * 1.5 for k in range(ngrd)], axis=0)
 
         np.testing.assert_allclose(
             np.asarray(result, dtype=np.float64), expected, rtol=0.0, atol=1e-12
