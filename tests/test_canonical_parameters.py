@@ -778,3 +778,31 @@ class TestLazyImportAndSignatureConformance:
             "Found non-canonical parameter names in public API signatures:\n"
             + "\n".join(violations)
         )
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"lon_dim": 2, "lat_dim": 2},
+        {"lon_dim": "lon", "lat_dim": "lon"},
+        {"lev_dim": 2, "lon_dim": 2, "lat_dim": 1},
+        {"time_dim": 1, "lon_dim": 2, "lat_dim": 1},
+    ],
+)
+def test_geostrophic_wind_xarray_rejects_duplicate_resolved_axes(
+    kwargs: dict[str, int | str],
+) -> None:
+    from skyborn.calc.geostrophic.xarray import geostrophic_wind
+
+    z = xr.DataArray(
+        np.full((2, 3, 4), 5500.0),
+        dims=("level", "lat", "lon"),
+        coords={
+            "level": [500.0, 200.0],
+            "lat": [20.0, 30.0, 40.0],
+            "lon": [0.0, 10.0, 20.0, 30.0],
+        },
+        attrs={"units": "m"},
+    )
+    with pytest.raises(ValueError, match="Conflicting dimension indices"):
+        geostrophic_wind(z, **kwargs)

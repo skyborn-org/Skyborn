@@ -329,6 +329,21 @@ def geostrophic_wind(
             )
     zdim = _resolve_xr_axis(z, lev_dim, zdim_det, "lev_dim")
     tdim = _resolve_xr_axis(z, time_dim, tdim_det, "time_dim")
+    seen_axes: dict[int, str] = {}
+    for name, idx in (
+        ("lon_dim", xdim),
+        ("lat_dim", ydim),
+        ("lev_dim", zdim),
+        ("time_dim", tdim),
+    ):
+        if idx is None:
+            continue
+        if idx in seen_axes:
+            raise ValueError(
+                f"Conflicting dimension indices: {name} and {seen_axes[idx]} "
+                f"both resolve to axis {idx}"
+            )
+        seen_axes[idx] = name
 
     # Extract coordinate arrays
     glon, glat = _extract_coordinates(z, xdim=xdim, ydim=ydim)
