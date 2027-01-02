@@ -6,6 +6,7 @@ on:
     paths:
       - "docs/**"
       - ".github/workflows/docs-pages.yml"
+      - "tools/check_docs_integrity.py"
   workflow_dispatch:
 
 permissions:
@@ -18,7 +19,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  validate:
+    name: Validate static docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Verify static documentation site
+        run: python -B tools/check_docs_integrity.py
+
   deploy:
+    needs: validate
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

@@ -74,10 +74,12 @@ openspec/
 # Development notes and reports (not to be committed)
 /*.md
 !README.md
+!AGENTS.md
 
 # Temporary scripts and tools
 /tools/*
 !/tools/check_ci_guardrails.py
+!/tools/check_docs_integrity.py
 /analyze_coverage.py
 /check_lanczos_coverage.py
 /compile_and_test.bat
