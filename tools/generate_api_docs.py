@@ -868,9 +868,10 @@ def _render_entry_html(entry_spec: dict[str, Any]) -> str:
             f'    <pre class="api-sig"><code>{sig_block}</code></pre>\n'
             f'    <p class="api-entry__desc">{summary_html}</p>\n'
             '    <div class="param-table-wrap"><table class="param-table">'
-            f"<thead><tr><th>{html.escape(headers[0])}</th>"
-            f"<th>{html.escape(headers[1])}</th>"
-            f"<th>{html.escape(headers[2])}</th></tr></thead>"
+            f'<caption class="sr-only">{html.escape(name)} parameters</caption>'
+            f'<thead><tr><th scope="col">{html.escape(headers[0])}</th>'
+            f'<th scope="col">{html.escape(headers[1])}</th>'
+            f'<th scope="col">{html.escape(headers[2])}</th></tr></thead>'
             f"<tbody>{rows_html}</tbody></table></div>\n"
             "  </div>\n"
             "</details>"
@@ -930,8 +931,11 @@ def _render_entry_html(entry_spec: dict[str, Any]) -> str:
     )
     table_html = (
         '<div class="param-table-wrap"><table class="param-table">'
-        "<thead><tr><th>Parameter</th><th>Type &amp; Default</th>"
-        f"<th>Description</th></tr></thead><tbody>{rows_html}</tbody></table></div>"
+        f'<caption class="sr-only">{html.escape(name)} parameters</caption>'
+        '<thead><tr><th scope="col">Parameter</th>'
+        '<th scope="col">Type &amp; Default</th>'
+        '<th scope="col">Description</th></tr></thead>'
+        f"<tbody>{rows_html}</tbody></table></div>"
         if param_rows
         else ""
     )

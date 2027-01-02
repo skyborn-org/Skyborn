@@ -129,6 +129,18 @@ pre {
   overflow-wrap: anywhere;
 }
 
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* ==========================================================================
    HUD Typography & Architectural Rail
    ========================================================================== */
@@ -432,7 +444,12 @@ pre {
 .seg-btn:focus-visible,
 .tool-btn:focus-visible,
 .github-cta:focus-visible,
-.invert-block:focus-visible {
+.invert-block:focus-visible,
+.code-pre:focus-visible,
+.install-alt__pre:focus-visible,
+.nb-out:focus-visible,
+.table-wrap:focus-visible,
+.param-table-wrap:focus-visible {
   outline: 2px solid var(--app);
   outline-offset: -2px;
 }
@@ -477,6 +494,7 @@ pre {
 }
 
 .eyebrow-bar__left {
+  margin: 0;
   color: var(--ink);
 }
 
@@ -1685,6 +1703,7 @@ pre {
 }
 
 .changelog-item__ver {
+  margin: 0;
   font-family: var(--font-display);
   font-size: 1.375rem;
   font-weight: 700;
