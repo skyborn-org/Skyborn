@@ -28,6 +28,8 @@ __all__ = ["geostrophic_wind", "GeostrophicWind"]
 import numpy as np
 import xarray as xr
 
+from skyborn._units import attach_pint_units, is_pint_backed, normalize_input
+
 from . import core as interface
 
 # Type aliases
@@ -291,8 +293,14 @@ def geostrophic_wind(
     # Create dimension order string
     dim_order = _create_dim_order_string(z, xdim, ydim)
 
-    # Extract numpy array
-    z_data = z.values
+    # Normalize geopotential / geopotential height to meters
+    z_norm = normalize_input(z, "m", name="z", allow_geopotential=True)
+
+    # Extract numpy array, preserving sentinel missing_value entries if converted
+    z_data = np.asarray(z_norm.value.values)
+    if z_norm.was_converted and np.isfinite(missing_value):
+        raw_vals = np.asarray(z.data.magnitude if is_pint_backed(z) else z.values)
+        z_data = np.where(raw_vals == missing_value, missing_value, z_data)
 
     # Call the core geostrophic calculation function
     ug_data, vg_data = interface.geostrophic_wind(
@@ -329,6 +337,10 @@ def geostrophic_wind(
             "description": "Meridional (northward) component of geostrophic wind calculated from geopotential height",
         },
     )
+
+    if z_norm.was_pint:
+        ug = attach_pint_units(ug, "m / s")
+        vg = attach_pint_units(vg, "m / s")
 
     # Create Dataset
     ds = xr.Dataset({"ug": ug, "vg": vg})
@@ -461,16 +473,32 @@ class GeostrophicWind:
             Geostrophic wind speed [m/s]
         """
         ug, vg = self.uv_components()
+        was_pint = is_pint_backed(ug) or is_pint_backed(vg)
+        if was_pint:
+            ug_work = xr.DataArray(
+                ug.data.magnitude if is_pint_backed(ug) else ug.data,
+                dims=ug.dims,
+                coords=ug.coords,
+            )
+            vg_work = xr.DataArray(
+                vg.data.magnitude if is_pint_backed(vg) else vg.data,
+                dims=vg.dims,
+                coords=vg.coords,
+            )
+        else:
+            ug_work, vg_work = ug, vg
 
         # Handle missing values properly
-        ug_valid = ug.where(ug != self._missing_value, 0)
-        vg_valid = vg.where(vg != self._missing_value, 0)
+        ug_valid = ug_work.where(ug_work != self._missing_value, 0)
+        vg_valid = vg_work.where(vg_work != self._missing_value, 0)
 
         # Calculate speed
         speed = np.hypot(ug_valid, vg_valid)
 
         # Restore missing values where either component was missing
-        missing_mask = (ug == self._missing_value) | (vg == self._missing_value)
+        missing_mask = (ug_work == self._missing_value) | (
+            vg_work == self._missing_value
+        )
         speed = speed.where(~missing_mask, self._missing_value)
 
         # Set attributes
@@ -481,4 +509,4 @@ class GeostrophicWind:
             "description": "Speed of geostrophic wind calculated as sqrt(ug² + vg²)",
         }
 
-        return speed
+        return attach_pint_units(speed, "m / s") if was_pint else speed
