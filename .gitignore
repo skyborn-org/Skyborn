@@ -81,6 +81,7 @@ openspec/
 !/tools/api_signature_manifest.json
 !/tools/check_ci_guardrails.py
 !/tools/check_docs_contrast.mjs
+!/tools/check_docs_integrity.py
 !/tools/generate_api_docs.py
 /analyze_coverage.py
 /check_lanczos_coverage.py

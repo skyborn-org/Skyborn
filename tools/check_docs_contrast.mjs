@@ -150,8 +150,15 @@ async function main() {
       for (const relFile of htmlFiles) {
         const url = `http://127.0.0.1:${port}/${relFile}`;
         await page.goto(url, { waitUntil: "load" });
-        await page.evaluate((selectedTheme) => {
+        await page.evaluate(async (selectedTheme) => {
           document.documentElement.setAttribute("data-theme", selectedTheme);
+          const style = document.createElement("style");
+          style.textContent =
+            "*, *::before, *::after { transition: none !important; animation: none !important; }";
+          document.head.appendChild(style);
+          await new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve))
+          );
         }, theme);
         await page.addScriptTag({ path: axePath });
 

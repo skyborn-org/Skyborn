@@ -66,7 +66,9 @@ _GOOGLE_SECTION_RE = re.compile(
     r"Notes|Note|Examples|Example|Attributes|See Also|References|Warnings)\s*:\s*$"
 )
 _BOLD_SECTION_RE = re.compile(r"^\*\*([^*]+?):?\*\*\s*$")
-_SPHINX_PARAM_RE = re.compile(r"^:(param|parameter|arg|argument|key|keyword)\s+([^:]+):\s*(.*)$")
+_SPHINX_PARAM_RE = re.compile(
+    r"^:(param|parameter|arg|argument|key|keyword)\s+([^:]+):\s*(.*)$"
+)
 _SPHINX_TYPE_RE = re.compile(r"^:type\s+([^:]+):\s*(.*)$")
 _SPHINX_RETURN_RE = re.compile(r"^:(returns?|rtype):\s*(.*)$")
 
@@ -434,7 +436,9 @@ def parse_docstring(doc: str) -> ParsedDocstring:
         if current_gsec is not None:
             google_sections[current_gsec].append(line)
 
-    if any(k in google_sections for k in ("args", "arguments", "parameters", "returns")):
+    if any(
+        k in google_sections for k in ("args", "arguments", "parameters", "returns")
+    ):
         raw_param_lines: list[str] = []
         for key in ("args", "arguments", "parameters"):
             raw_param_lines.extend(google_sections.get(key, []))
@@ -578,7 +582,9 @@ def _format_type_and_default(
     has_default = (
         sig_param is not None and sig_param.default is not inspect.Parameter.empty
     )
-    default_str = _format_default(sig_param.default) if has_default and sig_param else ""
+    default_str = (
+        _format_default(sig_param.default) if has_default and sig_param else ""
+    )
 
     type_part = _clean_type_markup(doc_type.strip()) or ann
     if not type_part:
@@ -609,7 +615,7 @@ def _merge_parameters(
     *,
     is_variadic_override: bool,
 ) -> list[ParamRow]:
-    """Merge signature parameters and parsed docstring parameters without duplication."""
+    """Merge signature and docstring parameters without duplication."""
     sig_params = [p for p in sig.parameters.values() if p.name not in ("self", "cls")]
     sig_by_name = {p.name: p for p in sig_params}
 
@@ -985,135 +991,231 @@ def generate_api_html(manifest_path: pathlib.Path = DEFAULT_MANIFEST_PATH) -> st
         _render_section_html(section) for section in manifest["sections"]
     )
 
-    return f"""<!DOCTYPE html>
-<html lang="en" data-theme="light">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>API Reference — Skyborn v{html.escape(version)}</title>
-  <meta name="description" content="Complete API reference for skyborn {html.escape(version)}: calc, windspharm, spharm, plot, interp, gridfill, ROF, gradients, and cdo." />
-  <link rel="icon" type="image/svg+xml" href="assets/skyborn-tile-icon.svg?v=0.5.2" />
+    ver = html.escape(version)
+    ver_upper = html.escape(version_upper)
+    google_fonts_href = (
+        "https://fonts.googleapis.com/css2?"
+        "family=Archivo:wdth,wght@100..125,400..800&"
+        "family=Geist+Mono:wght@400;500;600;700&"
+        "family=Inter:wght@400;500;600&display=swap"
+    )
+    meta_desc = (
+        f"Complete API reference for skyborn {ver}: calc, windspharm, "
+        "spharm, plot, interp, gridfill, ROF, gradients, and cdo."
+    )
+    github_url = "https://github.com/skyborn-org/Skyborn"
+    icon_src = "assets/skyborn-tile-icon.svg?v=0.5.2"
 
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=Geist+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
-
-  <link rel="stylesheet" href="styles.css?v={html.escape(version)}" />
-  <script>
-    (function () {{
-      try {{
-        var saved = localStorage.getItem('skyborn-theme');
-        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-        document.documentElement.setAttribute('data-theme', saved || (prefersDark ? 'dark' : 'light'));
-      }} catch (e) {{}}
-    }})();
-  </script>
-</head>
-<body>
-
-  <header class="topbar">
-    <div class="rail topbar-inner">
-      <div class="topbar-left">
-        <a href="index.html" class="brand-cell" aria-label="Skyborn home">
-          <img src="assets/skyborn-tile-icon.svg?v=0.5.2" alt="Skyborn" width="26" height="26" />
-        </a>
-        <nav class="topbar-nav" aria-label="Primary navigation">
-          <a href="index.html" class="nav-link hud-label" data-en="HOME" data-zh="首页">HOME</a>
-          <a href="api.html" class="nav-link hud-label is-active" data-en="API REFERENCE" data-zh="API 参考">API REFERENCE</a>
-          <a href="tutorials.html" class="nav-link hud-label" data-en="TUTORIALS" data-zh="教程图库">TUTORIALS</a>
-          <a href="changelog.html" class="nav-link hud-label" data-en="CHANGELOG" data-zh="更新日志">CHANGELOG</a>
-        </nav>
-      </div>
-
-      <div class="topbar-right">
-        <div class="seg-group" role="group" aria-label="Language switcher">
-          <button type="button" id="lang-en" class="seg-btn hud-label is-active" data-lang="en">EN</button>
-          <button type="button" id="lang-zh" class="seg-btn hud-label" data-lang="zh">中文</button>
-        </div>
-        <button type="button" id="theme-toggle" class="tool-btn" aria-label="Toggle color theme" title="Toggle theme">
-          <span id="theme-icon" aria-hidden="true">◐</span>
-        </button>
-        <a class="github-cta hud-label" href="https://github.com/skyborn-org/Skyborn" target="_blank" rel="noopener noreferrer">
-          <span>GITHUB</span>
-          <span aria-hidden="true">↗</span>
-        </a>
-      </div>
-    </div>
-  </header>
-
-  <main id="main-content">
-    <section id="api-top" class="section-band section-band--hero" data-anchor-label="API" data-anchor-label-zh="API 概览">
-      <div class="rail">
-        <div class="eyebrow-bar">
-          <span class="eyebrow-bar__left hud-label" data-i18n="api.eye">API REFERENCE · V{html.escape(version_upper)}</span>
-          <span class="eyebrow-bar__right hud-label" data-i18n="api.eyeMeta">9 SUBMODULES · PURE-PYTHON + RUST</span>
-        </div>
-
-        <div class="section-body section-body--subpage">
-          <div class="section-head">
-            <h1 class="display-title" data-i18n="api.title">Complete <span class="accent">API surface.</span></h1>
-            <p class="section-lead" data-i18n="api.lead">Authoritative reference for every public namespace in skyborn {html.escape(version)}.</p>
-          </div>
-
-          <div class="api-toolbar">
-            <div class="api-pills">
-              <a class="api-pill" href="#spharm">spharm</a>
-              <a class="api-pill" href="#windspharm">windspharm</a>
-              <a class="api-pill" href="#calc">calc</a>
-              <a class="api-pill" href="#interp">interp</a>
-              <a class="api-pill" href="#gridfill">gridfill</a>
-              <a class="api-pill" href="#plot">plot</a>
-              <a class="api-pill" href="#rof">ROF</a>
-              <a class="api-pill" href="#gradients">gradients</a>
-              <a class="api-pill" href="#cdo">cdo</a>
-            </div>
-            <div class="api-controls">
-              <input id="api-filter" class="api-search" type="search" placeholder="Filter symbols or parameters (e.g. curly, ref_length_px, CAPE)..." aria-label="Filter API symbols" />
-              <button type="button" id="api-expand-toggle" class="api-toggle-btn hud-label">EXPAND ALL</button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-{sections_html}
-  </main>
-
-  <footer class="site-footer">
-    <div class="rail">
-      <div class="rail-ticks" aria-hidden="true"><span class="tick tick--left"></span><span class="tick tick--right"></span></div>
-      <div class="footer-inner">
-        <div class="footer-brand">
-          <img src="assets/skyborn-tile-icon.svg?v=0.5.2" alt="Skyborn icon" width="20" height="20" />
-          <span class="hud-label" data-i18n="foot.copy">SKYBORN V{html.escape(version_upper)} · BSD-3-CLAUSE · SKYBORN-ORG</span>
-        </div>
-        <div class="footer-links hud-label">
-          <a href="index.html">HOME</a>
-          <a href="tutorials.html" data-i18n="foot.tut">TUTORIALS</a>
-          <a href="changelog.html" data-i18n="foot.chg">CHANGELOG</a>
-          <a href="https://github.com/skyborn-org/Skyborn" target="_blank" rel="noopener noreferrer">GITHUB</a>
-          <a href="#api-top" data-i18n="foot.top">TOP ↑</a>
-        </div>
-      </div>
-    </div>
-  </footer>
-
-  <aside aria-label="Page navigation and scroll ruler">
-    <nav id="ruler-labels" class="ruler-labels" aria-label="Section shortcuts"></nav>
-    <div id="scroll-ruler" class="scroll-ruler" role="scrollbar" aria-label="Page scroll ruler" aria-controls="main-content" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
-      <div id="ruler-track" class="ruler-track" aria-hidden="true">
-        <div id="ruler-viewport-band" class="ruler-viewport-band"></div>
-        <div id="ruler-tape" class="ruler-tape"></div>
-        <div id="ruler-scrub-bar" class="ruler-scrub-bar" aria-hidden="true"></div>
-        <div id="ruler-needle" class="ruler-needle"><div id="ruler-odometer" class="ruler-odometer" aria-hidden="true"></div></div>
-      </div>
-    </div>
-  </aside>
-
-  <script src="app.js?v={html.escape(version)}"></script>
-</body>
-</html>
-"""
+    page_lines = [
+        "<!DOCTYPE html>",
+        '<html lang="en" data-theme="light">',
+        "<head>",
+        '  <meta charset="utf-8" />',
+        '  <meta name="viewport" content="width=device-width, initial-scale=1.0" />',
+        f"  <title>API Reference — Skyborn v{ver}</title>",
+        f'  <meta name="description" content="{meta_desc}" />',
+        f'  <link rel="icon" type="image/svg+xml" href="{icon_src}" />',
+        "",
+        '  <link rel="preconnect" href="https://fonts.googleapis.com" />',
+        '  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />',
+        f'  <link href="{google_fonts_href}" rel="stylesheet" />',
+        "",
+        f'  <link rel="stylesheet" href="styles.css?v={ver}" />',
+        "  <script>",
+        "    (function () {",
+        "      try {",
+        "        var saved = localStorage.getItem('skyborn-theme');",
+        (
+            "        var prefersDark = window.matchMedia && "
+            "window.matchMedia('(prefers-color-scheme: dark)').matches;"
+        ),
+        (
+            "        document.documentElement.setAttribute("
+            "'data-theme', saved || (prefersDark ? 'dark' : 'light'));"
+        ),
+        "      } catch (e) {}",
+        "    })();",
+        "  </script>",
+        "</head>",
+        "<body>",
+        "",
+        '  <header class="topbar">',
+        '    <div class="rail topbar-inner">',
+        '      <div class="topbar-left">',
+        '        <a href="index.html" class="brand-cell" aria-label="Skyborn home">',
+        f'          <img src="{icon_src}" alt="Skyborn" width="26" height="26" />',
+        "        </a>",
+        '        <nav class="topbar-nav" aria-label="Primary navigation">',
+        (
+            '          <a href="index.html" class="nav-link hud-label" '
+            'data-en="HOME" data-zh="首页">HOME</a>'
+        ),
+        (
+            '          <a href="api.html" class="nav-link hud-label is-active" '
+            'data-en="API REFERENCE" data-zh="API 参考">API REFERENCE</a>'
+        ),
+        (
+            '          <a href="tutorials.html" class="nav-link hud-label" '
+            'data-en="TUTORIALS" data-zh="教程图库">TUTORIALS</a>'
+        ),
+        (
+            '          <a href="changelog.html" class="nav-link hud-label" '
+            'data-en="CHANGELOG" data-zh="更新日志">CHANGELOG</a>'
+        ),
+        "        </nav>",
+        "      </div>",
+        "",
+        '      <div class="topbar-right">',
+        '        <div class="seg-group" role="group" aria-label="Language switcher">',
+        (
+            '          <button type="button" id="lang-en" '
+            'class="seg-btn hud-label is-active" data-lang="en">EN</button>'
+        ),
+        (
+            '          <button type="button" id="lang-zh" '
+            'class="seg-btn hud-label" data-lang="zh">中文</button>'
+        ),
+        "        </div>",
+        (
+            '        <button type="button" id="theme-toggle" class="tool-btn" '
+            'aria-label="Toggle color theme" title="Toggle theme">'
+        ),
+        '          <span id="theme-icon" aria-hidden="true">◐</span>',
+        "        </button>",
+        (
+            f'        <a class="github-cta hud-label" href="{github_url}" '
+            'target="_blank" rel="noopener noreferrer">'
+        ),
+        "          <span>GITHUB</span>",
+        '          <span aria-hidden="true">↗</span>',
+        "        </a>",
+        "      </div>",
+        "    </div>",
+        "  </header>",
+        "",
+        '  <main id="main-content">',
+        (
+            '    <section id="api-top" class="section-band section-band--hero" '
+            'data-anchor-label="API" data-anchor-label-zh="API 概览">'
+        ),
+        '      <div class="rail">',
+        '        <div class="eyebrow-bar">',
+        (
+            '          <span class="eyebrow-bar__left hud-label" '
+            f'data-i18n="api.eye">API REFERENCE · V{ver_upper}</span>'
+        ),
+        (
+            '          <span class="eyebrow-bar__right hud-label" '
+            'data-i18n="api.eyeMeta">9 SUBMODULES · PURE-PYTHON + RUST</span>'
+        ),
+        "        </div>",
+        "",
+        '        <div class="section-body section-body--subpage">',
+        '          <div class="section-head">',
+        (
+            '            <h1 class="display-title" data-i18n="api.title">'
+            'Complete <span class="accent">API surface.</span></h1>'
+        ),
+        (
+            '            <p class="section-lead" data-i18n="api.lead">'
+            f"Authoritative reference for every public namespace in skyborn {ver}.</p>"
+        ),
+        "          </div>",
+        "",
+        '          <div class="api-toolbar">',
+        '            <div class="api-pills">',
+        '              <a class="api-pill" href="#spharm">spharm</a>',
+        '              <a class="api-pill" href="#windspharm">windspharm</a>',
+        '              <a class="api-pill" href="#calc">calc</a>',
+        '              <a class="api-pill" href="#interp">interp</a>',
+        '              <a class="api-pill" href="#gridfill">gridfill</a>',
+        '              <a class="api-pill" href="#plot">plot</a>',
+        '              <a class="api-pill" href="#rof">ROF</a>',
+        '              <a class="api-pill" href="#gradients">gradients</a>',
+        '              <a class="api-pill" href="#cdo">cdo</a>',
+        "            </div>",
+        '            <div class="api-controls">',
+        (
+            '              <input id="api-filter" class="api-search" type="search" '
+            'placeholder="Filter symbols or parameters '
+            '(e.g. curly, ref_length_px, CAPE)..." '
+            'aria-label="Filter API symbols" />'
+        ),
+        (
+            '              <button type="button" id="api-expand-toggle" '
+            'class="api-toggle-btn hud-label">EXPAND ALL</button>'
+        ),
+        "            </div>",
+        "          </div>",
+        "        </div>",
+        "      </div>",
+        "    </section>",
+        "",
+        sections_html,
+        "  </main>",
+        "",
+        '  <footer class="site-footer">',
+        '    <div class="rail">',
+        (
+            '      <div class="rail-ticks" aria-hidden="true">'
+            '<span class="tick tick--left"></span>'
+            '<span class="tick tick--right"></span></div>'
+        ),
+        '      <div class="footer-inner">',
+        '        <div class="footer-brand">',
+        f'          <img src="{icon_src}" alt="Skyborn icon" width="20" height="20" />',
+        (
+            '          <span class="hud-label" data-i18n="foot.copy">'
+            f"SKYBORN V{ver_upper} · BSD-3-CLAUSE · SKYBORN-ORG</span>"
+        ),
+        "        </div>",
+        '        <div class="footer-links hud-label">',
+        '          <a href="index.html">HOME</a>',
+        '          <a href="tutorials.html" data-i18n="foot.tut">TUTORIALS</a>',
+        '          <a href="changelog.html" data-i18n="foot.chg">CHANGELOG</a>',
+        (
+            f'          <a href="{github_url}" target="_blank" '
+            'rel="noopener noreferrer">GITHUB</a>'
+        ),
+        '          <a href="#api-top" data-i18n="foot.top">TOP ↑</a>',
+        "        </div>",
+        "      </div>",
+        "    </div>",
+        "  </footer>",
+        "",
+        '  <aside aria-label="Page navigation and scroll ruler">',
+        (
+            '    <nav id="ruler-labels" class="ruler-labels" '
+            'aria-label="Section shortcuts"></nav>'
+        ),
+        (
+            '    <div id="scroll-ruler" class="scroll-ruler" role="scrollbar" '
+            'aria-label="Page scroll ruler" aria-controls="main-content" '
+            'aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" '
+            'aria-valuenow="0" tabindex="0">'
+        ),
+        '      <div id="ruler-track" class="ruler-track" aria-hidden="true">',
+        '        <div id="ruler-viewport-band" class="ruler-viewport-band"></div>',
+        '        <div id="ruler-tape" class="ruler-tape"></div>',
+        (
+            '        <div id="ruler-scrub-bar" class="ruler-scrub-bar" '
+            'aria-hidden="true"></div>'
+        ),
+        (
+            '        <div id="ruler-needle" class="ruler-needle">'
+            '<div id="ruler-odometer" class="ruler-odometer" '
+            'aria-hidden="true"></div></div>'
+        ),
+        "      </div>",
+        "    </div>",
+        "  </aside>",
+        "",
+        f'  <script src="app.js?v={ver}"></script>',
+        "</body>",
+        "</html>",
+        "",
+    ]
+    return "\n".join(page_lines)
 
 
 def validate_api_html(html_text: str) -> list[str]:
@@ -1123,14 +1225,15 @@ def validate_api_html(html_text: str) -> list[str]:
     variadic = _GENERIC_VARIADIC_RE.findall(html_text)
     if variadic:
         errors.append(
-            f"Found {len(variadic)} generic '(*args, **kwargs)' signature(s) in API HTML."
+            f"Found {len(variadic)} generic '(*args, **kwargs)' "
+            "signature(s) in API HTML."
         )
 
     double_bt = _RAW_DOUBLE_BACKTICK_RE.findall(html_text)
     if double_bt:
         errors.append(
-            f"Found {len(double_bt)} leaked reStructuredText double-backtick literal(s): "
-            f"{double_bt[:3]}"
+            f"Found {len(double_bt)} leaked reStructuredText "
+            f"double-backtick literal(s): {double_bt[:3]}"
         )
 
     sphinx_roles = _RAW_SPHINX_ROLE_RE.findall(html_text)
