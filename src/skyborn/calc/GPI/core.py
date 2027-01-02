@@ -18,7 +18,11 @@ from typing import Any
 import numpy as np
 from skybornbackend.calc.GPI import tropical_cyclone_potential_intensity as _gpi_module
 
-from skyborn._xarray_dispatch import any_xarray_dataarray, is_xarray_dataarray
+from skyborn._xarray_dispatch import (
+    any_xarray_dataarray,
+    load_xarray_attr,
+    validate_all_xarray_dataarrays,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -595,30 +599,59 @@ def log_decompose_pi(
     )
 
 
+def _validate_gpi_xarray_inputs(
+    func_name: str,
+    sst: Any,
+    psl: Any,
+    pressure_levels: Any,
+    temperature: Any,
+    mixing_ratio: Any,
+) -> None:
+    """Validate that GPI xarray inputs do not mix NumPy arrays and DataArrays."""
+    validate_all_xarray_dataarrays(
+        func_name,
+        {
+            "pressure_levels": pressure_levels,
+            "temperature": temperature,
+            "mixing_ratio": mixing_ratio,
+        },
+    )
+    allow_scalar_names = ("sst", "psl") if temperature.ndim == 1 else ()
+    validate_all_xarray_dataarrays(
+        func_name,
+        {"sst": sst, "psl": psl},
+        allow_scalar_names=allow_scalar_names,
+    )
+
+
 def pi_log_decomposition(
     sst: Any,
     psl: Any,
-    pressure_levels: np.ndarray,
-    temperature: np.ndarray,
-    mixing_ratio: np.ndarray,
+    pressure_levels: Any,
+    temperature: Any,
+    mixing_ratio: Any,
     CKCD: float = 0.9,
     *,
     outflow_source: str = "cape_star",
-) -> dict[str, Any]:
+) -> Any:
     """Calculate PI plus the Wing et al. (2015) logarithmic decomposition.
+
+    Automatically dispatches ``xarray.DataArray`` inputs to
+    :func:`skyborn.calc.GPI.xarray.pi_log_decomposition` and routes NumPy array
+    inputs directly to the compiled backend.
 
     Parameters
     ----------
-    sst
+    sst : float, ndarray, or xr.DataArray
         Sea surface temperature [K].
-    psl
+    psl : float, ndarray, or xr.DataArray
         Sea level pressure [Pa].
-    pressure_levels : ndarray
+    pressure_levels : ndarray or xr.DataArray
         Atmospheric pressure levels [mb].
-    temperature : ndarray
+    temperature : ndarray or xr.DataArray
         Thermodynamic input field. Supported shapes are ``(level,)``,
         ``(level, y, x)``, and ``(time, level, y, x)``.
-    mixing_ratio : ndarray
+    mixing_ratio : ndarray or xr.DataArray
         Water vapor mixing ratio [kg/kg] with the same shape as
         ``temperature``.
     CKCD : float, default: 0.9
@@ -628,10 +661,34 @@ def pi_log_decomposition(
 
     Returns
     -------
-    dict
-        ``max_wind``, ``min_pressure``, ``error_flag``, ``t0``, ``otl``,
-        ``lnpi``, ``lneff``, ``lndiseq``, and ``lnCKCD``.
+    dict or xr.Dataset
+        For NumPy inputs, returns a ``dict`` with ``max_wind``, ``min_pressure``,
+        ``error_flag``, ``t0``, ``otl``, ``lnpi``, ``lneff``, ``lndiseq``, and
+        ``lnCKCD``. For ``xarray.DataArray`` inputs, returns an
+        ``xarray.Dataset`` with preserved coordinates and metadata.
     """
+    if any_xarray_dataarray(sst, psl, pressure_levels, temperature, mixing_ratio):
+        _validate_gpi_xarray_inputs(
+            "pi_log_decomposition",
+            sst,
+            psl,
+            pressure_levels,
+            temperature,
+            mixing_ratio,
+        )
+        _pi_log_decomposition_xarray = load_xarray_attr(
+            "skyborn.calc.GPI", "pi_log_decomposition"
+        )
+        return _pi_log_decomposition_xarray(
+            sst,
+            psl,
+            pressure_levels,
+            temperature,
+            mixing_ratio,
+            CKCD=CKCD,
+            outflow_source=outflow_source,
+        )
+
     kind = _detect_temperature_kind(temperature)
     prepared = _prepare_inputs(
         kind, sst, psl, pressure_levels, temperature, mixing_ratio
@@ -689,34 +746,17 @@ def potential_intensity(
                 "actual_levels is only supported for NumPy profile inputs, "
                 "not xarray.DataArray inputs"
             )
-        if not (
-            is_xarray_dataarray(pressure_levels)
-            and is_xarray_dataarray(temperature)
-            and is_xarray_dataarray(mixing_ratio)
-        ):
-            raise TypeError(
-                "Mixed xarray.DataArray and NumPy inputs are not supported; "
-                "pass pressure_levels, temperature, and mixing_ratio as "
-                "xarray.DataArray objects."
-            )
-        is_profile = temperature.ndim == 1
-        sst_ok = is_xarray_dataarray(sst) or (
-            is_profile
-            and isinstance(sst, (int, float, np.number))
-            and not isinstance(sst, bool)
+        _validate_gpi_xarray_inputs(
+            "potential_intensity",
+            sst,
+            psl,
+            pressure_levels,
+            temperature,
+            mixing_ratio,
         )
-        psl_ok = is_xarray_dataarray(psl) or (
-            is_profile
-            and isinstance(psl, (int, float, np.number))
-            and not isinstance(psl, bool)
+        _potential_intensity_xarray = load_xarray_attr(
+            "skyborn.calc.GPI", "potential_intensity"
         )
-        if not (sst_ok and psl_ok):
-            raise TypeError(
-                "Mixed xarray.DataArray and NumPy inputs are not supported; "
-                "pass sst and psl as xarray.DataArray objects (or scalars for 1D profiles)."
-            )
-        from .xarray import potential_intensity as _potential_intensity_xarray
-
         return _potential_intensity_xarray(
             sst, psl, pressure_levels, temperature, mixing_ratio
         )

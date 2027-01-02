@@ -59,10 +59,15 @@ cyclone potential intensity 1. Interannual to interdecadal variability.
 Journal of Geophysical Research, 107(D24), 4801.
 """
 
+from importlib import import_module
+from typing import TYPE_CHECKING, Any
+
 from skybornbackend.calc.GPI import tropical_cyclone_potential_intensity
 
-from . import xarray as xarray
 from .core import log_decompose_pi, pi_log_decomposition, potential_intensity
+
+if TYPE_CHECKING:
+    from . import xarray as xarray
 
 __version__ = "1.0.0"
 
@@ -72,3 +77,17 @@ __all__ = [
     "potential_intensity",
     "tropical_cyclone_potential_intensity",
 ]
+
+
+def __getattr__(name: str) -> Any:
+    """Resolve optional submodules lazily on first access."""
+    if name == "xarray":
+        module = import_module(f"{__name__}.xarray")
+        globals()[name] = module
+        return module
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__() -> list[str]:
+    """Include lazy submodule exports in interactive introspection."""
+    return sorted(set(globals()) | set(__all__) | {"xarray"})

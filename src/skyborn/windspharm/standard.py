@@ -8,12 +8,20 @@ streamfunction, velocity potential, and other dynamical quantities.
 
 from __future__ import annotations
 
+import inspect
 import math
+from abc import ABCMeta
 from collections.abc import Mapping
-from typing import Any, Literal, cast, overload
+from typing import TYPE_CHECKING, Any, Literal, cast, overload
 
 import numpy as np
 
+from skyborn._xarray_dispatch import (
+    any_xarray_dataarray,
+    is_real_scalar,
+    load_xarray_attr,
+    validate_all_xarray_dataarrays,
+)
 from skyborn.spharm import Spharmt, gaussian_lats_wts
 
 __all__ = ["VectorWind"]
@@ -25,8 +33,133 @@ LegFunc = Literal["stored", "computed"]
 LatOrderMode = Literal["north_to_south", "south_to_north", "N2S", "S2N", "auto"]
 MissingPolicy = Literal["ignore", "error", "fill"]
 
+_VECTORWIND_TAIL_PARAMS: tuple[str, ...] = (
+    "precision",
+    "missing_policy",
+    "gridfill_kwargs",
+    "lat_order",
+    "max_ntrunc",
+)
 
-class VectorWind:
+
+def _bind_positional_params(
+    func_name: str,
+    names: tuple[str, ...],
+    values: tuple[Any, ...],
+    resolved: dict[str, Any],
+) -> None:
+    """Bind positional values into ``resolved``, rejecting duplicate kwargs."""
+    for name, value in zip(names, values):
+        if name in resolved:
+            raise TypeError(
+                f"{func_name}() got multiple values for argument {name!r}"
+            )
+        resolved[name] = value
+
+
+def _resolve_xarray_vectorwind_args(
+    extra_args: tuple[Any, ...],
+    kwargs: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Reconcile standard vs xarray positional argument order for ``VectorWind``.
+
+    ``standard.VectorWind`` orders the first three optional parameters as
+    ``(gridtype, rsphere, legfunc)``, whereas ``xarray.VectorWind`` orders them
+    as ``(rsphere, legfunc, gridtype)``. Disambiguate positional calls by type
+    so callers using either convention do not silently misbind arguments.
+    """
+    if len(extra_args) > 3 + len(_VECTORWIND_TAIL_PARAMS):
+        raise TypeError(
+            f"VectorWind() takes at most 10 positional arguments "
+            f"({len(extra_args) + 2} given)"
+        )
+
+    resolved: dict[str, Any] = dict(kwargs)
+    head = extra_args[:3]
+    tail = extra_args[3:]
+
+    if head:
+        first = head[0]
+        if is_real_scalar(first):
+            _bind_positional_params(
+                "VectorWind", ("rsphere", "legfunc", "gridtype"), head, resolved
+            )
+        elif first is None or (
+            isinstance(first, str) and first.lower() in ("regular", "gaussian")
+        ):
+            if len(head) >= 2 and not is_real_scalar(head[1]):
+                raise TypeError(
+                    f"VectorWind() expected numeric 'rsphere' after gridtype "
+                    f"{first!r}, got {head[1]!r}; pass keyword arguments to "
+                    "disambiguate."
+                )
+            _bind_positional_params(
+                "VectorWind", ("gridtype", "rsphere", "legfunc"), head, resolved
+            )
+        else:
+            raise TypeError(
+                f"Ambiguous or invalid positional argument {first!r} for "
+                "xarray.DataArray VectorWind(): pass 'gridtype' ('regular' or "
+                "'gaussian'), 'rsphere' (float), and 'legfunc' ('stored' or "
+                "'computed') as keyword arguments."
+            )
+
+    if tail:
+        _bind_positional_params(
+            "VectorWind", _VECTORWIND_TAIL_PARAMS, tail, resolved
+        )
+
+    return resolved
+
+
+class _VectorWindMeta(ABCMeta):
+    """Dispatch ``VectorWind(u_da, v_da, ...)`` to ``xarray.VectorWind``."""
+
+    if not TYPE_CHECKING:
+
+        def __call__(cls, *args: Any, **kwargs: Any) -> Any:
+            if cls is VectorWind:
+                has_u_pos = len(args) >= 1
+                has_v_pos = len(args) >= 2
+                u_val = args[0] if has_u_pos else kwargs.get("u")
+                v_val = args[1] if has_v_pos else kwargs.get("v")
+                if any_xarray_dataarray(u_val, v_val):
+                    remaining_kwargs = dict(kwargs)
+                    if has_u_pos:
+                        if "u" in remaining_kwargs:
+                            raise TypeError(
+                                "VectorWind() got multiple values for argument 'u'"
+                            )
+                    elif "u" in remaining_kwargs:
+                        remaining_kwargs.pop("u")
+                    else:
+                        raise TypeError(
+                            "VectorWind() missing 1 required positional argument: 'u'"
+                        )
+                    if has_v_pos:
+                        if "v" in remaining_kwargs:
+                            raise TypeError(
+                                "VectorWind() got multiple values for argument 'v'"
+                            )
+                    elif "v" in remaining_kwargs:
+                        remaining_kwargs.pop("v")
+                    else:
+                        raise TypeError(
+                            "VectorWind() missing 1 required positional argument: 'v'"
+                        )
+
+                    validate_all_xarray_dataarrays(
+                        "VectorWind", {"u": u_val, "v": v_val}
+                    )
+                    resolved_kwargs = _resolve_xarray_vectorwind_args(
+                        args[2:], remaining_kwargs
+                    )
+                    xr_cls = load_xarray_attr("skyborn.windspharm", "VectorWind")
+                    return xr_cls(u_val, v_val, **resolved_kwargs)
+            return super().__call__(*args, **kwargs)
+
+
+class VectorWind(metaclass=_VectorWindMeta):
     """
     Vector wind analysis using spherical harmonic transforms.
 
@@ -1734,3 +1867,10 @@ class VectorWind:
             truncation=truncation, omega=omega
         )
         return self._c_to_legacy_grid(rws_c, extra_shape, self.s.nlat, self.s.nlon)
+
+
+_vw_init_sig = inspect.signature(VectorWind.__init__)
+VectorWind.__signature__ = _vw_init_sig.replace(  # type: ignore[attr-defined]
+    parameters=tuple(_vw_init_sig.parameters.values())[1:],
+    return_annotation=inspect.Signature.empty,
+)

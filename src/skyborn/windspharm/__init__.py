@@ -31,9 +31,15 @@ Notes:
     which handles latitude reordering automatically.
 """
 
-from . import reduced, standard, tools, xarray
+from importlib import import_module
+from typing import TYPE_CHECKING, Any
+
+from . import reduced, standard, tools
 from .reduced import ReducedVectorWind
 from .standard import VectorWind
+
+if TYPE_CHECKING:
+    from . import xarray as xarray
 
 __all__ = [
     "VectorWind",
@@ -43,6 +49,20 @@ __all__ = [
     "tools",
     "xarray",
 ]
+
+
+def __getattr__(name: str) -> Any:
+    """Resolve optional submodules lazily on first access."""
+    if name == "xarray":
+        module = import_module(f"{__name__}.xarray")
+        globals()[name] = module
+        return module
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__() -> list[str]:
+    """Include lazy submodule exports in interactive introspection."""
+    return sorted(set(globals()) | set(__all__))
 
 
 __author__ = "Qianye Su"
