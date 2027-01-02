@@ -13,10 +13,19 @@ on:
       - "pyproject.toml"
       - "requirements/**"
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
 jobs:
   code-quality:
     name: Code Quality Checks
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       # Checkout repository with full history for better diff analysis

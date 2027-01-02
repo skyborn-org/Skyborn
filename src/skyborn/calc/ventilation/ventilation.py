@@ -578,9 +578,6 @@ def absolute_vorticity_850(
         y_dim=u.get_axis_num(lat_coord),
     ).metpy.dequantify()
     eta = eta.rename("absolute_vorticity")
-    if "metpy_crs" in eta.coords:
-        eta = eta.drop_vars("metpy_crs")
-
     eta = eta.assign_coords(
         {
             coord: u.coords[coord]
@@ -588,6 +585,8 @@ def absolute_vorticity_850(
             if coord in eta.coords and coord != "metpy_crs"
         }
     )
+    if "metpy_crs" in eta.coords:
+        eta = eta.drop_vars("metpy_crs")
 
     # Clip: set large-magnitude absolute vorticity to the positive cap.
     eta_c = xr.where(np.abs(eta) > cap, cap, eta)
