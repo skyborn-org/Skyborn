@@ -442,6 +442,27 @@ class TestGeostrophicWindClass:
             expected_speed = np.array([[5.0, -999.0], [-999.0, 5.0]])
             np.testing.assert_array_equal(speed, expected_speed)
 
+    def test_speed_with_nan_missing_value(self):
+        """Test speed calculation masks NaN cells when missing_value is np.nan."""
+        with patch("skyborn.calc.geostrophic.core.geostrophic_wind") as mock_func:
+            mock_ug = np.array([[3.0, np.nan], [0.0, 4.0]])
+            mock_vg = np.array([[4.0, 5.0], [np.nan, 3.0]])
+            mock_func.return_value = (mock_ug, mock_vg)
+
+            gw = GeostrophicWind(
+                np.random.randn(2, 2),
+                np.array([0, 180]),
+                np.array([-45, 45]),
+                "yx",
+                missing_value=np.nan,
+            )
+            speed = gw.speed()
+
+            assert np.isclose(speed[0, 0], 5.0)
+            assert np.isnan(speed[0, 1])
+            assert np.isnan(speed[1, 0])
+            assert np.isclose(speed[1, 1], 5.0)
+
     def test_custom_missing_value(self):
         """Test class with custom missing value."""
         with patch("skyborn.calc.geostrophic.core.geostrophic_wind") as mock_func:
@@ -1218,3 +1239,34 @@ class TestGeostrophicUnmockedRegression:
 
         with pytest.raises(ValueError, match="Unsupported 2D dim_order"):
             geostrophic_wind(z_s2n, lon, lat_s2n, "yz")
+
+    def test_numpy_default_sentinel_and_nan_normalization_unmocked(self, monkeypatch):
+        """NumPy geostrophic_wind keeps -999.0 default and converts input NaN."""
+        monkeypatch.setitem(
+            sys.modules, "geostrophicwind", geostrophic_core_module._geostrophic_module
+        )
+        lat = np.linspace(-90.0, 90.0, 19, dtype=np.float64)
+        lon = np.linspace(0.0, 350.0, 36, dtype=np.float64)
+        lon_rad = np.deg2rad(lon)[None, :]
+        lat_rad = np.deg2rad(lat)[:, None]
+        z = 5500.0 + 200.0 * np.sin(lat_rad) + 30.0 * np.cos(2.0 * lon_rad)
+        z[4, 10] = np.nan
+
+        ug, vg = geostrophic_wind(z, lon, lat, "yx")
+        assert not np.any(np.isnan(ug))
+        assert not np.any(np.isnan(vg))
+        assert np.all(ug[0, :] == -999.0)
+        assert np.all(ug[9, :] == -999.0)
+        assert np.all(ug[-1, :] == -999.0)
+        assert ug[3, 10] == -999.0
+        assert ug[5, 10] == -999.0
+        assert vg[4, 9] == -999.0
+        assert vg[4, 11] == -999.0
+
+        # Explicit missing_value=np.nan on NumPy GeostrophicWind.speed()
+        gw_nan = GeostrophicWind(z, lon, lat, "yx", missing_value=np.nan)
+        ug_nan, vg_nan = gw_nan.uv_components()
+        speed_nan = gw_nan.speed()
+        expected_missing = np.isnan(ug_nan) | np.isnan(vg_nan)
+        np.testing.assert_array_equal(np.isnan(speed_nan), expected_missing)
+        assert not np.any(speed_nan == -999.0)

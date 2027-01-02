@@ -1243,3 +1243,75 @@ class TestTropWmoAdditionalXarrayCoverage:
 
         with pytest.raises(ValueError, match="Unsupported pressure_unit"):
             trop_wmo(temp_4d, pressure_unit="kPa")
+
+    def test_unmocked_nan_default_and_explicit_sentinel_behavior(self):
+        """xarray trop_wmo defaults to NaN on failed/NaN columns and normalizes NaN for finite sentinels."""
+        levels_hpa = np.array(
+            [10.0, 20.0, 50.0, 100.0, 200.0, 300.0, 500.0, 700.0, 850.0, 1000.0],
+            dtype=np.float64,
+        )
+        valid_profile = np.array(
+            [225.0, 220.0, 212.0, 205.0, 218.0, 232.0, 255.0, 272.0, 282.0, 290.0],
+            dtype=np.float64,
+        )
+        temp_data = np.broadcast_to(
+            valid_profile[None, :, None, None], (2, len(levels_hpa), 2, 2)
+        ).copy()
+        # All-NaN column
+        temp_data[0, :, 0, 1] = np.nan
+        # Partial-NaN column near tropopause that still fails or loses levels
+        temp_data[1, :, 1, 0] = np.nan
+
+        temp_da = xr.DataArray(
+            temp_data,
+            dims=("time", "level", "lat", "lon"),
+            coords={
+                "time": [0, 1],
+                "level": levels_hpa,
+                "lat": [-30.0, 30.0],
+                "lon": [0.0, 180.0],
+            },
+        )
+
+        # Default behavior: np.nan for floating outputs, integer level_index, bool success
+        res_nan = trop_wmo(temp_da)
+        assert np.isnan(res_nan.attrs["missing_value"])
+        assert np.issubdtype(res_nan.level_index.dtype, np.integer)
+        assert res_nan.success.dtype == np.bool_
+
+        failed_mask = ~res_nan.success.values
+        assert failed_mask[0, 0, 1]
+        assert failed_mask[1, 1, 0]
+        for var_name in ("pressure", "height", "lapse_rate"):
+            arr = res_nan[var_name].values
+            assert not np.any(arr == -999.0)
+            assert np.all(np.isnan(arr[failed_mask]))
+
+        valid_heights = res_nan.height.values[~failed_mask]
+        assert np.isclose(float(res_nan.height.mean()), float(np.mean(valid_heights)))
+
+        # Explicit finite sentinel: input NaNs normalized to -999.0, consistent -999.0 outputs
+        res_sentinel = trop_wmo(temp_da, missing_value=-999.0)
+        assert res_sentinel.attrs["missing_value"] == -999.0
+        for var_name in ("pressure", "height", "lapse_rate"):
+            arr = res_sentinel[var_name].values
+            assert not np.any(np.isnan(arr))
+            assert np.all(arr[failed_mask] == -999.0)
+
+        # 1D profile with NaN returns NaN by default and -999.0 when requested
+        nan_profile = xr.DataArray(
+            np.full(len(levels_hpa), np.nan),
+            dims=("level",),
+            coords={"level": levels_hpa},
+        )
+        res_1d_nan = trop_wmo(nan_profile)
+        assert np.isnan(float(res_1d_nan.pressure))
+        assert np.isnan(float(res_1d_nan.height))
+        assert np.isnan(float(res_1d_nan.lapse_rate))
+        assert np.issubdtype(res_1d_nan.level_index.dtype, np.integer)
+        assert bool(res_1d_nan.success) is False
+
+        res_1d_sentinel = trop_wmo(nan_profile, missing_value=-999.0)
+        assert float(res_1d_sentinel.pressure) == -999.0
+        assert float(res_1d_sentinel.height) == -999.0
+        assert float(res_1d_sentinel.lapse_rate) == -999.0

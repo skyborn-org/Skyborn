@@ -154,7 +154,7 @@ def geostrophic_wind(
     glon: np.ndarray | float | None = None,
     glat: np.ndarray | bool | None = None,
     dim_order: str | None = None,
-    missing_value: float = -999.0,
+    missing_value: float = _UNSET,
     *,
     keep_attrs: Any = _UNSET,
 ) -> Any:
@@ -181,7 +181,7 @@ def geostrophic_wind(
         - 'z' for level
         Example: 'tzyx' for (time, level, lat, lon)
     missing_value : float, optional
-        Missing value identifier (default: -999.0)
+        Missing value identifier (default: -999.0 for NumPy arrays, np.nan for xarray.DataArray)
 
     Returns
     -------
@@ -220,7 +220,7 @@ def geostrophic_wind(
                 and not isinstance(glon, bool)
                 and (glat is None or isinstance(glat, bool))
             ):
-                if missing_value != -999.0:
+                if missing_value is not _UNSET:
                     raise TypeError(
                         "geostrophic_wind() got multiple values for argument 'missing_value'"
                     )
@@ -246,7 +246,7 @@ def geostrophic_wind(
                     "For xarray.DataArray inputs, glat is extracted automatically; "
                     "omit glat."
                 )
-            resolved_missing = missing_value
+            resolved_missing = np.nan if missing_value is _UNSET else missing_value
             resolved_keep_attrs = True if keep_attrs is _UNSET else bool(keep_attrs)
 
         from .xarray import geostrophic_wind as _geostrophic_wind_xarray
@@ -264,6 +264,16 @@ def geostrophic_wind(
         )
     if isinstance(glon, (int, float, np.number)) or isinstance(glat, bool):
         raise TypeError("For NumPy arrays, glon and glat must be 1D coordinate arrays.")
+
+    missing_value = -999.0 if missing_value is _UNSET else missing_value
+
+    if (
+        np.isfinite(missing_value)
+        and np.issubdtype(np.asarray(z).dtype, np.floating)
+        and np.isnan(z).any()
+    ):
+        z_arr = np.asarray(z)
+        z = np.where(np.isnan(z_arr), z_arr.dtype.type(missing_value), z_arr)
 
     # Auto-detect longitude cyclicity
     cyclic = _is_longitude_cyclic(glon)
@@ -507,15 +517,20 @@ class GeostrophicWind:
             Geostrophic wind speed [m/s]
         """
         # Handle missing values properly
-        ug_valid = np.where(self._ug == self._missing_value, 0, self._ug)
-        vg_valid = np.where(self._vg == self._missing_value, 0, self._vg)
+        if np.isnan(self._missing_value):
+            ug_missing = np.isnan(self._ug)
+            vg_missing = np.isnan(self._vg)
+        else:
+            ug_missing = self._ug == self._missing_value
+            vg_missing = self._vg == self._missing_value
+
+        ug_valid = np.where(ug_missing, 0, self._ug)
+        vg_valid = np.where(vg_missing, 0, self._vg)
 
         speed = np.sqrt(ug_valid**2 + vg_valid**2)
 
         # Restore missing values where either component was missing
-        missing_mask = (self._ug == self._missing_value) | (
-            self._vg == self._missing_value
-        )
+        missing_mask = ug_missing | vg_missing
         speed = np.where(missing_mask, self._missing_value, speed)
 
         return speed

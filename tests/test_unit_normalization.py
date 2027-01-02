@@ -542,6 +542,31 @@ class TestGeostrophicUnitNormalization:
         )
         np.testing.assert_allclose(_mag(speed), ref_gw.speed().values, rtol=1e-6)
 
+    def test_geostrophic_pint_preserves_units_with_nan_default(self):
+        lat, lon, z_m = self._sample_grid()
+        z_with_nan = z_m.copy()
+        z_with_nan[3, 4] = np.nan
+        da_pint_phi = xr.DataArray(
+            (z_with_nan * STANDARD_GRAVITY) * units("m**2 / s**2"),
+            dims=("lat", "lon"),
+            coords={"lat": lat, "lon": lon},
+        )
+
+        gw = GeostrophicWind(da_pint_phi)
+        ug, vg = gw.uv_components()
+        speed = gw.speed()
+
+        assert is_pint_backed(ug) and ug.data.units == units("m / s")
+        assert is_pint_backed(vg) and vg.data.units == units("m / s")
+        assert is_pint_backed(speed) and speed.data.units == units("m / s")
+        expected_missing = np.isnan(_mag(ug)) | np.isnan(_mag(vg))
+        assert expected_missing[2, 4]
+        assert expected_missing[4, 4]
+        assert expected_missing[3, 3]
+        assert expected_missing[3, 5]
+        np.testing.assert_array_equal(np.isnan(_mag(speed)), expected_missing)
+        assert not np.any(_mag(speed) == -999.0)
+
     def test_geostrophic_incompatible_units_raises(self):
         lat, lon, z_m = self._sample_grid()
         bad_z = xr.DataArray(

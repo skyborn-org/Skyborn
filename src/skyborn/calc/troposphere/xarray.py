@@ -129,7 +129,7 @@ def trop_wmo(
     timedim: int | str | None = None,
     pressure_unit: str = "hPa",
     lapse_criterion: float = 2.0,
-    missing_value: float = -999.0,
+    missing_value: float = np.nan,
     keep_attrs: bool = True,
     auto_sort_levels: bool = True,
 ) -> xr.Dataset:
@@ -172,7 +172,7 @@ def trop_wmo(
         Unit of pressure data ('hPa' or 'Pa')
     lapse_criterion : float, default 2.0
         WMO lapse rate criterion [K/km] for tropopause definition
-    missing_value : float, default -999.0
+    missing_value : float, default np.nan
         Value to use for missing data
     keep_attrs : bool, default True
         Preserve input DataArray attributes in output

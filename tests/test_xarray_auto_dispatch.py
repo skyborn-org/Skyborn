@@ -243,6 +243,14 @@ class TestGeostrophicAutoDispatchAndExport:
         # Positional missing_value matching geostrophic.xarray.geostrophic_wind
         ds_pos = skyborn.calc.geostrophic_wind(z_da, -9999.0, False)
         assert isinstance(ds_pos, xr.Dataset)
+        assert ds_pos.attrs["missing_value"] == -9999.0
+        assert np.isnan(ds.attrs["missing_value"])
+
+        # Reject duplicate positional and keyword missing_value
+        with pytest.raises(
+            TypeError, match="multiple values for argument 'missing_value'"
+        ):
+            skyborn.calc.geostrophic_wind(z_da, -9999.0, missing_value=-999.0)
 
         # Reject redundant NumPy coordinates for xarray input
         with pytest.raises(TypeError, match="automatically"):
@@ -258,18 +266,20 @@ class TestTroposphereAutoDispatch:
 
     def test_trop_wmo_numpy_and_xarray_dispatch(self):
         levels = np.array(
-            [50.0, 100.0, 150.0, 200.0, 250.0, 300.0, 500.0, 700.0, 850.0, 1000.0]
+            [10.0, 20.0, 50.0, 100.0, 200.0, 300.0, 500.0, 700.0, 850.0, 1000.0]
         )
         profile = np.array(
-            [210.0, 205.0, 210.0, 218.0, 226.0, 236.0, 260.0, 275.0, 283.0, 290.0]
+            [225.0, 220.0, 212.0, 205.0, 218.0, 232.0, 255.0, 272.0, 282.0, 290.0]
         )
         lat = np.array([20.0, 30.0])
         lon = np.array([100.0, 110.0, 120.0])
         temp_3d = np.broadcast_to(profile[:, None, None], (len(levels), 2, 3)).copy()
+        temp_3d[:, 0, 0] = np.nan
 
         res_np = skyborn.calc.trop_wmo(temp_3d, levels, xdim=2, ydim=1, levdim=0)
         assert isinstance(res_np, dict)
         assert res_np["pressure"].shape == (2, 3)
+        assert res_np["pressure"][0, 0] == -999.0
 
         temp_da = xr.DataArray(
             temp_3d,
@@ -282,7 +292,16 @@ class TestTroposphereAutoDispatch:
         assert res_xr["pressure"].dims == ("lat", "lon")
         np.testing.assert_array_equal(res_xr.coords["lat"].values, lat)
         np.testing.assert_array_equal(res_xr.coords["lon"].values, lon)
-        np.testing.assert_allclose(res_xr["pressure"].values, res_np["pressure"])
+        assert np.isnan(res_xr.attrs["missing_value"])
+        assert np.isnan(res_xr["pressure"].values[0, 0])
+        np.testing.assert_allclose(
+            res_xr["pressure"].values[1, :], res_np["pressure"][1, :]
+        )
+
+        res_xr_sentinel = skyborn.calc.trop_wmo(temp_da, missing_value=-999.0)
+        np.testing.assert_allclose(
+            res_xr_sentinel["pressure"].values, res_np["pressure"]
+        )
 
         # Mixed invalid arguments
         p_da = xr.DataArray(levels, dims=["level"], coords={"level": levels})
