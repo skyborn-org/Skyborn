@@ -41,9 +41,15 @@ Examples:
     >>> print(f"Tropopause height shape: {result['height'].shape}")
 """
 
+from typing import Any
+
 import numpy as np
 import numpy.ma as ma
 from skybornbackend.calc.troposphere import tropopause_height
+
+from skyborn._xarray_dispatch import is_xarray_dataarray
+
+_UNSET: Any = object()
 
 __all__ = ["trop_wmo", "trop_wmo_profile"]
 
@@ -213,17 +219,20 @@ def _restore_dims_from_fortran(
 
 
 def trop_wmo(
-    temperature: np.ndarray | ma.MaskedArray,
-    pressure: np.ndarray | ma.MaskedArray | list,
-    xdim: int,
-    ydim: int,
-    levdim: int,
-    timedim: int | None = None,
+    temperature: np.ndarray | ma.MaskedArray | Any,
+    pressure: np.ndarray | ma.MaskedArray | list | Any | None = None,
+    xdim: int | str | None = None,
+    ydim: int | str | None = None,
+    levdim: int | str | None = None,
+    timedim: int | str | None = None,
     pressure_unit: str = "hPa",
     lapse_criterion: float = 2.0,
     missing_value: float = -999.0,
     check_pressure_order: bool = True,
-) -> dict[str, np.ndarray]:
+    *,
+    keep_attrs: Any = _UNSET,
+    auto_sort_levels: Any = _UNSET,
+) -> Any:
     """
     Calculate WMO tropopause properties for multi-dimensional atmospheric data.
 
@@ -298,6 +307,55 @@ def trop_wmo(
     - Requires compiled Fortran extensions. Install with: pip install skyborn[fortran]
     - The underlying algorithm follows the WMO (1957) tropopause definition.
     """
+    if is_xarray_dataarray(temperature):
+        resolved_keep_attrs = True if keep_attrs is _UNSET else bool(keep_attrs)
+        resolved_auto_sort = (
+            check_pressure_order
+            if auto_sort_levels is _UNSET
+            else bool(auto_sort_levels)
+        )
+        from .xarray import trop_wmo as _trop_wmo_xarray
+
+        return _trop_wmo_xarray(
+            temperature,
+            pressure=pressure,
+            xdim=xdim,
+            ydim=ydim,
+            levdim=levdim,
+            timedim=timedim,
+            pressure_unit=pressure_unit,
+            lapse_criterion=lapse_criterion,
+            missing_value=missing_value,
+            keep_attrs=resolved_keep_attrs,
+            auto_sort_levels=resolved_auto_sort,
+        )
+
+    if is_xarray_dataarray(pressure):
+        raise TypeError(
+            "Mixed NumPy temperature and xarray.DataArray pressure inputs are not "
+            "supported; pass both as xarray.DataArray or both as NumPy arrays."
+        )
+    if keep_attrs is not _UNSET:
+        raise TypeError("keep_attrs is only supported for xarray.DataArray inputs.")
+    if auto_sort_levels is not _UNSET:
+        raise TypeError(
+            "auto_sort_levels is only supported for xarray.DataArray inputs; "
+            "use check_pressure_order for NumPy arrays."
+        )
+    if pressure is None or xdim is None or ydim is None or levdim is None:
+        raise TypeError(
+            "trop_wmo() missing required arguments for NumPy arrays: "
+            "'pressure', 'xdim', 'ydim', and 'levdim'"
+        )
+    if (
+        isinstance(xdim, str)
+        or isinstance(ydim, str)
+        or isinstance(levdim, str)
+        or isinstance(timedim, str)
+    ):
+        raise TypeError(
+            "Dimension indices (xdim, ydim, levdim, timedim) must be integers for NumPy arrays."
+        )
 
     punit = _parse_pressure_unit(pressure_unit)
 

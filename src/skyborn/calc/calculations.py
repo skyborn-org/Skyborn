@@ -1,6 +1,8 @@
 import numpy as np
 import xarray as xr
 
+from skyborn._xarray_dispatch import is_xarray_dataarray
+
 # Lazy imports to avoid loading heavy dependencies at startup
 
 
@@ -73,54 +75,32 @@ def _ols_1d_batch(y_2d: np.ndarray, x_1d: np.ndarray) -> tuple[np.ndarray, np.nd
     return slopes, p_values
 
 
-def linear_regression(
-    data: np.ndarray | xr.DataArray, predictor: np.ndarray | xr.DataArray
-) -> tuple[np.ndarray, np.ndarray]:
-    """
-    Perform linear regression between a 3D data array and a predictor sequence.
-    Handles both numpy arrays and xarray DataArrays with pairwise NaN masking.
-
-    Parameters
-    ----------
-    data : np.ndarray or xr.DataArray
-        A 3D array of shape (n_samples, dim1, dim2) containing dependent variables.
-        Missing values should be represented as NaN.
-    predictor : np.ndarray or xr.DataArray
-        A 1D array of shape (n_samples,) containing the independent variable.
-        Missing values should be represented as NaN.
-
-    Returns
-    -------
-    Tuple[np.ndarray, np.ndarray]
-        A tuple containing:
-        - regression_coefficients: The slope of the regression line with shape (dim1, dim2)
-        - p_values: The two-sided t-test p-values of the regression with shape (dim1, dim2)
-
-    Raises
-    ------
-    ValueError
-        If the number of samples in data doesn't match the length of the predictor,
-        or if input dimensions are invalid.
-
-    Notes
-    -----
-    When NaN values are present in ``data`` or ``predictor``, invalid
-    ``(data, predictor)`` pairs are masked out per grid point without imputing
-    zeros. Grid points with fewer than 3 valid pairs or zero predictor variance
-    over their valid pairs return ``NaN`` for both slope and p-value.
-
-    .. versionchanged::
-        Previously, ``NaN`` entries in ``predictor`` were replaced with ``0.0``
-        and grid points with any ``NaN`` time step returned ``NaN``. Grid points
-        with partial ``NaN`` coverage and at least 3 valid pairs now return
-        unbiased OLS estimates.
-    """
-    # Extract numpy arrays regardless of input type without mutating caller buffers
-    data_arr = np.asarray(getattr(data, "values", data), dtype=np.float64)
-    predictor_arr = np.asarray(
-        getattr(predictor, "values", predictor), dtype=np.float64
+def _wrap_reduced_xarray_pair(
+    source: xr.DataArray,
+    first: np.ndarray,
+    second: np.ndarray,
+    first_attrs: dict[str, str],
+    second_attrs: dict[str, str],
+) -> tuple[xr.DataArray, xr.DataArray]:
+    """Wrap 2D NumPy outputs as DataArrays preserving non-reduced dims and coords."""
+    reduced_dim = source.dims[0]
+    output_dims = source.dims[1:]
+    output_coords = {
+        name: coord
+        for name, coord in source.coords.items()
+        if reduced_dim not in coord.dims
+    }
+    return (
+        xr.DataArray(first, dims=output_dims, coords=output_coords, attrs=first_attrs),
+        xr.DataArray(
+            second, dims=output_dims, coords=output_coords, attrs=second_attrs
+        ),
     )
 
+
+def _linear_regression_numpy(
+    data_arr: np.ndarray, predictor_arr: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
     if data_arr.ndim != 3:
         raise ValueError(f"data must be 3D, got {data_arr.ndim}D")
     if predictor_arr.ndim != 1:
@@ -233,6 +213,68 @@ def linear_regression(
     return slopes.reshape((dim1, dim2)), p_values.reshape((dim1, dim2))
 
 
+def linear_regression(
+    data: np.ndarray | xr.DataArray, predictor: np.ndarray | xr.DataArray
+) -> tuple[np.ndarray, np.ndarray] | tuple[xr.DataArray, xr.DataArray]:
+    """
+    Perform linear regression between a 3D data array and a predictor sequence.
+    Handles both numpy arrays and xarray DataArrays with pairwise NaN masking.
+
+    Parameters
+    ----------
+    data : np.ndarray or xr.DataArray
+        A 3D array of shape (n_samples, dim1, dim2) containing dependent variables.
+        Missing values should be represented as NaN.
+    predictor : np.ndarray or xr.DataArray
+        A 1D array of shape (n_samples,) containing the independent variable.
+        Missing values should be represented as NaN.
+
+    Returns
+    -------
+    tuple[np.ndarray, np.ndarray] or tuple[xr.DataArray, xr.DataArray]
+        A tuple containing:
+        - regression_coefficients: The slope of the regression line with shape (dim1, dim2)
+        - p_values: The two-sided t-test p-values of the regression with shape (dim1, dim2)
+        When ``data`` is an ``xr.DataArray``, both outputs are ``xr.DataArray``
+        objects preserving non-reduced dimensions and coordinates.
+
+    Raises
+    ------
+    ValueError
+        If the number of samples in data doesn't match the length of the predictor,
+        or if input dimensions are invalid.
+
+    Notes
+    -----
+    When NaN values are present in ``data`` or ``predictor``, invalid
+    ``(data, predictor)`` pairs are masked out per grid point without imputing
+    zeros. Grid points with fewer than 3 valid pairs or zero predictor variance
+    over their valid pairs return ``NaN`` for both slope and p-value.
+
+    .. versionchanged::
+        Previously, ``NaN`` entries in ``predictor`` were replaced with ``0.0``
+        and grid points with any ``NaN`` time step returned ``NaN``. Grid points
+        with partial ``NaN`` coverage and at least 3 valid pairs now return
+        unbiased OLS estimates.
+    """
+    data_is_xarray = is_xarray_dataarray(data)
+    data_arr = np.asarray(getattr(data, "values", data), dtype=np.float64)
+    predictor_arr = np.asarray(
+        getattr(predictor, "values", predictor), dtype=np.float64
+    )
+
+    slopes, p_values = _linear_regression_numpy(data_arr, predictor_arr)
+    if data_is_xarray:
+        return _wrap_reduced_xarray_pair(
+            data,  # type: ignore[arg-type]
+            slopes,
+            p_values,
+            {"long_name": "Linear regression slope"},
+            {"long_name": "Linear regression p-value", "units": "1"},
+        )
+    return slopes, p_values
+
+
 _SPATIAL_CORR_CHUNK_SIZE = 4096
 
 
@@ -274,38 +316,9 @@ def _iter_spatial_chunks(
             yield start, end, sub.reshape((n_t, end - start))
 
 
-def spatial_correlation(
-    data: np.ndarray | xr.DataArray, predictor: np.ndarray | xr.DataArray
+def _spatial_correlation_numpy(
+    data: np.ndarray, predictor: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray]:
-    """
-    Perform fast spatial correlation between a 3D data array and a predictor time series.
-    Optimized for vectorized operations to avoid slow loops over lat/lon grid points.
-
-    Parameters
-    ----------
-    data : np.ndarray or xr.DataArray
-        A 3D array of shape (time, lat, lon) containing spatial data.
-        Missing values should be represented as NaN.
-    predictor : np.ndarray or xr.DataArray
-        A 1D array of shape (time,) containing the predictor time series.
-        Missing values should be represented as NaN.
-
-    Returns
-    -------
-    Tuple[np.ndarray, np.ndarray]
-        A tuple containing:
-        - correlation_coefficients: Pearson correlation coefficients with shape (lat, lon)
-        - p_values: The p-values of the correlations with shape (lat, lon)
-
-    Raises
-    ------
-    ValueError
-        If the time dimension of data doesn't match the length of the predictor.
-    """
-    # Extract numpy arrays regardless of input type
-    data = getattr(data, "values", data)
-    predictor = getattr(predictor, "values", predictor)
-
     if len(data) != len(predictor):
         raise ValueError(
             f"Time dimension of data ({data.shape[0]}) must match "
@@ -443,6 +456,52 @@ def spatial_correlation(
         correlation_coef.reshape((n_lat, n_lon)),
         p_values.reshape((n_lat, n_lon)),
     )
+
+
+def spatial_correlation(
+    data: np.ndarray | xr.DataArray, predictor: np.ndarray | xr.DataArray
+) -> tuple[np.ndarray, np.ndarray] | tuple[xr.DataArray, xr.DataArray]:
+    """
+    Perform fast spatial correlation between a 3D data array and a predictor time series.
+    Optimized for vectorized operations to avoid slow loops over lat/lon grid points.
+
+    Parameters
+    ----------
+    data : np.ndarray or xr.DataArray
+        A 3D array of shape (time, lat, lon) containing spatial data.
+        Missing values should be represented as NaN.
+    predictor : np.ndarray or xr.DataArray
+        A 1D array of shape (time,) containing the predictor time series.
+        Missing values should be represented as NaN.
+
+    Returns
+    -------
+    tuple[np.ndarray, np.ndarray] or tuple[xr.DataArray, xr.DataArray]
+        A tuple containing:
+        - correlation_coefficients: Pearson correlation coefficients with shape (lat, lon)
+        - p_values: The p-values of the correlations with shape (lat, lon)
+        When ``data`` is an ``xr.DataArray``, both outputs are ``xr.DataArray``
+        objects preserving non-reduced dimensions and coordinates.
+
+    Raises
+    ------
+    ValueError
+        If the time dimension of data doesn't match the length of the predictor.
+    """
+    data_is_xarray = is_xarray_dataarray(data)
+    data_arr = getattr(data, "values", data)
+    predictor_arr = getattr(predictor, "values", predictor)
+
+    corr_coef, p_values = _spatial_correlation_numpy(data_arr, predictor_arr)
+    if data_is_xarray:
+        return _wrap_reduced_xarray_pair(
+            data,  # type: ignore[arg-type]
+            corr_coef,
+            p_values,
+            {"long_name": "Pearson correlation coefficient", "units": "1"},
+            {"long_name": "Correlation p-value", "units": "1"},
+        )
+    return corr_coef, p_values
 
 
 def convert_longitude_range(

@@ -7,10 +7,13 @@ the single-series MK families implemented in the core module.
 """
 
 import warnings
+from typing import Any
 
 import numpy as np
 import scipy.stats as stats
 import xarray as xr
+
+from skyborn._xarray_dispatch import any_xarray_dataarray, is_xarray_dataarray
 
 from . import bindings as _bindings
 from ._compiled import _as_v2_float_array
@@ -165,12 +168,40 @@ def _response_trend_batch(
 
 
 def partial_mann_kendall_test(
-    data: np.ndarray,
-    covariate: np.ndarray,
+    data: np.ndarray | Any,
+    covariate: np.ndarray | Any,
     alpha: float = 0.05,
     method: str = "theilslopes",
-) -> dict[str, float | bool]:
-    """Perform the partial Mann-Kendall test for one response/covariate pair."""
+    *,
+    dim: str | None = None,
+) -> Any:
+    """Perform the partial Mann-Kendall test for NumPy or xarray inputs."""
+    if any_xarray_dataarray(data, covariate):
+        if not (is_xarray_dataarray(data) and is_xarray_dataarray(covariate)):
+            raise TypeError(
+                "Mixed xarray.DataArray and NumPy inputs are not supported; "
+                "pass both data and covariate as xarray.DataArray or both as "
+                "NumPy arrays."
+            )
+        if dim is not None:
+            target_dim = dim
+        elif "time" in data.dims:
+            target_dim = "time"
+        elif data.ndim == 1:
+            target_dim = str(data.dims[0])
+        else:
+            target_dim = "time"
+        return partial_mann_kendall_xarray(
+            data,
+            covariate,
+            dim=target_dim,
+            alpha=alpha,
+            method=method,
+        )
+
+    if dim is not None:
+        raise TypeError("dim is only supported for xarray.DataArray inputs.")
+
     normalized_method = _validate_partial_method(method)
 
     response = np.asarray(data, dtype=np.float64)

@@ -18,6 +18,8 @@ from typing import Any
 import numpy as np
 from skybornbackend.calc.GPI import tropical_cyclone_potential_intensity as _gpi_module
 
+from skyborn._xarray_dispatch import any_xarray_dataarray, is_xarray_dataarray
+
 logger = logging.getLogger(__name__)
 
 # Fortran UNDEF value constant
@@ -645,44 +647,80 @@ def pi_log_decomposition(
 def potential_intensity(
     sst: Any,
     psl: Any,
-    pressure_levels: np.ndarray,
-    temperature: np.ndarray,
-    mixing_ratio: np.ndarray,
+    pressure_levels: Any,
+    temperature: Any,
+    mixing_ratio: Any,
     actual_levels: int | None = None,
-) -> tuple[Any, Any, int]:
+) -> Any:
     """
     Calculate tropical cyclone potential intensity with automatic dimension detection.
 
-    This is the primary NumPy entry point. It automatically detects whether the
-    thermodynamic input describes a single profile, a 3D gridded field, or a
-    4D time series and dispatches to the compiled backend directly.
+    Automatically dispatches ``xarray.DataArray`` inputs to
+    :func:`skyborn.calc.GPI.xarray.potential_intensity` and routes NumPy array
+    inputs directly to the compiled backend.
 
     Parameters
     ----------
-    sst : float or ndarray
+    sst : float, ndarray, or xr.DataArray
         Sea surface temperature [K]
-    psl : float or ndarray
+    psl : float, ndarray, or xr.DataArray
         Sea level pressure [Pa]
-    pressure_levels : ndarray
+    pressure_levels : ndarray or xr.DataArray
         Atmospheric pressure levels [mb]
-    temperature : ndarray
+    temperature : ndarray or xr.DataArray
         Temperature data [K]. Supported shapes are ``(level,)``,
         ``(level, y, x)``, and ``(time, level, y, x)``.
-    mixing_ratio : ndarray
+    mixing_ratio : ndarray or xr.DataArray
         Water vapor mixing ratio [kg/kg]
     actual_levels : int, optional
-        Number of valid vertical levels to use for a 1D profile input. Ignored
-        for gridded 3D and 4D inputs.
+        Number of valid vertical levels to use for a 1D NumPy profile input.
+        Ignored for gridded 3D and 4D NumPy inputs.
 
     Returns
     -------
-    min_pressure : float or ndarray
-        Minimum central pressure [mb]
-    max_wind : float or ndarray
-        Maximum sustained wind speed [m/s]
-    error_flag : int
-        Error status (`1` = success, other values indicate non-convergence or invalid input)
+    tuple or xr.Dataset
+        For NumPy inputs, returns ``(min_pressure, max_wind, error_flag)``.
+        For ``xarray.DataArray`` inputs, returns an ``xarray.Dataset`` with
+        preserved coordinates and metadata.
     """
+    if any_xarray_dataarray(sst, psl, pressure_levels, temperature, mixing_ratio):
+        if actual_levels is not None:
+            raise TypeError(
+                "actual_levels is only supported for NumPy profile inputs, "
+                "not xarray.DataArray inputs"
+            )
+        if not (
+            is_xarray_dataarray(pressure_levels)
+            and is_xarray_dataarray(temperature)
+            and is_xarray_dataarray(mixing_ratio)
+        ):
+            raise TypeError(
+                "Mixed xarray.DataArray and NumPy inputs are not supported; "
+                "pass pressure_levels, temperature, and mixing_ratio as "
+                "xarray.DataArray objects."
+            )
+        is_profile = temperature.ndim == 1
+        sst_ok = is_xarray_dataarray(sst) or (
+            is_profile
+            and isinstance(sst, (int, float, np.number))
+            and not isinstance(sst, bool)
+        )
+        psl_ok = is_xarray_dataarray(psl) or (
+            is_profile
+            and isinstance(psl, (int, float, np.number))
+            and not isinstance(psl, bool)
+        )
+        if not (sst_ok and psl_ok):
+            raise TypeError(
+                "Mixed xarray.DataArray and NumPy inputs are not supported; "
+                "pass sst and psl as xarray.DataArray objects (or scalars for 1D profiles)."
+            )
+        from .xarray import potential_intensity as _potential_intensity_xarray
+
+        return _potential_intensity_xarray(
+            sst, psl, pressure_levels, temperature, mixing_ratio
+        )
+
     kind = _detect_temperature_kind(temperature)
     prepared = _prepare_inputs(
         kind,

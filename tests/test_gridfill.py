@@ -1299,6 +1299,289 @@ class TestGridfillXArray:
         assert all(not np.any(np.isnan(da.values)) for da in filled_list)
 
 
+class TestGridfillUnifiedFacade:
+    """Tests for the unified skyborn.gridfill facade over backend plans."""
+
+    def test_facade_exports_and_all(self):
+        """All unified symbols are importable and listed in __all__."""
+        import skybornbackend.gridfill._gridfill as backend_gf
+        import skybornspharm
+
+        import skyborn.gridfill as gf
+        import skyborn.spharm as sp
+        from skyborn.gridfill import (
+            GridFillInfo,
+            GridFillPlan,
+            ReducedPlan,
+            SphericalPlan,
+        )
+        from skyborn.gridfill import fill as facade_fill
+        from skyborn.gridfill import gridfill, gridfill_vector
+
+        expected = {
+            "fill",
+            "gridfill",
+            "gridfill_vector",
+            "GridFillPlan",
+            "GridFillInfo",
+            "SphericalPlan",
+            "ReducedPlan",
+        }
+        assert expected.issubset(set(gf.__all__))
+
+        assert facade_fill is gridfill_module.fill
+        assert gridfill is skybornspharm.gridfill
+        assert gridfill_vector is skybornspharm.gridfill_vector
+        assert GridFillPlan is skybornspharm.GridFillPlan
+        assert GridFillInfo is skybornspharm.GridFillInfo
+        assert SphericalPlan is backend_gf.SphericalPlan
+        assert ReducedPlan is backend_gf.ReducedPlan
+
+        # Backward-compatible skyborn.spharm re-exports remain intact.
+        assert sp.gridfill is gridfill
+        assert sp.gridfill_vector is gridfill_vector
+        assert sp.GridFillPlan is GridFillPlan
+        assert sp.GridFillInfo is GridFillInfo
+
+    def test_submodule_import_does_not_shadow_gridfill_function(self):
+        """Importing skyborn.gridfill.gridfill must not shadow the callable."""
+        import skyborn.gridfill as gf
+
+        submod = importlib.import_module("skyborn.gridfill.gridfill")
+        assert submod is gridfill_module
+        assert callable(gf.gridfill)
+        assert gf.gridfill is not submod
+
+    def test_spherical_scalar_gridfill_and_plan_reuse(self):
+        """Execute spherical scalar gridfill and reusable GridFillPlan."""
+        from skyborn.gridfill import GridFillInfo, GridFillPlan, gridfill
+
+        lats = np.linspace(90.0, -90.0, 19)
+        lons = np.linspace(0.0, 360.0, 36, endpoint=False)
+        lon2d, lat2d = np.meshgrid(lons, lats)
+        truth = np.cos(np.radians(lat2d)) * np.sin(np.radians(lon2d))
+
+        mask = np.zeros_like(truth, dtype=bool)
+        mask[8:11, 15:18] = True
+        data = truth.copy()
+        data[mask] = np.nan
+
+        filled, info = gridfill(data, lat=lats, return_info=True)
+        assert isinstance(info, GridFillInfo)
+        assert info.converged
+        assert info.n_missing == int(mask.sum())
+        assert filled.shape == data.shape
+        assert np.all(np.isfinite(filled))
+        assert np.allclose(filled[~mask], truth[~mask])
+
+        # Reuse precomputed GridFillPlan across multiple time slices.
+        plan = GridFillPlan(mask, lat=lats, layout="c")
+        data_3d = np.stack([data, data * 2.0], axis=0)
+        filled_3d, info_3d = gridfill(data_3d, plan=plan, return_info=True)
+        assert info_3d.converged
+        assert filled_3d.shape == data_3d.shape
+        assert np.all(np.isfinite(filled_3d))
+        assert np.allclose(filled_3d[0, ~mask], truth[~mask])
+        assert np.allclose(filled_3d[1, ~mask], 2.0 * truth[~mask])
+
+    def test_spherical_vector_gridfill(self):
+        """Execute spherical vector wind gap filling via gridfill_vector."""
+        from skyborn.gridfill import GridFillInfo, gridfill_vector
+
+        lats = np.linspace(90.0, -90.0, 19)
+        lons = np.linspace(0.0, 360.0, 36, endpoint=False)
+        lon2d, lat2d = np.meshgrid(lons, lats)
+        u_true = 10.0 * np.cos(np.radians(lat2d))
+        v_true = 5.0 * np.cos(np.radians(lat2d)) * np.sin(np.radians(lon2d))
+
+        mask = np.zeros_like(u_true, dtype=bool)
+        mask[8:11, 14:17] = True
+        u = u_true.copy()
+        v = v_true.copy()
+        u[mask] = np.nan
+        v[mask] = np.nan
+
+        u_filled, v_filled, info = gridfill_vector(u, v, lat=lats, return_info=True)
+        assert isinstance(info, GridFillInfo)
+        assert info.converged
+        assert u_filled.shape == u.shape
+        assert v_filled.shape == v.shape
+        assert np.all(np.isfinite(u_filled))
+        assert np.all(np.isfinite(v_filled))
+        assert np.allclose(u_filled[~mask], u_true[~mask])
+        assert np.allclose(v_filled[~mask], v_true[~mask])
+
+    def test_low_level_spherical_and_reduced_plans(self):
+        """Execute low-level Rust SphericalPlan and ReducedPlan directly."""
+        from skybornspharm import gaussian_lats_wts
+
+        from skyborn.gridfill import ReducedPlan, SphericalPlan
+
+        lats = np.linspace(90.0, -90.0, 19)
+        colat_rad = np.radians(90.0 - lats)
+        mask = np.zeros((19, 36), dtype=np.int32)
+        mask[8:11, 15:18] = 1
+
+        splan = SphericalPlan(colat_rad, mask)
+        assert splan.nlat == 19
+        assert splan.nlon == 36
+        assert splan.n_missing == int(mask.sum())
+
+        arr = np.ones((19, 36), dtype=np.float64) * 3.0
+        arr[mask.astype(bool)] = 0.0
+        niter, resmax = splan.fill(arr)
+        assert niter.size == 1
+        assert np.all(np.isfinite(arr))
+        assert np.allclose(arr, 3.0, atol=1e-4)
+
+        pl = np.array([4, 8, 12, 16, 16, 12, 8, 4], dtype=np.int64)
+        glats, _ = gaussian_lats_wts(len(pl))
+        gcolat = np.radians(90.0 - glats)
+        rmask = np.zeros(int(pl.sum()), dtype=np.int32)
+        rmask[10:14] = 1
+
+        rplan = ReducedPlan(pl, gcolat, rmask)
+        assert rplan.nlat == len(pl)
+        assert rplan.npoints == int(pl.sum())
+        assert rplan.n_missing == 4
+
+        rdata = np.full(int(pl.sum()), 2.0, dtype=np.float64)
+        rdata[rmask.astype(bool)] = 0.0
+        rniter, rresmax = rplan.fill(rdata)
+        assert rniter.size == 1
+        assert np.all(np.isfinite(rdata))
+        assert np.allclose(rdata, 2.0, atol=1e-4)
+
+
+@pytest.mark.skipif(not HAS_XARRAY, reason="xarray not available")
+class TestGridfillXarraySpherical:
+    """Tests for skyborn.gridfill.xarray.gridfill and gridfill_vector helpers."""
+
+    def test_xarray_gridfill_3d_time_lat_lon_preserves_metadata(self):
+        """Fill missing values in a 3D DataArray while preserving metadata."""
+        from skyborn.gridfill import GridFillInfo
+        from skyborn.gridfill.xarray import gridfill as xr_gridfill
+
+        times = np.arange(3)
+        lats = np.linspace(-85.0, 85.0, 18)
+        lons = np.linspace(0.0, 360.0, 36, endpoint=False)
+        lon2d, lat2d = np.meshgrid(lons, lats)
+        base = np.cos(np.radians(lat2d)) * np.cos(np.radians(lon2d))
+        data = np.stack([base, base + 1.0, base + 2.0], axis=0)
+
+        mask = np.zeros_like(data, dtype=bool)
+        mask[:, 7:10, 14:17] = True
+        data_with_gaps = data.copy()
+        data_with_gaps[mask] = np.nan
+
+        attrs = {"units": "K", "long_name": "air_temperature"}
+        da = xr.DataArray(
+            data_with_gaps,
+            coords={
+                "time": times,
+                "lat": ("lat", lats, {"standard_name": "latitude"}),
+                "lon": ("lon", lons, {"standard_name": "longitude"}),
+            },
+            dims=["time", "lat", "lon"],
+            name="temp",
+            attrs=attrs,
+        )
+
+        filled, info = xr_gridfill(da, return_info=True)
+        assert isinstance(filled, xr.DataArray)
+        assert isinstance(info, GridFillInfo)
+        assert info.converged
+        assert filled.dims == da.dims
+        assert filled.shape == da.shape
+        assert filled.name == da.name
+        assert filled.attrs == attrs
+        assert list(filled.coords.keys()) == list(da.coords.keys())
+        assert np.all(np.isfinite(filled.values))
+        assert np.allclose(filled.values[~mask], data[~mask])
+
+        # Also test non-C dimension order and keep_attrs=False.
+        da_transposed = da.transpose("lon", "time", "lat")
+        filled_t = xr_gridfill(da_transposed, keep_attrs=False)
+        assert filled_t.dims == ("lon", "time", "lat")
+        assert filled_t.attrs == {}
+        assert np.all(np.isfinite(filled_t.values))
+
+    def test_xarray_gridfill_vector_3d_preserves_metadata(self):
+        """Fill paired (u, v) wind DataArrays while preserving metadata."""
+        from skyborn.gridfill import GridFillInfo
+        from skyborn.gridfill.xarray import gridfill_vector as xr_gridfill_vector
+
+        times = np.arange(2)
+        lats = np.linspace(90.0, -90.0, 19)
+        lons = np.linspace(0.0, 360.0, 36, endpoint=False)
+        lon2d, lat2d = np.meshgrid(lons, lats)
+        u_base = 8.0 * np.cos(np.radians(lat2d))
+        v_base = 4.0 * np.cos(np.radians(lat2d)) * np.sin(np.radians(lon2d))
+        u_data = np.stack([u_base, u_base * 1.5], axis=0)
+        v_data = np.stack([v_base, v_base * 1.5], axis=0)
+
+        mask = np.zeros_like(u_data, dtype=bool)
+        mask[:, 8:11, 15:18] = True
+        u_gaps = u_data.copy()
+        v_gaps = v_data.copy()
+        u_gaps[mask] = np.nan
+        v_gaps[mask] = np.nan
+
+        coords = {
+            "time": times,
+            "lat": ("lat", lats, {"standard_name": "latitude"}),
+            "lon": ("lon", lons, {"standard_name": "longitude"}),
+        }
+        u_da = xr.DataArray(
+            u_gaps,
+            coords=coords,
+            dims=["time", "lat", "lon"],
+            name="u",
+            attrs={"units": "m s-1", "standard_name": "eastward_wind"},
+        )
+        v_da = xr.DataArray(
+            v_gaps,
+            coords=coords,
+            dims=["time", "lat", "lon"],
+            name="v",
+            attrs={"units": "m s-1", "standard_name": "northward_wind"},
+        )
+
+        u_filled, v_filled, info = xr_gridfill_vector(u_da, v_da, return_info=True)
+        assert isinstance(u_filled, xr.DataArray)
+        assert isinstance(v_filled, xr.DataArray)
+        assert isinstance(info, GridFillInfo)
+        assert info.converged
+        assert u_filled.dims == u_da.dims
+        assert v_filled.dims == v_da.dims
+        assert u_filled.name == "u"
+        assert v_filled.name == "v"
+        assert u_filled.attrs == u_da.attrs
+        assert v_filled.attrs == v_da.attrs
+        assert np.all(np.isfinite(u_filled.values))
+        assert np.all(np.isfinite(v_filled.values))
+        assert np.allclose(u_filled.values[~mask], u_data[~mask])
+        assert np.allclose(v_filled.values[~mask], v_data[~mask])
+
+    def test_xarray_gridfill_input_validation(self):
+        """Non-DataArray inputs raise TypeError."""
+        from skyborn.gridfill.xarray import gridfill as xr_gridfill
+        from skyborn.gridfill.xarray import gridfill_vector as xr_gridfill_vector
+
+        with pytest.raises(TypeError, match="xarray.DataArray"):
+            xr_gridfill(np.zeros((5, 5)))
+
+        da = xr.DataArray(
+            np.zeros((5, 5)),
+            coords={"lat": np.linspace(-40, 40, 5), "lon": np.linspace(0, 360, 5)},
+            dims=["lat", "lon"],
+        )
+        with pytest.raises(TypeError, match="xarray.DataArray"):
+            xr_gridfill_vector(np.zeros((5, 5)), da)
+        with pytest.raises(TypeError, match="xarray.DataArray"):
+            xr_gridfill_vector(da, np.zeros((5, 5)))
+
+
 if __name__ == "__main__":
     # Run basic tests
     test_suite = TestGridfill()

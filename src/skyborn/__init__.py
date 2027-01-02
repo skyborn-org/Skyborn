@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 from importlib import import_module
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 logging.getLogger(__name__).addHandler(logging.NullHandler())
 
@@ -67,6 +67,7 @@ _OBJECT_EXPORTS = {
     "mk_test": ("skyborn.calc.mann_kendall", "mk_test"),
     "pearson_correlation": ("skyborn.calc.calculations", "pearson_correlation"),
     "potential_intensity": ("skyborn.calc.GPI.core", "potential_intensity"),
+    "spatial_correlation": ("skyborn.calc.calculations", "spatial_correlation"),
     "spearman_correlation": ("skyborn.calc.calculations", "spearman_correlation"),
     "trend_analysis": ("skyborn.calc.mann_kendall", "trend_analysis"),
     "troposphere": ("skyborn.calc", "troposphere"),
@@ -90,6 +91,61 @@ _OBJECT_EXPORTS = {
 }
 
 __all__ = sorted((*_SUBMODULE_EXPORTS, *_OBJECT_EXPORTS, "__version__"))
+
+if TYPE_CHECKING:
+    from skyborn import ROF as ROF
+    from skyborn import calc as calc
+    from skyborn import gridfill as gridfill
+    from skyborn import interp as interp
+    from skyborn import plot as plot
+    from skyborn import spharm as spharm
+    from skyborn import windspharm as windspharm
+    from skyborn.calc import geostrophic as geostrophic
+    from skyborn.calc import troposphere as troposphere
+    from skyborn.calc.calculations import (
+        calculate_potential_temperature as calculate_potential_temperature,
+    )
+    from skyborn.calc.calculations import (
+        convert_longitude_range as convert_longitude_range,
+    )
+    from skyborn.calc.calculations import kendall_correlation as kendall_correlation
+    from skyborn.calc.calculations import linear_regression as linear_regression
+    from skyborn.calc.calculations import pearson_correlation as pearson_correlation
+    from skyborn.calc.calculations import spatial_correlation as spatial_correlation
+    from skyborn.calc.calculations import spearman_correlation as spearman_correlation
+    from skyborn.calc.causality import Surrogate as Surrogate
+    from skyborn.calc.causality import granger_causality as granger_causality
+    from skyborn.calc.causality import liang_causality as liang_causality
+    from skyborn.calc.emergent_constraints import calc_GAUSSIAN_PDF as calc_GAUSSIAN_PDF
+    from skyborn.calc.emergent_constraints import calc_PDF_EC as calc_PDF_EC
+    from skyborn.calc.emergent_constraints import calc_PDF_EC_PRIOR as calc_PDF_EC_PRIOR
+    from skyborn.calc.emergent_constraints import (
+        emergent_constraint_posterior as emergent_constraint_posterior,
+    )
+    from skyborn.calc.emergent_constraints import (
+        emergent_constraint_prior as emergent_constraint_prior,
+    )
+    from skyborn.calc.emergent_constraints import find_std_from_PDF as find_std_from_PDF
+    from skyborn.calc.emergent_constraints import gaussian_pdf as gaussian_pdf
+    from skyborn.calc.GPI.core import potential_intensity as potential_intensity
+    from skyborn.calc.mann_kendall import mann_kendall_multidim as mann_kendall_multidim
+    from skyborn.calc.mann_kendall import mann_kendall_test as mann_kendall_test
+    from skyborn.calc.mann_kendall import mann_kendall_xarray as mann_kendall_xarray
+    from skyborn.calc.mann_kendall import mk_multidim as mk_multidim
+    from skyborn.calc.mann_kendall import mk_test as mk_test
+    from skyborn.calc.mann_kendall import trend_analysis as trend_analysis
+    from skyborn.gradients import calculate_gradient as calculate_gradient
+    from skyborn.gradients import (
+        calculate_meridional_gradient as calculate_meridional_gradient,
+    )
+    from skyborn.gradients import (
+        calculate_vertical_gradient as calculate_vertical_gradient,
+    )
+    from skyborn.gradients import calculate_zonal_gradient as calculate_zonal_gradient
+    from skyborn.gridfill.gridfill import fill as fill
+    from skyborn.gridfill.gridfill import (  # noqa: F401  # isort: skip
+        fill as gridfill_fill,
+    )
 
 
 def __getattr__(name: str) -> Any:

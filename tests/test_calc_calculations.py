@@ -328,7 +328,7 @@ class TestLinearRegression:
         assert np.all(np.isnan(p_const))
 
     def test_linear_regression_output_types(self, sample_regression_data):
-        """Test that outputs are numpy arrays regardless of input type."""
+        """Test output types for NumPy and xarray inputs."""
         data, predictor = sample_regression_data
 
         slopes, p_values = linear_regression(data, predictor)
@@ -336,14 +336,16 @@ class TestLinearRegression:
         assert isinstance(slopes, np.ndarray)
         assert isinstance(p_values, np.ndarray)
 
-        # Test with xarray input
+        # Test with xarray input: preserves DataArray type and non-reduced dimensions
         data_xr = xr.DataArray(data, dims=["time", "lat", "lon"])
         predictor_xr = xr.DataArray(predictor, dims=["time"])
 
         slopes_xr, p_values_xr = linear_regression(data_xr, predictor_xr)
 
-        assert isinstance(slopes_xr, np.ndarray)
-        assert isinstance(p_values_xr, np.ndarray)
+        assert isinstance(slopes_xr, xr.DataArray)
+        assert isinstance(p_values_xr, xr.DataArray)
+        assert slopes_xr.dims == ("lat", "lon")
+        assert p_values_xr.dims == ("lat", "lon")
 
 
 class TestSpatialCorrelation:
@@ -582,7 +584,7 @@ class TestSpatialCorrelation:
         assert_array_equal(theta.level.values, pressure.level.values)
 
     def test_spatial_correlation_output_types(self, sample_spatial_data):
-        """Test that outputs are numpy arrays regardless of input type."""
+        """Test output types for NumPy and xarray inputs."""
         data, predictor = sample_spatial_data
 
         corr_coef, p_values = spatial_correlation(data, predictor)
@@ -590,14 +592,16 @@ class TestSpatialCorrelation:
         assert isinstance(corr_coef, np.ndarray)
         assert isinstance(p_values, np.ndarray)
 
-        # Test with xarray input
+        # Test with xarray input: preserves DataArray type and non-reduced dimensions
         data_xr = xr.DataArray(data, dims=["time", "lat", "lon"])
         predictor_xr = xr.DataArray(predictor, dims=["time"])
 
         corr_xr, p_xr = spatial_correlation(data_xr, predictor_xr)
 
-        assert isinstance(corr_xr, np.ndarray)
-        assert isinstance(p_xr, np.ndarray)
+        assert isinstance(corr_xr, xr.DataArray)
+        assert isinstance(p_xr, xr.DataArray)
+        assert corr_xr.dims == ("lat", "lon")
+        assert p_xr.dims == ("lat", "lon")
 
     def test_spatial_correlation_accuracy_vs_scipy(self):
         """Test accuracy against scipy.stats.pearsonr."""
