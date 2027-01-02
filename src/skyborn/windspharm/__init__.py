@@ -31,8 +31,6 @@ Notes:
     which handles latitude reordering automatically.
 """
 
-from __future__ import absolute_import
-
 from . import reduced, standard, tools, xarray
 from .reduced import ReducedVectorWind
 from .standard import VectorWind

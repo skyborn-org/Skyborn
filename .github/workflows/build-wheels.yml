@@ -7,8 +7,6 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
-  release:
-    types: [published]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
@@ -43,13 +41,10 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
           REF: ${{ github.ref }}
           REF_NAME: ${{ github.ref_name }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           set -euo pipefail
           TAG=""
-          if [[ "$EVENT_NAME" = "release" ]]; then
-            TAG="$RELEASE_TAG"
-          elif [[ "$EVENT_NAME" = "push" && "$REF" = refs/tags/v* ]]; then
+          if [[ "$EVENT_NAME" = "push" && "$REF" = refs/tags/v* ]]; then
             TAG="$REF_NAME"
           fi
           if [ -n "$TAG" ]; then
@@ -180,7 +175,7 @@ jobs:
                       f"Forbidden bytecode/compiled artifact in wheel {whl.name}: {name}"
                   )
                   assert not name.startswith(
-                      ("skyborn/gridfill/tests/", "skyborn/windspharm/tests/", "skyborn/windspharm/examples/")
+                      ("skyborn/windspharm/examples/",)
                   ), f"Excluded test/example path leaked into wheel: {name}"
                   assert wheel_allow.match(name), f"Disallowed wheel entry in {whl.name}: {name}"
           print(f"Verified pure-Python wheel allowlist ({len(names)} entries): {whl.name}")
@@ -196,7 +191,8 @@ jobs:
               r"\.readthedocs\.yaml|\.zenodo\.json|"
               r"requirements/[^/]+\.txt|"
               r"\.github/.+|"
-              r"src/skyborn/(?!gridfill/tests/|windspharm/tests/|windspharm/examples/).+\.py"
+              r"src/skyborn/py\.typed|"
+              r"src/skyborn/(?!windspharm/examples/).+\.(?:py|pyi)"
               r")$"
           )
           forbidden_sdist_prefixes = (
@@ -207,8 +203,6 @@ jobs:
               "DATA/",
               "recipe/",
               "tools/",
-              "src/skyborn/gridfill/tests/",
-              "src/skyborn/windspharm/tests/",
               "src/skyborn/windspharm/examples/",
           )
           with tarfile.open(sdist, "r:gz") as tf:
@@ -287,13 +281,14 @@ jobs:
 
   publish:
     name: Publish to GitHub Release & PyPI
-    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'release' && github.event.action == 'published')
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: [preflight, build_dist, test_install]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: pypi
     permissions:
       actions: read
+      attestations: write
       contents: write
       id-token: write
 
@@ -309,19 +304,31 @@ jobs:
           name: skyborn-dist
           path: dist
 
-      - name: Prepare PyPI distribution directory
+      - name: Prepare PyPI distribution directory & verify checksums
         run: |
           set -euo pipefail
+          (cd dist && sha256sum -c SHA256SUMS.txt)
           mkdir -p pypi-dist
           find dist -maxdepth 1 -type f \( -name "skyborn-*.whl" -o -name "skyborn-*.tar.gz" \) -exec cp {} pypi-dist/ \;
           test "$(find pypi-dist -maxdepth 1 -type f -name '*.whl' | wc -l)" -eq 1
           test "$(find pypi-dist -maxdepth 1 -type f -name '*.tar.gz' | wc -l)" -eq 1
+          (cd pypi-dist && sha256sum -c ../dist/SHA256SUMS.txt)
           ls -lh pypi-dist/
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            pypi-dist/*.whl
+            pypi-dist/*.tar.gz
 
       - name: Generate release notes
         id: release_notes
+        env:
+          TAG: ${{ needs.preflight.outputs.tag }}
         run: |
-          VERSION="${{ github.ref_name }}"
+          set -euo pipefail
+          VERSION="$TAG"
           VERSION_NUM="${VERSION#v}"
           RELEASE_DATE="$(LC_ALL=C date '+%b %d, %Y' | sed 's/^Sep /Sept /')"
           : > release_body.md
@@ -342,8 +349,8 @@ jobs:
       - name: Upload to GitHub release
         uses: softprops/action-gh-release@v3
         with:
-          name: ${{ github.ref_name }} (${{ steps.release_notes.outputs.RELEASE_DATE || env.RELEASE_DATE }})
-          tag_name: ${{ github.event.release.tag_name || github.ref_name }}
+          name: ${{ needs.preflight.outputs.tag }} (${{ steps.release_notes.outputs.RELEASE_DATE }})
+          tag_name: ${{ needs.preflight.outputs.tag }}
           body_path: release_body.md
           files: dist/*
           overwrite_files: true
