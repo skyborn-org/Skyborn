@@ -166,3 +166,55 @@ def test_reduced_vectorwind_options_forwarding() -> None:
     xr_vrt = xr_rvw.vorticity()
     assert xr_vrt.shape == ru_da.shape
     assert np.isfinite(xr_vrt.values).all()
+
+
+@pytest.mark.parametrize("s2n_order", ["south_to_north", "S2N"])
+def test_vectorwind_south_to_north_coriolis_and_rws_match_flipped_n2s(
+    s2n_order: str,
+) -> None:
+    u_n2s, v_n2s = _sample_uv_regular(nlat=13, nlon=24)
+    u_s2n = u_n2s[::-1].copy()
+    v_s2n = v_n2s[::-1].copy()
+
+    vw_n2s = VectorWind(u_n2s, v_n2s, lat_order="north_to_south")
+    vw_s2n = VectorWind(u_s2n, v_s2n, lat_order=s2n_order)
+
+    np.testing.assert_allclose(
+        vw_s2n.planetaryvorticity(),
+        vw_n2s.planetaryvorticity()[::-1],
+        rtol=1e-12,
+        atol=1e-12,
+    )
+    np.testing.assert_allclose(
+        vw_s2n.absolutevorticity(),
+        vw_n2s.absolutevorticity()[::-1],
+        rtol=1e-12,
+        atol=1e-12,
+    )
+    np.testing.assert_allclose(
+        vw_s2n.rossbywavesource(),
+        vw_n2s.rossbywavesource()[::-1],
+        rtol=1e-11,
+        atol=1e-11,
+    )
+
+
+def test_xarray_vectorwind_rejects_mismatched_explicit_lat_order() -> None:
+    u_n2s, v_n2s = _sample_xr_uv_regular(nlat=13, nlon=24)
+    u_s2n = u_n2s.isel(lat=slice(None, None, -1))
+    v_s2n = v_n2s.isel(lat=slice(None, None, -1))
+
+    with pytest.raises(ValueError, match="north_to_south"):
+        XrVectorWind(u_s2n, v_s2n, lat_order="north_to_south")
+
+    with pytest.raises(ValueError, match="south_to_north"):
+        XrVectorWind(u_n2s, v_n2s, lat_order="south_to_north")
+
+
+def test_vectorwind_accepts_numpy_float_rsphere_and_rejects_bool() -> None:
+    u, v = _sample_uv_regular(nlat=13, nlon=24)
+    vw = VectorWind(u, v, rsphere=np.float64(6.3712e6))
+    assert float(vw.rsphere) == pytest.approx(6.3712e6)
+
+    with pytest.raises(ValueError, match="sphere radius"):
+        VectorWind(u, v, rsphere=np.bool_(True))

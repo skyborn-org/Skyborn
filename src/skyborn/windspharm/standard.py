@@ -518,10 +518,10 @@ class VectorWind:
 
         # Validate rsphere
         if (
-            isinstance(rsphere, bool)
-            or not isinstance(rsphere, (int, float))
-            or not math.isfinite(rsphere)
-            or rsphere <= 0
+            isinstance(rsphere, (bool, np.bool_))
+            or not isinstance(rsphere, (int, float, np.number))
+            or not math.isfinite(float(rsphere))
+            or float(rsphere) <= 0.0
         ):
             raise ValueError(
                 f"Invalid sphere radius: {rsphere}. "
@@ -582,20 +582,29 @@ class VectorWind:
 
     def _setup_cached_arrays(self) -> None:
         """Initialize small per-instance caches for repeated wrapper work."""
-        self._latitude_cache: dict[tuple[str, int], np.ndarray] = {}
-        self._coriolis_cache: dict[tuple[str, int, float, str], np.ndarray] = {}
+        self._latitude_cache: dict[tuple[str, int, bool], np.ndarray] = {}
+        self._coriolis_cache: dict[tuple[str, int, bool, float, str], np.ndarray] = {}
         self._planetary_vorticity_spec_cache: dict[
-            tuple[str, int, int, float, int], np.ndarray
+            tuple[str, int, int, bool, float, int], np.ndarray
         ] = {}
         self._spectral_cache: dict[
             tuple[str, int], np.ndarray | tuple[np.ndarray, np.ndarray]
         ] = {}
         self._c_uv_cache: tuple[np.ndarray, np.ndarray, tuple[int, ...]] | None = None
 
+    def _is_south_to_north(self) -> bool:
+        """Return whether the underlying transform uses south-to-north latitude order."""
+        flag = getattr(self.s, "south_to_north", None)
+        if flag is not None:
+            return bool(flag)
+        order = getattr(self.s, "lat_order", None)
+        return isinstance(order, str) and order.lower() in {"south_to_north", "s2n"}
+
     def _latitude_values(self) -> np.ndarray:
-        """Return latitude coordinates for this wind grid."""
-        key = (self.gridtype, self.s.nlat)
-        cache: dict[tuple[str, int], np.ndarray] | None = getattr(
+        """Return latitude coordinates matching the underlying grid order."""
+        south_to_north = self._is_south_to_north()
+        key = (self.gridtype, self.s.nlat, south_to_north)
+        cache: dict[tuple[str, int, bool], np.ndarray] | None = getattr(
             self, "_latitude_cache", None
         )
         if cache is None:
@@ -616,6 +625,8 @@ class VectorWind:
             lat = np.arange(90 - dlat / 2.0, -90, -dlat)
 
         result = np.asarray(lat)
+        if south_to_north:
+            result = np.ascontiguousarray(result[::-1])
         cache[key] = result
         return result
 
@@ -631,9 +642,16 @@ class VectorWind:
         except (TypeError, ValueError):
             raise ValueError(f"invalid value for omega: {omega!r}")
 
+        south_to_north = self._is_south_to_north()
         output_dtype = self._output_dtype if dtype is None else np.dtype(dtype)
-        key = (self.gridtype, self.s.nlat, omega_value, output_dtype.str)
-        cache: dict[tuple[str, int, float, str], np.ndarray] | None = getattr(
+        key = (
+            self.gridtype,
+            self.s.nlat,
+            south_to_north,
+            omega_value,
+            output_dtype.str,
+        )
+        cache: dict[tuple[str, int, bool, float, str], np.ndarray] | None = getattr(
             self, "_coriolis_cache", None
         )
         if cache is None:
@@ -689,9 +707,17 @@ class VectorWind:
         ntrunc = self.s._validate_ntrunc(
             truncation, getattr(self.s, "max_ntrunc", self.s.nlat - 1)
         )
-        key = (self.gridtype, self.s.nlat, self.s.nlon, omega_value, ntrunc)
-        cache: dict[tuple[str, int, int, float, int], np.ndarray] | None = getattr(
-            self, "_planetary_vorticity_spec_cache", None
+        south_to_north = self._is_south_to_north()
+        key = (
+            self.gridtype,
+            self.s.nlat,
+            self.s.nlon,
+            south_to_north,
+            omega_value,
+            ntrunc,
+        )
+        cache: dict[tuple[str, int, int, bool, float, int], np.ndarray] | None = (
+            getattr(self, "_planetary_vorticity_spec_cache", None)
         )
         if cache is None:
             cache = {}
