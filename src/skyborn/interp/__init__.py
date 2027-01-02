@@ -37,9 +37,24 @@ from .regridding import (
 )
 from .triple_to_grid import grid_to_triple, triple_to_grid
 
-register_module_alias("skyborn.interp.regrid", "skybornbackend.interp.regrid")
-register_module_alias("skyborn.interp.fortran", "skybornbackend.interp.fortran")
-register_subpackage_alias("skyborn.interp.fortran", "skybornbackend.interp.fortran")
+register_module_alias(
+    "skyborn.interp.regrid",
+    "skybornbackend.interp.regrid",
+    distribution="skyborn-backend",
+    install_hint="pip install skyborn-backend",
+)
+register_module_alias(
+    "skyborn.interp.fortran",
+    "skybornbackend.interp.fortran",
+    distribution="skyborn-backend",
+    install_hint="pip install skyborn-backend",
+)
+register_subpackage_alias(
+    "skyborn.interp.fortran",
+    "skybornbackend.interp.fortran",
+    distribution="skyborn-backend",
+    install_hint="pip install skyborn-backend",
+)
 
 __all__ = [
     "delta_pressure_hybrid",

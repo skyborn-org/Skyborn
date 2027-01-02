@@ -106,6 +106,7 @@ from skyborn.plot import curly_vector
 
 fig = plt.figure(figsize=(12, 6))
 ax = plt.axes(projection=ccrs.Robinson(central_longitude=180))
+ax.set_global()
 
 curly_vector(
     ds,
@@ -126,7 +127,6 @@ curly_vector(
     ref_length=0.1,
 )
 ax.coastlines()
-ax.set_global()
 ```
 
 ## Pure-Rust Performance Highlights
