@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 from importlib import import_module
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 logging.getLogger(__name__).addHandler(logging.NullHandler())
 
@@ -90,6 +90,62 @@ _OBJECT_EXPORTS = {
 }
 
 __all__ = sorted((*_SUBMODULE_EXPORTS, *_OBJECT_EXPORTS, "__version__"))
+
+if TYPE_CHECKING:
+    from skyborn import (
+        ROF as ROF,
+        calc as calc,
+        gridfill as gridfill,
+        interp as interp,
+        plot as plot,
+        spharm as spharm,
+        windspharm as windspharm,
+    )
+    from skyborn.calc import (
+        geostrophic as geostrophic,
+        troposphere as troposphere,
+    )
+    from skyborn.calc.calculations import (
+        calculate_potential_temperature as calculate_potential_temperature,
+        convert_longitude_range as convert_longitude_range,
+        kendall_correlation as kendall_correlation,
+        linear_regression as linear_regression,
+        pearson_correlation as pearson_correlation,
+        spearman_correlation as spearman_correlation,
+    )
+    from skyborn.calc.causality import (
+        Surrogate as Surrogate,
+        granger_causality as granger_causality,
+        liang_causality as liang_causality,
+    )
+    from skyborn.calc.emergent_constraints import (
+        calc_GAUSSIAN_PDF as calc_GAUSSIAN_PDF,
+        calc_PDF_EC as calc_PDF_EC,
+        calc_PDF_EC_PRIOR as calc_PDF_EC_PRIOR,
+        emergent_constraint_posterior as emergent_constraint_posterior,
+        emergent_constraint_prior as emergent_constraint_prior,
+        find_std_from_PDF as find_std_from_PDF,
+        gaussian_pdf as gaussian_pdf,
+    )
+    from skyborn.calc.GPI.core import potential_intensity as potential_intensity
+    from skyborn.calc.mann_kendall import (
+        mann_kendall_multidim as mann_kendall_multidim,
+        mann_kendall_test as mann_kendall_test,
+        mann_kendall_xarray as mann_kendall_xarray,
+        mk_multidim as mk_multidim,
+        mk_test as mk_test,
+        trend_analysis as trend_analysis,
+    )
+    from skyborn.gradients import (
+        calculate_gradient as calculate_gradient,
+        calculate_meridional_gradient as calculate_meridional_gradient,
+        calculate_vertical_gradient as calculate_vertical_gradient,
+        calculate_zonal_gradient as calculate_zonal_gradient,
+    )
+    from skyborn.gridfill.gridfill import (
+        fill as fill,
+        fill as gridfill_fill,
+    )
 
 
 def __getattr__(name: str) -> Any:

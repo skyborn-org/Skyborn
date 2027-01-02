@@ -140,6 +140,60 @@ jobs:
           python -B -m mypy --config-file pyproject.toml --python-version 3.10 --no-incremental --cache-dir /dev/null src/skyborn tools
           python -B -m mypy --config-file pyproject.toml --python-version 3.12 --no-incremental --cache-dir /dev/null src/skyborn tools
 
+      - name: Downstream consumer mypy smoke check (PEP 561)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -B -m pip install --no-deps --no-compile .
+          CONSUMER_DIR="$RUNNER_TEMP/mypy_consumer"
+          rm -rf "$CONSUMER_DIR"
+          mkdir -p "$CONSUMER_DIR"
+          cat <<'PY' > "$CONSUMER_DIR/consumer_check.py"
+          import skyborn
+          from skyborn import (
+              calculate_gradient,
+              granger_causality,
+              linear_regression,
+              pearson_correlation,
+          )
+          from skyborn.calc import (
+              GeostrophicWind,
+              geostrophic_wind,
+              linear_regression as calc_linear_regression,
+              trop_wmo,
+          )
+          from skyborn.calc.filter import (
+              lanczos_bandpass,
+              lanczos_filter,
+              lanczos_weights,
+          )
+
+          reveal_type(skyborn.__version__)
+          reveal_type(linear_regression)
+          reveal_type(pearson_correlation)
+          reveal_type(granger_causality)
+          reveal_type(calculate_gradient)
+          reveal_type(calc_linear_regression)
+          reveal_type(GeostrophicWind)
+          reveal_type(geostrophic_wind)
+          reveal_type(trop_wmo)
+          reveal_type(lanczos_filter)
+          reveal_type(lanczos_bandpass)
+          reveal_type(lanczos_weights)
+          PY
+          OUT=$(cd "$CONSUMER_DIR" && python -B -m mypy --no-incremental --cache-dir "$CONSUMER_DIR/.mypy_cache" --no-implicit-reexport consumer_check.py)
+          printf '%s\n' "$OUT"
+          python -B - "$OUT" <<'PY'
+          import re, sys
+
+          out = sys.argv[1]
+          revealed = re.findall(r'Revealed type is "([^"]+)"', out)
+          assert len(revealed) == 12, f"Expected 12 revealed types, got {len(revealed)}:\n{out}"
+          for typ in revealed:
+              assert typ != "Any" and typ != "builtins.object", f"Degraded revealed type: {typ!r}\n{out}"
+          print(f"Downstream PEP 561 mypy smoke check passed ({len(revealed)} non-Any revealed types)")
+          PY
+
       - name: Lint GitHub Actions workflows
         env:
           GH_TOKEN: ${{ github.token }}
