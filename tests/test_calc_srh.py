@@ -169,3 +169,129 @@ def test_srh_grid_validation():
             np.ones((5, 3, 4), dtype=float),
             1000.0,
         )
+
+
+def test_srh_1d_height_broadcast_and_2d_storm_motion():
+    """1D height broadcast + 2D storm motion with Pint units and xarray metadata."""
+    units = pytest.importorskip("metpy.units").units
+
+    height, u, v = _sample_profile()
+    nlat, nlon = 2, 3
+    u3 = np.broadcast_to(u[:, None, None], (len(height), nlat, nlon)).copy()
+    v3 = np.broadcast_to(v[:, None, None], (len(height), nlat, nlon)).copy()
+    storm_u = np.array([[5.0, 6.0, 7.0], [8.0, 9.0, 10.0]], dtype=np.float64)
+    storm_v = np.array([[4.0, 5.0, 6.0], [7.0, 8.0, 9.0]], dtype=np.float64)
+
+    lat = np.array([30.0, 35.0])
+    lon = np.array([-100.0, -95.0, -90.0])
+    h1_xr = xr.DataArray(height, dims=["level"], attrs={"units": "m"})
+    u3_xr = xr.DataArray(
+        u3,
+        dims=["level", "lat", "lon"],
+        coords={"level": height, "lat": lat, "lon": lon},
+    )
+    v3_xr = xr.DataArray(v3, dims=["level", "lat", "lon"])
+
+    res_xr = srh_package.calculate_storm_relative_helicity(
+        h1_xr, u3_xr, v3_xr, depth=1000.0, storm_u=storm_u, storm_v=storm_v
+    )
+    assert isinstance(res_xr[0], xr.DataArray)
+    assert res_xr[0].dims == ("lat", "lon")
+    assert_allclose(res_xr[0].coords["lat"].values, lat)
+    assert_allclose(res_xr[0].coords["lon"].values, lon)
+
+    for i in range(nlat):
+        for j in range(nlon):
+            exp = srh_core.srh_profile(
+                height,
+                u,
+                v,
+                1000.0,
+                storm_u=float(storm_u[i, j]),
+                storm_v=float(storm_v[i, j]),
+            )
+            for idx in range(3):
+                assert_allclose(res_xr[idx].values[i, j], exp[idx], rtol=1e-12)
+
+    # Pint unit conversion on 2D storm motion (knots -> m/s)
+    su_kt = (storm_u / 0.5144444444444445) * units.knot
+    sv_kt = (storm_v / 0.5144444444444445) * units.knot
+    res_pint = srh_core.srh_grid(height, u3, v3, 1000.0, storm_u=su_kt, storm_v=sv_kt)
+    for idx in range(3):
+        assert_allclose(
+            res_pint[idx].to("m**2 / s**2").m, res_xr[idx].values, rtol=1e-10
+        )
+
+    # Validation: 2D storm_u rejected on 1D profile, bad 2D shape rejected on grid
+    with pytest.raises(ValueError, match="scalars"):
+        srh_core.srh_profile(height, u, v, 1000.0, storm_u=storm_u)
+    with pytest.raises(ValueError, match="storm_u must have shape"):
+        srh_core.srh_grid(height, u3, v3, 1000.0, storm_u=np.zeros((4, 4)))
+
+
+def test_bunkers_storm_motion_matches_metpy_and_chains_into_srh():
+    """Verify Bunkers storm motion vs MetPy (1D/3D/Pint/xarray) and chain into SRH."""
+    mpcalc = pytest.importorskip("metpy.calc")
+    from metpy.units import units
+
+    import skyborn.calc as scalc
+
+    assert (
+        scalc.calculate_bunkers_storm_motion
+        is srh_package.calculate_bunkers_storm_motion
+    )
+
+    p = np.array([1000.0, 950.0, 900.0, 850.0, 700.0, 500.0, 400.0], dtype=np.float64)
+    h = np.array([0.0, 500.0, 1000.0, 1500.0, 3000.0, 5500.0, 7000.0], dtype=np.float64)
+    u = np.array([0.0, 4.0, 8.0, 12.0, 16.0, 22.0, 28.0], dtype=np.float64)
+    v = np.array([5.0, 8.0, 10.0, 12.0, 10.0, 4.0, -2.0], dtype=np.float64)
+
+    rm_ref, lm_ref, mean_ref = mpcalc.bunkers_storm_motion(
+        p * units.hPa, u * units("m/s"), v * units("m/s"), h * units.m
+    )
+    rm, lm, mean = srh_package.calculate_bunkers_storm_motion(p, u, v, h)
+    for got, ref in ((rm, rm_ref), (lm, lm_ref), (mean, mean_ref)):
+        assert_allclose(got, ref.to("m/s").m, rtol=1e-6, atol=1e-6)
+
+    # Ascending pressure order + Pint quantities
+    q_rm, q_lm, q_mean = srh_package.calculate_bunkers_storm_motion(
+        (p[::-1] * 100.0) * units.Pa,
+        u[::-1] * units("m/s"),
+        v[::-1] * units("m/s"),
+        (h[::-1] / 1000.0) * units.km,
+    )
+    for got, ref in ((q_rm, rm), (q_lm, lm), (q_mean, mean)):
+        assert_allclose([got[0].to("m/s").m, got[1].to("m/s").m], ref, rtol=1e-10)
+
+    # 3D grid with 1D pressure and 1D height + xarray wrapping + chain into SRH
+    nlat, nlon = 2, 3
+    lat = np.array([30.0, 35.0])
+    lon = np.array([-100.0, -95.0, -90.0])
+    u3 = np.broadcast_to(u[:, None, None], (len(p), nlat, nlon)).copy()
+    v3 = np.broadcast_to(v[:, None, None], (len(p), nlat, nlon)).copy()
+    u3_xr = xr.DataArray(
+        u3, dims=["level", "lat", "lon"], coords={"level": p, "lat": lat, "lon": lon}
+    )
+    v3_xr = xr.DataArray(v3, dims=["level", "lat", "lon"])
+
+    rm_g, lm_g, mean_g = srh_package.calculate_bunkers_storm_motion(p, u3_xr, v3_xr, h)
+    assert isinstance(rm_g[0], xr.DataArray)
+    assert rm_g[0].dims == ("lat", "lon")
+    assert_allclose(rm_g[0].coords["lat"].values, lat)
+    assert_allclose(rm_g[0].values, np.full((nlat, nlon), rm[0]), rtol=1e-12)
+    assert_allclose(rm_g[1].values, np.full((nlat, nlon), rm[1]), rtol=1e-12)
+    assert_allclose(lm_g[0].values, np.full((nlat, nlon), lm[0]), rtol=1e-12)
+    assert_allclose(mean_g[1].values, np.full((nlat, nlon), mean[1]), rtol=1e-12)
+
+    # End-to-end Bunkers -> SRH on 3D grid with 1D height
+    srh_grid_res = srh_package.calculate_storm_relative_helicity(
+        h, u3_xr, v3_xr, depth=3000.0, storm_u=rm_g[0], storm_v=rm_g[1]
+    )
+    srh_1d_res = srh_package.calculate_storm_relative_helicity(
+        h, u, v, depth=3000.0, storm_u=rm[0], storm_v=rm[1]
+    )
+    for idx in range(3):
+        assert isinstance(srh_grid_res[idx], xr.DataArray)
+        assert_allclose(
+            srh_grid_res[idx].values, np.full((nlat, nlon), srh_1d_res[idx]), rtol=1e-12
+        )

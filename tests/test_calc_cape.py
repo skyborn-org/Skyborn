@@ -653,3 +653,193 @@ def test_xarray_3d_wrapping_with_missing_coords():
     assert isinstance(profile, xr.DataArray)
     assert "level" in profile.coords
     assert "lon" in profile.coords
+
+
+def test_cape_1d_pressure_broadcast_across_all_grid_apis():
+    """1D pressure with 3D fields matches full 3D pressure and preserves xarray coords."""
+    pressure_1d, _, _ = _sample_profile()
+    pressure_3d, temperature_3d, dewpoint_3d = _sample_grid()
+    lat = np.array([10.0, 20.0])
+    lon = np.array([100.0, 110.0, 120.0])
+    p1_xr = xr.DataArray(pressure_1d, dims=["level"], attrs={"units": "hPa"})
+    t3_xr = xr.DataArray(
+        temperature_3d,
+        dims=["level", "lat", "lon"],
+        coords={"level": pressure_1d, "lat": lat, "lon": lon},
+    )
+    td3_xr = xr.DataArray(dewpoint_3d, dims=["level", "lat", "lon"])
+
+    # NumPy 1D pressure (float64 and float32) matches 3D pressure across all *_grid APIs
+    for p1 in (pressure_1d, pressure_1d.astype(np.float32)):
+        for a, b in zip(
+            cape_core.cape_grid(p1, temperature_3d, dewpoint_3d),
+            cape_core.cape_grid(pressure_3d, temperature_3d, dewpoint_3d),
+        ):
+            assert_allclose(a, b, rtol=1e-6, atol=1e-5, equal_nan=True)
+
+        assert_allclose(
+            cape_core.parcel_profile_grid(p1, temperature_3d, dewpoint_3d),
+            cape_core.parcel_profile_grid(pressure_3d, temperature_3d, dewpoint_3d),
+            rtol=1e-6,
+            atol=1e-5,
+            equal_nan=True,
+        )
+        for a, b in zip(
+            cape_core.most_unstable_parcel_grid(p1, temperature_3d, dewpoint_3d),
+            cape_core.most_unstable_parcel_grid(
+                pressure_3d, temperature_3d, dewpoint_3d
+            ),
+        ):
+            assert_allclose(a, b, rtol=1e-6, atol=1e-5, equal_nan=True)
+        for a, b in zip(
+            cape_core.most_unstable_cape_cin_grid(p1, temperature_3d, dewpoint_3d),
+            cape_core.most_unstable_cape_cin_grid(
+                pressure_3d, temperature_3d, dewpoint_3d
+            ),
+        ):
+            assert_allclose(a, b, rtol=1e-6, atol=1e-5, equal_nan=True)
+
+    # Dispatchers wrap xarray outputs using temperature's spatial coords
+    cape_xr = cape_package.calculate_cape_cin(p1_xr, t3_xr, td3_xr)
+    assert isinstance(cape_xr[0], xr.DataArray)
+    assert cape_xr[0].dims == ("lat", "lon")
+    assert_allclose(cape_xr[0].coords["lat"].values, lat)
+    assert_allclose(cape_xr[0].coords["lon"].values, lon)
+
+    prof_xr = cape_package.calculate_parcel_profile(p1_xr, t3_xr, td3_xr)
+    assert isinstance(prof_xr, xr.DataArray)
+    assert prof_xr.dims == ("level", "lat", "lon")
+    assert_allclose(prof_xr.coords["lat"].values, lat)
+
+    mup_xr = cape_package.calculate_most_unstable_parcel(p1_xr, t3_xr, td3_xr)
+    assert isinstance(mup_xr[0], xr.DataArray)
+    assert mup_xr[0].dims == ("level", "lat", "lon")
+
+    mu_xr = cape_package.calculate_most_unstable_cape_cin(p1_xr, t3_xr, td3_xr)
+    assert isinstance(mu_xr[0], xr.DataArray)
+    assert mu_xr[0].dims == ("lat", "lon")
+
+
+def test_mixed_layer_cape_cin_matches_metpy_1d_3d_pint_and_xarray():
+    """Verify calculate_mixed_layer_cape_cin against MetPy on 1D/3D, Pint, and xarray."""
+    mpcalc = pytest.importorskip("metpy.calc")
+    from metpy.units import units
+
+    import skyborn.calc as scalc
+
+    assert (
+        scalc.calculate_mixed_layer_cape_cin
+        is cape_package.calculate_mixed_layer_cape_cin
+    )
+
+    p = np.array(
+        [
+            1000.0,
+            950.0,
+            900.0,
+            850.0,
+            800.0,
+            750.0,
+            700.0,
+            650.0,
+            600.0,
+            550.0,
+            500.0,
+            450.0,
+            400.0,
+            350.0,
+            300.0,
+            250.0,
+            200.0,
+            150.0,
+            100.0,
+        ],
+        dtype=np.float64,
+    )
+    t = np.array(
+        [
+            30.0,
+            29.0,
+            28.0,
+            27.0,
+            18.0,
+            15.0,
+            12.0,
+            9.0,
+            6.0,
+            3.0,
+            0.0,
+            -4.0,
+            -9.0,
+            -15.0,
+            -23.0,
+            -33.0,
+            -46.0,
+            -64.0,
+            -80.0,
+        ],
+        dtype=np.float64,
+    )
+    td = np.array(
+        [
+            24.0,
+            23.0,
+            22.0,
+            21.0,
+            14.0,
+            11.0,
+            8.0,
+            5.0,
+            2.0,
+            -1.0,
+            -4.0,
+            -8.0,
+            -13.0,
+            -19.0,
+            -27.0,
+            -37.0,
+            -50.0,
+            -68.0,
+            -85.0,
+        ],
+        dtype=np.float64,
+    )
+
+    ref_cape, ref_cin = mpcalc.mixed_layer_cape_cin(
+        p * units.hPa, t * units.degC, td * units.degC
+    )
+    ml_cape, ml_cin, ml_lfc, ml_el = cape_package.calculate_mixed_layer_cape_cin(
+        p, t, td
+    )
+    assert abs(ml_cape - ref_cape.m) / ref_cape.m < 0.05
+    assert ml_cin < 0.0 and abs(ml_cin - ref_cin.m) / abs(ref_cin.m) < 0.12
+    assert ml_lfc > ml_el > 0.0
+
+    # Ascending pressure order matches descending
+    rev = cape_core.mixed_layer_cape_cin(p[::-1], t[::-1], td[::-1])
+    assert_allclose((ml_cape, ml_cin, ml_lfc, ml_el), rev, rtol=1e-12, atol=1e-12)
+
+    # Pint quantities (Pa, K, K, Pa depth)
+    q_res = cape_package.calculate_mixed_layer_cape_cin(
+        (p * 100.0) * units.Pa,
+        (t + 273.15) * units.kelvin,
+        (td + 273.15) * units.kelvin,
+        depth=10000.0 * units.Pa,
+    )
+    assert_allclose(q_res[0].to("J/kg").m, ml_cape, rtol=1e-10, atol=1e-10)
+    assert_allclose(q_res[1].to("J/kg").m, ml_cin, rtol=1e-10, atol=1e-10)
+
+    # 3D grid with 1D pressure and xarray spatial metadata
+    lat = np.array([15.0, 25.0])
+    lon = np.array([100.0, 110.0, 120.0])
+    t3 = np.broadcast_to(t[:, None, None], (len(p), 2, 3)).copy()
+    td3 = np.broadcast_to(td[:, None, None], (len(p), 2, 3)).copy()
+    t3_xr = xr.DataArray(
+        t3, dims=["level", "lat", "lon"], coords={"level": p, "lat": lat, "lon": lon}
+    )
+    td3_xr = xr.DataArray(td3, dims=["level", "lat", "lon"])
+    grid_res = cape_package.calculate_mixed_layer_cape_cin(p, t3_xr, td3_xr)
+    assert isinstance(grid_res[0], xr.DataArray)
+    assert grid_res[0].dims == ("lat", "lon")
+    assert_allclose(grid_res[0].values, np.full((2, 3), ml_cape), rtol=1e-12)
+    assert_allclose(grid_res[1].values, np.full((2, 3), ml_cin), rtol=1e-12)
