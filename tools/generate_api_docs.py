@@ -22,8 +22,9 @@ import json
 import pathlib
 import re
 import sys
+import types
 from dataclasses import dataclass
-from typing import Any, Union, get_args, get_origin
+from typing import Any, ForwardRef, Union, get_args, get_origin
 
 sys.dont_write_bytecode = True
 
@@ -501,24 +502,9 @@ def parse_docstring(doc: str) -> ParsedDocstring:
     return ParsedDocstring(summary=summary, params=(), returns="")
 
 
-def _format_annotation(ann: Any) -> str:
-    """Format a Python type annotation into a deterministic, concise string."""
-    if ann is inspect.Parameter.empty:
-        return ""
-    if ann is type(None):
-        return "None"
-    if isinstance(ann, str):
-        return ann.strip()
-    if get_origin(ann) is Union:
-        return " | ".join(_format_annotation(arg) for arg in get_args(ann))
-    if hasattr(ann, "__name__") and getattr(ann, "__module__", "") in (
-        "builtins",
-        "numpy",
-        "xarray.core.dataarray",
-        "xarray.core.dataset",
-    ):
-        return str(ann.__name__)
-    rendered = inspect.formatannotation(ann)
+def _clean_annotation_text(rendered: str) -> str:
+    """Normalize module prefixes and typing wrappers in formatted annotations."""
+    rendered = rendered.strip()
     rendered = rendered.replace("typing.", "")
     rendered = rendered.replace("numpy.ndarray", "ndarray")
     rendered = rendered.replace("numpy._typing._array_like._SupportsArray", "ArrayLike")
@@ -529,11 +515,44 @@ def _format_annotation(ann: Any) -> str:
     return rendered
 
 
+def _format_annotation(ann: Any) -> str:
+    """Format a Python type annotation into a deterministic, concise string."""
+    if ann is inspect.Parameter.empty:
+        return ""
+    if ann is None or ann is type(None):
+        return "None"
+    if ann is Ellipsis:
+        return "..."
+    if isinstance(ann, str):
+        return ann.strip()
+    if isinstance(ann, ForwardRef):
+        return _clean_annotation_text(ann.__forward_arg__)
+    origin = get_origin(ann)
+    if origin in (Union, types.UnionType):
+        return " | ".join(_format_annotation(arg) for arg in get_args(ann))
+    if origin in (list, tuple, set, frozenset, dict):
+        args = get_args(ann)
+        if args:
+            inner = ", ".join(_format_annotation(arg) for arg in args)
+            return f"{origin.__name__}[{inner}]"
+        return str(origin.__name__)
+    if hasattr(ann, "__name__") and getattr(ann, "__module__", "") in (
+        "builtins",
+        "numpy",
+        "xarray.core.dataarray",
+        "xarray.core.dataset",
+    ):
+        return str(ann.__name__)
+    return _clean_annotation_text(inspect.formatannotation(ann))
+
+
 def _format_default(val: Any) -> str:
     """Format a parameter default value deterministically."""
     if val is inspect.Parameter.empty:
         return ""
-    return repr(val)
+    if type(val) is object:
+        return "<unset>"
+    return re.sub(r" at 0x[0-9a-fA-F]+>", ">", repr(val))
 
 
 def _format_signature(display_name: str, sig: inspect.Signature) -> str:

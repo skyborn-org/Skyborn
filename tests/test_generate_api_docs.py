@@ -7,7 +7,9 @@ import pathlib
 import re
 import sys
 from types import ModuleType
+from typing import ForwardRef, Optional, Union
 
+import numpy as np
 import pytest
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -77,6 +79,22 @@ def test_parse_docstring_handles_grouped_params_and_multi_item_returns() -> None
     assert "<li><code>lines</code>:" in returns_html
     assert "<li><code>arrows</code>:" in returns_html
     assert "`<code>" not in returns_html
+
+
+def test_format_annotation_normalizes_union_and_forward_ref_across_versions() -> None:
+    gen = _load_generator()
+    assert (
+        gen._format_annotation(Union[np.ndarray, ForwardRef("xr.DataArray")])
+        == "ndarray | DataArray"
+    )
+    assert gen._format_annotation(Optional[int]) == "int | None"
+    assert gen._format_annotation(int | None) == "int | None"
+    assert gen._format_annotation(list[Union[int, str]]) == "list[int | str]"
+    assert gen._format_annotation(tuple[Union[float, None], ...]) == (
+        "tuple[float | None, ...]"
+    )
+    assert gen._format_default(object()) == "<unset>"
+    assert "0x" not in gen._format_default(object())
 
 
 def test_checked_in_api_html_matches_generator_and_passes_validation() -> None:
