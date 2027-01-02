@@ -682,7 +682,7 @@ class TestGeostrophicWindFunction:
         assert "description" in result.attrs
         assert "longitude_cyclic" in result.attrs
         assert result.attrs["latitude_ordering"] == "south_to_north"
-        assert result.attrs["missing_value"] == -999.0
+        assert np.isnan(result.attrs["missing_value"])
         assert "method" in result.attrs
         assert "software" in result.attrs
         assert "equations" in result.attrs
@@ -718,10 +718,12 @@ class TestGeostrophicWindClass:
 
         gw = GeostrophicWind(self.z)
 
-        # Check that geostrophic_wind was called
-        mock_geostrophic_wind.assert_called_once_with(
-            self.z, missing_value=-999.0, keep_attrs=True
-        )
+        # Check that geostrophic_wind was called with default np.nan
+        mock_geostrophic_wind.assert_called_once()
+        call_args, call_kwargs = mock_geostrophic_wind.call_args
+        assert call_args == (self.z,)
+        assert np.isnan(call_kwargs["missing_value"])
+        assert call_kwargs["keep_attrs"] is True
 
         # Check properties
         assert isinstance(gw.geopotential_height, xr.DataArray)
@@ -801,6 +803,31 @@ class TestGeostrophicWindClass:
         # Check that missing values are properly handled
         expected_speed = np.array([[5.0, -999.0], [-999.0, 5.0]])
         np.testing.assert_array_equal(speed.values, expected_speed)
+
+    @patch("skyborn.calc.geostrophic.xarray.geostrophic_wind")
+    def test_speed_with_default_nan_missing_values(self, mock_geostrophic_wind):
+        """Test speed calculation masks NaN cells accurately when missing_value is np.nan."""
+        mock_ug = xr.DataArray(
+            np.array([[3.0, np.nan], [0.0, 4.0]]), dims=["lat", "lon"]
+        )
+        mock_vg = xr.DataArray(
+            np.array([[4.0, 5.0], [np.nan, 3.0]]), dims=["lat", "lon"]
+        )
+        mock_geostrophic_wind.return_value = xr.Dataset({"ug": mock_ug, "vg": mock_vg})
+
+        z_small = xr.DataArray(
+            np.random.rand(2, 2),
+            dims=["lat", "lon"],
+            coords={"lat": [-45, 45], "lon": [0, 180]},
+        )
+
+        gw = GeostrophicWind(z_small)
+        speed = gw.speed()
+
+        assert np.isclose(speed.values[0, 0], 5.0)
+        assert np.isnan(speed.values[0, 1])
+        assert np.isnan(speed.values[1, 0])
+        assert np.isclose(speed.values[1, 1], 5.0)
 
     @patch("skyborn.calc.geostrophic.xarray.geostrophic_wind")
     def test_custom_parameters(self, mock_geostrophic_wind):
@@ -1270,3 +1297,59 @@ class TestGeostrophicXarrayUnmockedRegression:
             rtol=1e-12,
             atol=1e-12,
         )
+
+    def test_global_grid_defaults_to_nan_and_explicit_sentinel_normalizes_nan(
+        self, monkeypatch
+    ):
+        """Global grid with poles, equator, and NaN returns NaN by default and -999.0 when requested."""
+        monkeypatch.setitem(
+            sys.modules,
+            "geostrophicwind",
+            geostrophic_xarray_module.interface._geostrophic_module,
+        )
+        lat = np.linspace(-90.0, 90.0, 19, dtype=np.float64)
+        lon = np.linspace(0.0, 350.0, 36, dtype=np.float64)
+        lon_rad = np.deg2rad(lon)[None, :]
+        lat_rad = np.deg2rad(lat)[:, None]
+        z_vals = 5500.0 + 200.0 * np.sin(lat_rad) + 30.0 * np.cos(2.0 * lon_rad)
+        z_vals[4, 10] = np.nan
+
+        z_da = xr.DataArray(
+            z_vals,
+            dims=("lat", "lon"),
+            coords={"lat": lat, "lon": lon},
+            attrs={"units": "m"},
+        )
+
+        # Default behavior: NaN at poles, equator, and input NaN; zero -999.0 values
+        res_nan = geostrophic_wind(z_da)
+        assert np.isnan(res_nan.attrs["missing_value"])
+        assert not np.any(res_nan.ug.values == -999.0)
+        assert not np.any(res_nan.vg.values == -999.0)
+        assert np.all(np.isnan(res_nan.ug.sel(lat=-90.0).values))
+        assert np.all(np.isnan(res_nan.ug.sel(lat=0.0).values))
+        assert np.all(np.isnan(res_nan.ug.sel(lat=90.0).values))
+        # Central differences propagate input NaN at (4, 10) to ug neighbors (3, 10)/(5, 10) and vg neighbors (4, 9)/(4, 11)
+        assert np.isnan(res_nan.ug.values[3, 10])
+        assert np.isnan(res_nan.ug.values[5, 10])
+        assert np.isnan(res_nan.vg.values[4, 9])
+        assert np.isnan(res_nan.vg.values[4, 11])
+        assert np.isfinite(float(res_nan.ug.mean()))
+
+        # GeostrophicWind.speed() with default np.nan matches missing mask
+        gw = GeostrophicWind(z_da)
+        speed = gw.speed()
+        expected_missing = np.isnan(res_nan.ug.values) | np.isnan(res_nan.vg.values)
+        np.testing.assert_array_equal(np.isnan(speed.values), expected_missing)
+        assert not np.any(speed.values == -999.0)
+
+        # Explicit finite sentinel: input NaNs converted to -999.0, no mixed NaN outputs
+        res_sentinel = geostrophic_wind(z_da, missing_value=-999.0)
+        assert res_sentinel.attrs["missing_value"] == -999.0
+        assert not np.any(np.isnan(res_sentinel.ug.values))
+        assert not np.any(np.isnan(res_sentinel.vg.values))
+        assert np.all(res_sentinel.ug.sel(lat=-90.0).values == -999.0)
+        assert np.all(res_sentinel.ug.sel(lat=0.0).values == -999.0)
+        assert np.all(res_sentinel.ug.sel(lat=90.0).values == -999.0)
+        assert res_sentinel.ug.values[3, 10] == -999.0
+        assert res_sentinel.vg.values[4, 9] == -999.0

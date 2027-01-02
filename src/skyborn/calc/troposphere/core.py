@@ -86,9 +86,24 @@ def _extract_array_filling_masked(
     if ma.isMaskedArray(values):
         arr = ma.asarray(values, dtype=dtype) if dtype is not None else values
         if ma.is_masked(arr):
-            return np.asarray(ma.filled(arr, missing_value))
-        return np.asarray(arr.data)
-    return np.asarray(values, dtype=dtype) if dtype is not None else np.asarray(values)
+            if not np.isfinite(missing_value) and not np.issubdtype(
+                arr.dtype, np.floating
+            ):
+                arr = ma.asarray(arr, dtype=np.float64)
+            arr = np.asarray(ma.filled(arr, missing_value))
+        else:
+            arr = np.asarray(arr.data)
+    else:
+        arr = (
+            np.asarray(values, dtype=dtype) if dtype is not None else np.asarray(values)
+        )
+    if (
+        np.isfinite(missing_value)
+        and np.issubdtype(arr.dtype, np.floating)
+        and np.isnan(arr).any()
+    ):
+        arr = np.where(np.isnan(arr), arr.dtype.type(missing_value), arr)
+    return arr
 
 
 def _order_dims_for_fortran(
@@ -227,7 +242,7 @@ def trop_wmo(
     timedim: int | str | None = None,
     pressure_unit: str = "hPa",
     lapse_criterion: float = 2.0,
-    missing_value: float = -999.0,
+    missing_value: float = _UNSET,
     check_pressure_order: bool = True,
     *,
     keep_attrs: Any = _UNSET,
@@ -265,8 +280,8 @@ def trop_wmo(
         ``'hPa'``, ``'mb'``, ``'millibar'`` (punit=0) or ``'Pa'``, ``'pascal'`` (punit=1).
     lapse_criterion : float, default 2.0
         WMO lapse rate criterion [K/km] for tropopause definition
-    missing_value : float, default -999.0
-        Value to use for missing data
+    missing_value : float, optional
+        Value to use for missing data (default: -999.0 for NumPy arrays, np.nan for xarray.DataArray)
     check_pressure_order : bool, default True
         Whether to check and enforce ascending pressure order along the level dimension
 
@@ -308,6 +323,7 @@ def trop_wmo(
     - The underlying algorithm follows the WMO (1957) tropopause definition.
     """
     if is_xarray_dataarray(temperature):
+        resolved_missing = np.nan if missing_value is _UNSET else missing_value
         resolved_keep_attrs = True if keep_attrs is _UNSET else bool(keep_attrs)
         resolved_auto_sort = (
             check_pressure_order
@@ -325,7 +341,7 @@ def trop_wmo(
             timedim=timedim,
             pressure_unit=pressure_unit,
             lapse_criterion=lapse_criterion,
-            missing_value=missing_value,
+            missing_value=resolved_missing,
             keep_attrs=resolved_keep_attrs,
             auto_sort_levels=resolved_auto_sort,
         )
@@ -356,6 +372,8 @@ def trop_wmo(
         raise TypeError(
             "Dimension indices (xdim, ydim, levdim, timedim) must be integers for NumPy arrays."
         )
+
+    missing_value = -999.0 if missing_value is _UNSET else missing_value
 
     punit = _parse_pressure_unit(pressure_unit)
 

@@ -1195,3 +1195,25 @@ class TestTropWmoUnmockedUnitAndPressureValidation:
 
         with pytest.raises(ValueError, match="pressure must be a 1D array"):
             trop_wmo(temp_3d, pres_3d, xdim=2, ydim=1, levdim=0)
+
+    def test_numpy_preserves_minus_999_default_and_normalizes_nan_for_finite_sentinel(
+        self,
+    ):
+        """NumPy trop_wmo and trop_wmo_profile preserve -999.0 default and normalize input NaN."""
+        temp_1d, pres_hpa = self._sample_profile()
+        temp_3d = np.broadcast_to(temp_1d[:, None, None], (len(pres_hpa), 2, 2)).copy()
+        temp_3d[:, 0, 1] = np.nan
+
+        res = trop_wmo(temp_3d, pres_hpa, xdim=2, ydim=1, levdim=0)
+        assert not res["success"][0, 1]
+        assert res["pressure"][0, 1] == -999.0
+        assert res["height"][0, 1] == -999.0
+        assert res["lapse_rate"][0, 1] == -999.0
+        assert not np.any(np.isnan(res["pressure"]))
+
+        nan_1d = np.full_like(temp_1d, np.nan)
+        res_1d = trop_wmo_profile(nan_1d, pres_hpa)
+        assert not res_1d["success"]
+        assert res_1d["pressure"] == -999.0
+        assert res_1d["height"] == -999.0
+        assert res_1d["lapse_rate"] == -999.0

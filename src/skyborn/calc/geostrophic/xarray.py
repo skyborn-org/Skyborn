@@ -156,7 +156,7 @@ def _create_dim_order_string(data_array: DataArray, xdim: int, ydim: int) -> str
 
 def geostrophic_wind(
     z: DataArray,
-    missing_value: float = -999.0,
+    missing_value: float = np.nan,
     keep_attrs: bool = True,
 ) -> xr.Dataset:
     """
@@ -172,7 +172,7 @@ def geostrophic_wind(
         Geopotential height data [gpm]. Can be 2D, 3D, or 4D.
         Must contain longitude and latitude dimensions with coordinate information.
     missing_value : float, optional
-        Missing value identifier (default: -999.0)
+        Missing value identifier (default: np.nan)
     keep_attrs : bool, optional
         Preserve input DataArray attributes in output (default: True)
 
@@ -255,9 +255,16 @@ def geostrophic_wind(
 
     # Extract numpy array, preserving sentinel missing_value entries if converted
     z_data = np.asarray(z_norm.value.values)
-    if z_norm.was_converted and np.isfinite(missing_value):
-        raw_vals = np.asarray(z.data.magnitude if is_pint_backed(z) else z.values)
-        z_data = np.where(raw_vals == missing_value, missing_value, z_data)
+    if np.isfinite(missing_value):
+        if z_norm.was_converted:
+            raw_vals = np.asarray(z.data.magnitude if is_pint_backed(z) else z.values)
+            z_data = np.where(
+                raw_vals == missing_value, z_data.dtype.type(missing_value), z_data
+            )
+        if np.issubdtype(z_data.dtype, np.floating) and np.isnan(z_data).any():
+            z_data = np.where(
+                np.isnan(z_data), z_data.dtype.type(missing_value), z_data
+            )
 
     # Call the core geostrophic calculation function
     ug_data, vg_data = interface.geostrophic_wind(
@@ -338,7 +345,7 @@ class GeostrophicWind:
         Geopotential height data [gpm]. Must contain longitude and latitude
         dimensions with appropriate coordinate information.
     missing_value : float, optional
-        Missing value identifier (default: -999.0)
+        Missing value identifier (default: np.nan)
     keep_attrs : bool, optional
         Preserve input DataArray attributes in output (default: True)
 
@@ -379,7 +386,7 @@ class GeostrophicWind:
     def __init__(
         self,
         z: DataArray,
-        missing_value: float = -999.0,
+        missing_value: float = np.nan,
         keep_attrs: bool = True,
     ):
         """Initialize GeostrophicWind with xarray DataArray."""
@@ -449,16 +456,21 @@ class GeostrophicWind:
             ug_work, vg_work = ug, vg
 
         # Handle missing values properly
-        ug_valid = ug_work.where(ug_work != self._missing_value, 0)
-        vg_valid = vg_work.where(vg_work != self._missing_value, 0)
+        if np.isnan(self._missing_value):
+            ug_missing = np.isnan(ug_work)
+            vg_missing = np.isnan(vg_work)
+        else:
+            ug_missing = ug_work == self._missing_value
+            vg_missing = vg_work == self._missing_value
+
+        ug_valid = ug_work.where(~ug_missing, 0)
+        vg_valid = vg_work.where(~vg_missing, 0)
 
         # Calculate speed
         speed = np.hypot(ug_valid, vg_valid)
 
         # Restore missing values where either component was missing
-        missing_mask = (ug_work == self._missing_value) | (
-            vg_work == self._missing_value
-        )
+        missing_mask = ug_missing | vg_missing
         speed = speed.where(~missing_mask, self._missing_value)
 
         # Set attributes
