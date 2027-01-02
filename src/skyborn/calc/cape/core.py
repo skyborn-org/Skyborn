@@ -32,6 +32,12 @@ import numpy as np
 import xarray as xr
 
 from skyborn._units import attach_pint_units, normalize_input, normalize_scalar
+from skyborn.calc._convective_helpers import (
+    _as_grid_float_array,
+    _as_numpy,
+    _pack_if_noncontiguous,
+    _wrap_xarray_result,
+)
 
 __all__ = [
     "calculate_cape_cin",
@@ -65,11 +71,6 @@ _MUP_RESULT_ATTRS = (
 )
 
 
-def _as_numpy(values):
-    """Extract a NumPy array from xarray-like or array-like inputs."""
-    return getattr(values, "values", values)
-
-
 def _normalize_cape_inputs(pressure, temperature, dewpoint, depth=None):
     """Normalize CAPE/parcel inputs to canonical (hPa, degC, degC[, hPa])."""
     p_norm = normalize_input(pressure, "hPa", name="pressure")
@@ -80,58 +81,6 @@ def _normalize_cape_inputs(pressure, temperature, dewpoint, depth=None):
         return p_norm.value, t_norm.value, td_norm.value, any_pint
     depth_val, depth_pint = normalize_scalar(depth, "hPa", name="depth")
     return p_norm.value, t_norm.value, td_norm.value, depth_val, any_pint or depth_pint
-
-
-def _as_grid_float_array(values, *, allow_f32_broadcast: bool = False) -> np.ndarray:
-    """Convert input to float64, preserving float32 1D-broadcast views for Rust."""
-    arr = np.asarray(_as_numpy(values))
-    if (
-        allow_f32_broadcast
-        and arr.dtype == np.float32
-        and arr.ndim == 3
-        and arr.strides[1] == 0
-        and arr.strides[2] == 0
-    ):
-        return arr
-    if arr.dtype != np.float64:
-        arr = np.asarray(arr, dtype=np.float64)
-    return arr
-
-
-def _pack_if_noncontiguous(
-    arr: np.ndarray, *, allow_broadcast_1d: bool = False
-) -> np.ndarray:
-    """Keep C/F-contiguous and Broadcast1D views zero-copy; pack strided views."""
-    if arr.flags.c_contiguous or arr.flags.f_contiguous:
-        return arr
-    if (
-        allow_broadcast_1d
-        and arr.ndim == 3
-        and arr.strides[1] == 0
-        and arr.strides[2] == 0
-    ):
-        return arr
-    return np.ascontiguousarray(arr, dtype=np.float64)
-
-
-def _wrap_xarray_result(
-    pressure: xr.DataArray,
-    values: np.ndarray,
-    *,
-    attrs: dict[str, str] | None = None,
-) -> xr.DataArray:
-    """Preserve xarray metadata for a 2D CAPE result field."""
-    dims = list(pressure.dims[-2:])
-    coords = {}
-    for dim in dims:
-        if dim in pressure.coords:
-            coords[dim] = pressure.coords[dim]
-    return xr.DataArray(
-        values,
-        dims=dims or ["y", "x"],
-        coords=coords,
-        attrs=attrs or {"units": "J kg-1", "long_name": "CAPE/CIN"},
-    )
 
 
 def _wrap_xarray_3d(
