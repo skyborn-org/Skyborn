@@ -799,6 +799,65 @@ class TestTrendAnalysis:
         assert mock_trend.call_count == 3
         assert mock_uncertainty.call_count == 3
 
+    def test_calculate_uncertainty_rng_reproducible_and_preserves_global_state(
+        self, sample_trend_data
+    ):
+        """Passing rng should be reproducible and leave global np.random untouched."""
+        y, Cy, _ = sample_trend_data
+
+        np.random.seed(12345)
+        expected_global = np.random.random(5)
+
+        np.random.seed(12345)
+        ci_int_1 = calculate_uncertainty(y, Cy, alpha=0.05, nsamples=200, rng=99)
+        ci_int_2 = calculate_uncertainty(y, Cy, alpha=0.05, nsamples=200, rng=99)
+        ci_gen = calculate_uncertainty(
+            y, Cy, alpha=0.05, nsamples=200, rng=np.random.default_rng(99)
+        )
+        ci_other = calculate_uncertainty(y, Cy, alpha=0.05, nsamples=200, rng=100)
+        actual_global = np.random.random(5)
+
+        np.testing.assert_array_equal(ci_int_1, ci_int_2)
+        np.testing.assert_array_equal(ci_int_1, ci_gen)
+        assert not np.array_equal(ci_int_1, ci_other)
+        np.testing.assert_array_equal(actual_global, expected_global)
+
+    def test_all_trends_rng_and_uncertainty_options(self, sample_trend_data):
+        """all_trends should forward alpha/nsamples and share one normalized rng."""
+        y, Cy, _ = sample_trend_data
+        # Use identical series and covariances so repeated reseeding would produce
+        # identical confidence intervals across rows.
+        Xi = np.column_stack([y, y])
+        Cxi = np.array([Cy, Cy])
+
+        np.random.seed(54321)
+        expected_global = np.random.random(5)
+
+        np.random.seed(54321)
+        df_int_1 = all_trends(y, Xi, Cy, Cxi, alpha=0.1, nsamples=250, rng=77)
+        df_int_2 = all_trends(y, Xi, Cy, Cxi, alpha=0.1, nsamples=250, rng=77)
+        df_gen = all_trends(
+            y, Xi, Cy, Cxi, alpha=0.1, nsamples=250, rng=np.random.default_rng(77)
+        )
+        df_wide = all_trends(y, Xi, Cy, Cxi, alpha=0.01, nsamples=250, rng=77)
+        actual_global = np.random.random(5)
+
+        pd.testing.assert_frame_equal(df_int_1, df_int_2)
+        pd.testing.assert_frame_equal(df_int_1, df_gen)
+        np.testing.assert_array_equal(actual_global, expected_global)
+
+        # Each row should draw independently from the shared generator.
+        obs_bounds = df_int_1.loc[0, ["trend_min", "trend_max"]].to_numpy(dtype=float)
+        f1_bounds = df_int_1.loc[1, ["trend_min", "trend_max"]].to_numpy(dtype=float)
+        f2_bounds = df_int_1.loc[2, ["trend_min", "trend_max"]].to_numpy(dtype=float)
+        assert not np.array_equal(obs_bounds, f1_bounds)
+        assert not np.array_equal(f1_bounds, f2_bounds)
+
+        # Smaller alpha should produce wider intervals.
+        narrow_widths = df_int_1["trend_max"] - df_int_1["trend_min"]
+        wide_widths = df_wide["trend_max"] - df_wide["trend_min"]
+        assert (wide_widths > narrow_widths).all()
+
 
 class TestUtilityFunctions:
     """Test utility functions."""
