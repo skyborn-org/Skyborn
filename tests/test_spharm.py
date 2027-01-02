@@ -2022,6 +2022,23 @@ class TestSpharmtAdditionalCoverage:
             spharm_mod.specintrp(45.0, dataspec, legfuncs)
 
 
+def test_spharm_exports_worker_controls():
+    import skyborn.spharm as spharm_pkg
+    from skyborn.spharm import get_workers, set_workers
+
+    assert "get_workers" in spharm_pkg.__all__
+    assert "set_workers" in spharm_pkg.__all__
+    assert spharm_pkg.get_workers is get_workers
+    assert spharm_pkg.set_workers is set_workers
+
+    default_n = get_workers()
+    scope = set_workers(1)
+    with scope as active:
+        assert active == 1
+        assert get_workers() == 1
+    assert get_workers() == default_n
+
+
 if __name__ == "__main__":
     # Run tests
     pytest.main([__file__, "-v"])

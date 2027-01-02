@@ -13,11 +13,12 @@ if TYPE_CHECKING:
         GridFillPlan,
         ReducedGaussianSpharmt,
         ReducedGaussianTransform,
-        SpherepackError,
         Spharmt,
         SpharmTransform,
+        SpherepackError,
         ValidationError,
         gaussian_lats_wts,
+        get_workers,
         getgeodesicpts,
         getspecindx,
         gridfill,
@@ -26,6 +27,7 @@ if TYPE_CHECKING:
         lap,
         legendre,
         regrid,
+        set_workers,
         specintrp,
     )
 
@@ -46,6 +48,8 @@ _skybornspharm = import_companion_module(
 __author__ = getattr(_skybornspharm, "__author__", "Qianye Su")
 __license__ = getattr(_skybornspharm, "__license__", "BSD-3-Clause")
 __all__ = [
+    "get_workers",
+    "set_workers",
     "Spharmt",
     "SpharmTransform",
     "SpherepackError",

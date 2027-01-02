@@ -39,8 +39,14 @@ def _sample_xr_uv_regular(
 
 
 def test_py_typed_and_static_spharm_exports() -> None:
+    from skyborn.spharm import get_workers, set_workers
+
     pkg_dir = pathlib.Path(skyborn.__file__).resolve().parent
     assert (pkg_dir / "py.typed").is_file()
+    assert "get_workers" in spharm_pkg.__all__
+    assert "set_workers" in spharm_pkg.__all__
+    assert callable(get_workers)
+    assert callable(set_workers)
     assert "Spharmt" in spharm_pkg.__all__
     assert "ReducedGaussianSpharmt" in spharm_pkg.__all__
     assert "SpherepackError" in spharm_pkg.__all__
