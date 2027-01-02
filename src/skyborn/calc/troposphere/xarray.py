@@ -39,6 +39,7 @@ import numpy as np
 import numpy.ma as ma
 import xarray as xr
 
+from .._xarray_coords import detect_axis_indices
 from . import core
 
 logger = logging.getLogger(__name__)
@@ -77,60 +78,7 @@ def _detect_atmospheric_dimensions(
         If level dimension cannot be identified
     """
     dims = data_array.dims
-
-    # Common dimension name patterns
-    lon_names = {
-        "lon",
-        "longitude",
-        "x",
-        "X",
-        "LON",
-        "XLON",
-        "LONS",
-        "LONG",
-        "LONGITUDE",
-    }
-    lat_names = {"lat", "latitude", "y", "Y", "LAT", "YLAT", "LATS", "LATI", "LATITUDE"}
-    lev_names = {
-        "level",
-        "lev",
-        "plev",
-        "pressure",
-        "pressure_level",
-        "z",
-        "Z",
-        "LEV",
-        "PRES",
-        "LEVEL",
-        "PLEVEL",
-        "PRES_LEVEL",
-        "HEIGHT",
-        "height",
-        "altitude",
-        "ALTITUDE",
-        "depth",
-        "DEPTH",
-        "isobaric",
-        "ISOBARIC",
-        "model_level",
-        "PRESSURE_LEVEL",
-        "PRESSURE",
-    }
-    time_names = {"time", "t", "year", "month", "yr", "mn", "season"}
-
-    xdim = ydim = levdim = timedim = None
-
-    for i, dim_name in enumerate(dims):
-        dim_lower = dim_name.lower()
-
-        if any(name in dim_lower for name in lon_names):
-            xdim = i
-        elif any(name in dim_lower for name in lat_names):
-            ydim = i
-        elif any(name in dim_lower for name in lev_names):
-            levdim = i
-        elif dim_lower in time_names:
-            timedim = i
+    xdim, ydim, levdim, timedim = detect_axis_indices(data_array)
 
     # Level dimension is required
     if levdim is None:
@@ -315,7 +263,7 @@ def trop_wmo(
     -----
     - This function is optimized for **ISOBARIC data** (constant pressure levels).
     - For model level data, first interpolate to pressure levels before using this function.
-    - Requires compiled Fortran extensions. Install with: pip install skyborn[fortran]
+    - Requires the compiled `skyborn-backend` wheel (`pip install skyborn-backend`).
     - The underlying algorithm follows the WMO (1957) tropopause definition.
 
     The function automatically:
@@ -338,6 +286,9 @@ def trop_wmo(
         raise TypeError(
             f"pressure must be xarray.DataArray or None, got {type(pressure).__name__}"
         )
+
+    # Validate pressure_unit early
+    core._parse_pressure_unit(pressure_unit)
 
     # Generate pressure from temperature level coordinate if not provided
     if pressure is None:

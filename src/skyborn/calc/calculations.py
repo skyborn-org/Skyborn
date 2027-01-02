@@ -89,7 +89,7 @@ def linear_regression(
 ) -> tuple[np.ndarray, np.ndarray]:
     """
     Perform linear regression between a 3D data array and a predictor sequence.
-    Handles both numpy arrays and xarray DataArrays with NaN handling.
+    Handles both numpy arrays and xarray DataArrays with pairwise NaN masking.
 
     Parameters
     ----------
@@ -105,12 +105,26 @@ def linear_regression(
     Tuple[np.ndarray, np.ndarray]
         A tuple containing:
         - regression_coefficients: The slope of the regression line with shape (dim1, dim2)
-        - p_values: The p-values of the regression with shape (dim1, dim2)
+        - p_values: The two-sided t-test p-values of the regression with shape (dim1, dim2)
 
     Raises
     ------
     ValueError
-        If the number of samples in data doesn't match the length of the predictor.
+        If the number of samples in data doesn't match the length of the predictor,
+        or if input dimensions are invalid.
+
+    Notes
+    -----
+    When NaN values are present in ``data`` or ``predictor``, invalid
+    ``(data, predictor)`` pairs are masked out per grid point without imputing
+    zeros. Grid points with fewer than 3 valid pairs or zero predictor variance
+    over their valid pairs return ``NaN`` for both slope and p-value.
+
+    .. versionchanged::
+        Previously, ``NaN`` entries in ``predictor`` were replaced with ``0.0``
+        and grid points with any ``NaN`` time step returned ``NaN``. Grid points
+        with partial ``NaN`` coverage and at least 3 valid pairs now return
+        unbiased OLS estimates.
     """
     # Extract numpy arrays regardless of input type without mutating caller buffers
     data_arr = np.asarray(getattr(data, "values", data), dtype=np.float64)
@@ -130,29 +144,145 @@ def linear_regression(
 
     n_samples, dim1, dim2 = data_arr.shape
     nan_mask_predictor = np.isnan(predictor_arr)
-    pred_work = (
-        np.where(nan_mask_predictor, 0.0, predictor_arr)
-        if np.any(nan_mask_predictor)
-        else predictor_arr
+    nan_mask_data = np.isnan(data_arr)
+    has_predictor_nan = bool(np.any(nan_mask_predictor))
+    has_data_nan = bool(np.any(nan_mask_data))
+
+    # Fast path for clean inputs without NaNs
+    if not has_predictor_nan and not has_data_nan:
+        data_flat = data_arr.reshape((n_samples, dim1 * dim2))
+        slopes_flat, p_flat = _ols_1d_batch(data_flat, predictor_arr)
+        return slopes_flat.reshape((dim1, dim2)), p_flat.reshape((dim1, dim2))
+
+    # Predictor-only NaNs: drop invalid time steps and run vectorized batch OLS
+    if not has_data_nan:
+        valid_steps = ~nan_mask_predictor
+        n_valid_steps = int(np.sum(valid_steps))
+        if n_valid_steps < 3:
+            return (
+                np.full((dim1, dim2), np.nan, dtype=np.float64),
+                np.full((dim1, dim2), np.nan, dtype=np.float64),
+            )
+        pred_valid = predictor_arr[valid_steps]
+        dx = pred_valid - np.mean(pred_valid)
+        if float(np.dot(dx, dx)) == 0.0:
+            return (
+                np.full((dim1, dim2), np.nan, dtype=np.float64),
+                np.full((dim1, dim2), np.nan, dtype=np.float64),
+            )
+        data_valid = data_arr[valid_steps].reshape((n_valid_steps, dim1 * dim2))
+        slopes_flat, p_flat = _ols_1d_batch(data_valid, pred_valid)
+        return slopes_flat.reshape((dim1, dim2)), p_flat.reshape((dim1, dim2))
+
+    # Data contains NaNs (with or without predictor NaNs): pairwise masking per grid point
+    n_pts = dim1 * dim2
+    slopes = np.full(n_pts, np.nan, dtype=np.float64)
+    p_values = np.full(n_pts, np.nan, dtype=np.float64)
+
+    if has_predictor_nan:
+        valid_steps = ~nan_mask_predictor
+        n_t = int(np.sum(valid_steps))
+        if n_t < 3:
+            return slopes.reshape((dim1, dim2)), p_values.reshape((dim1, dim2))
+        x = predictor_arr[valid_steps]
+        y_raw = data_arr[valid_steps].reshape((n_t, n_pts))
+        valid = ~nan_mask_data[valid_steps].reshape((n_t, n_pts))
+    else:
+        n_t = n_samples
+        if n_t < 3:
+            return slopes.reshape((dim1, dim2)), p_values.reshape((dim1, dim2))
+        x = predictor_arr
+        y_raw = data_arr.reshape((n_t, n_pts))
+        valid = ~nan_mask_data.reshape((n_t, n_pts))
+
+    valid_counts = np.sum(valid, axis=0)
+    sufficient = valid_counts >= 3
+    if not np.any(sufficient):
+        return slopes.reshape((dim1, dim2)), p_values.reshape((dim1, dim2))
+
+    valid_s = valid[:, sufficient]
+    counts_s = valid_counts[sufficient].astype(np.float64)
+    y_s = np.where(valid_s, y_raw[:, sufficient], 0.0)
+    x_col = x[:, np.newaxis]
+
+    x_mean = np.sum(np.where(valid_s, x_col, 0.0), axis=0) / counts_s
+    y_mean = np.sum(y_s, axis=0) / counts_s
+
+    dx = np.where(valid_s, x_col - x_mean[np.newaxis, :], 0.0)
+    dy = np.where(valid_s, y_s - y_mean[np.newaxis, :], 0.0)
+
+    ss_x = np.einsum("ij,ij->j", dx, dx)
+    ss_y = np.einsum("ij,ij->j", dy, dy)
+    cov_xy = np.einsum("ij,ij->j", dx, dy)
+
+    nonzero_x = ss_x > 0.0
+    if np.any(nonzero_x):
+        slopes_s = np.full(counts_s.shape, np.nan, dtype=np.float64)
+        p_s = np.full(counts_s.shape, np.nan, dtype=np.float64)
+
+        ss_x_nz = ss_x[nonzero_x]
+        ss_y_nz = ss_y[nonzero_x]
+        cov_nz = cov_xy[nonzero_x]
+
+        slopes_s[nonzero_x] = cov_nz / ss_x_nz
+
+        r2 = np.zeros(ss_x_nz.shape, dtype=np.float64)
+        nonzero_y = ss_y_nz > 0.0
+        r2[nonzero_y] = np.clip(
+            (cov_nz[nonzero_y] ** 2) / (ss_x_nz[nonzero_y] * ss_y_nz[nonzero_y]),
+            0.0,
+            1.0,
+        )
+
+        from scipy.special import betainc
+
+        p_s[nonzero_x] = betainc(0.5 * (counts_s[nonzero_x] - 2.0), 0.5, 1.0 - r2)
+
+        slopes[sufficient] = slopes_s
+        p_values[sufficient] = p_s
+
+    return slopes.reshape((dim1, dim2)), p_values.reshape((dim1, dim2))
+
+
+_SPATIAL_CORR_CHUNK_SIZE = 4096
+
+
+def _iter_spatial_chunks(
+    data: np.ndarray,
+    valid_pred_mask: np.ndarray | None,
+    chunk_size: int,
+):
+    """Yield (start, end, chunk_2d) slices over flattened spatial cells without full copies."""
+    n_time, n_lat, n_lon = data.shape
+    n_pts = n_lat * n_lon
+    n_t = (
+        int(np.count_nonzero(valid_pred_mask))
+        if valid_pred_mask is not None
+        else n_time
     )
 
-    nan_mask_data = np.isnan(data_arr)
-    if np.any(nan_mask_data):
-        valid_gridpoints = ~np.any(nan_mask_data, axis=0)
-        regression_coef = np.full((dim1, dim2), np.nan, dtype=np.float64)
-        p_values = np.full((dim1, dim2), np.nan, dtype=np.float64)
-        if np.any(valid_gridpoints):
-            data_valid = data_arr.reshape((n_samples, dim1 * dim2))[
-                :, valid_gridpoints.ravel()
-            ]
-            slopes_valid, p_valid = _ols_1d_batch(data_valid, pred_work)
-            regression_coef[valid_gridpoints] = slopes_valid
-            p_values[valid_gridpoints] = p_valid
-        return regression_coef, p_values
-
-    data_flat = data_arr.reshape((n_samples, dim1 * dim2))
-    slopes_flat, p_flat = _ols_1d_batch(data_flat, pred_work)
-    return slopes_flat.reshape((dim1, dim2)), p_flat.reshape((dim1, dim2))
+    can_view_flat = (
+        n_lat <= 1 or n_lon <= 1 or data.strides[1] == n_lon * data.strides[2]
+    )
+    if can_view_flat:
+        data_flat = data.reshape((n_time, n_pts))
+        for start in range(0, n_pts, chunk_size):
+            end = min(start + chunk_size, n_pts)
+            if valid_pred_mask is not None:
+                yield start, end, data_flat[valid_pred_mask, start:end]
+            else:
+                yield start, end, data_flat[:, start:end]
+    else:
+        lat_step = max(1, chunk_size // max(n_lon, 1))
+        for lat_start in range(0, n_lat, lat_step):
+            lat_end = min(lat_start + lat_step, n_lat)
+            start = lat_start * n_lon
+            end = lat_end * n_lon
+            if valid_pred_mask is not None:
+                sub = data[valid_pred_mask, lat_start:lat_end, :]
+            else:
+                sub = data[:, lat_start:lat_end, :]
+            yield start, end, sub.reshape((n_t, end - start))
 
 
 def spatial_correlation(
@@ -193,168 +323,137 @@ def spatial_correlation(
             f"length of predictor ({len(predictor)})"
         )
 
-    # Check for NaN values
-    has_nan = np.any(np.isnan(data)) or np.any(np.isnan(predictor))
+    n_time, n_lat, n_lon = data.shape
+    n_pts = n_lat * n_lon
+    correlation_coef = np.full(n_pts, np.nan, dtype=np.float64)
+    p_values = np.full(n_pts, np.nan, dtype=np.float64)
 
-    if has_nan:
-        # Optimize np.nan access - 33% faster than repeated np.nan lookups
-        undef = np.nan
-
-        # Handle NaN case: record locations and replace with 0 in-place
-        nan_mask_data = np.isnan(data)
-        nan_mask_predictor = np.isnan(predictor)
-
-        # Make copies to avoid modifying original data
-        data_work = data.copy()
-        predictor_work = predictor.copy()
-
-        # Replace NaN with 0 in working arrays
-        data_work[nan_mask_data] = 0
-        predictor_work[nan_mask_predictor] = 0
-
-        # Get dimensions
-        n_time, n_lat, n_lon = data_work.shape
-
-        # Reshape for vectorized operations
-        data_flat = data_work.reshape((n_time, n_lat * n_lon))
-
-        # Calculate means (only for valid data points)
-        # Create mask for valid data at each grid point
-        valid_data_mask = ~nan_mask_data
-        valid_predictor_mask = ~nan_mask_predictor
-
-        # Calculate valid counts for each grid point
-        valid_counts = np.sum(
-            valid_data_mask & valid_predictor_mask[:, np.newaxis, np.newaxis], axis=0
+    if n_pts == 0:
+        return (
+            correlation_coef.reshape((n_lat, n_lon)),
+            p_values.reshape((n_lat, n_lon)),
         )
 
-        # Only calculate correlation where we have at least 3 valid pairs
-        sufficient_data = valid_counts >= 3
+    # Filter invalid predictor timestamps once before scanning spatial cells
+    pred_nan_mask = np.isnan(predictor)
+    has_pred_nan = bool(np.any(pred_nan_mask))
 
-        # For grid points with sufficient data, calculate means
-        pred_sum = np.sum(
-            predictor_work[:, np.newaxis, np.newaxis]
-            * (valid_data_mask & valid_predictor_mask[:, np.newaxis, np.newaxis]),
-            axis=0,
-        )
-        data_sum = np.sum(
-            data_work
-            * (valid_data_mask & valid_predictor_mask[:, np.newaxis, np.newaxis]),
-            axis=0,
-        )
-
-        # Avoid division by zero
-        pred_means = np.divide(
-            pred_sum, valid_counts, out=np.zeros_like(pred_sum), where=valid_counts > 0
-        )
-        data_means = np.divide(
-            data_sum, valid_counts, out=np.zeros_like(data_sum), where=valid_counts > 0
-        )
-
-        # Calculate correlation using vectorized operations
-        # Center the data (only for valid points)
-        valid_mask_3d = (
-            valid_data_mask & valid_predictor_mask[:, np.newaxis, np.newaxis]
-        )
-
-        pred_centered = (
-            predictor_work[:, np.newaxis, np.newaxis] - pred_means
-        ) * valid_mask_3d
-        data_centered = (data_work - data_means) * valid_mask_3d
-
-        # Vectorized correlation calculation
-        numerator = np.sum(pred_centered * data_centered, axis=0)
-        pred_ss = np.sum(pred_centered**2, axis=0)
-        data_ss = np.sum(data_centered**2, axis=0)
-
-        # Calculate correlation coefficients
-        correlation_coef = np.divide(
-            numerator,
-            np.sqrt(pred_ss * data_ss),
-            out=np.full((n_lat, n_lon), undef),
-            where=(pred_ss > 0) & (data_ss > 0) & sufficient_data,
-        )
-
-        # Calculate p-values for valid correlations
-        p_values = np.full((n_lat, n_lon), undef)
-        valid_r_mask = (
-            sufficient_data
-            & (pred_ss > 0)
-            & (data_ss > 0)
-            & (np.abs(correlation_coef) < 1.0)
-        )
-
-        if np.any(valid_r_mask):
-            r_valid = correlation_coef[valid_r_mask]
-            n_valid = valid_counts[valid_r_mask]
-            t_stat = r_valid * np.sqrt((n_valid - 2) / (1 - r_valid**2))
-            from scipy.stats import t
-
-            p_valid = 2 * (1 - t.cdf(np.abs(t_stat), n_valid - 2))
-            p_values[valid_r_mask] = p_valid
-
-        # Set p-value to 0 for perfect correlations
-        perfect_r_mask = (
-            sufficient_data
-            & (pred_ss > 0)
-            & (data_ss > 0)
-            & (np.abs(correlation_coef) >= 1.0)
-        )
-        p_values[perfect_r_mask] = 0.0
-
-        # Set results back to NaN where we don't have sufficient valid data
-        insufficient_mask = ~sufficient_data
-        correlation_coef[insufficient_mask] = undef
-        p_values[insufficient_mask] = undef
-
+    if has_pred_nan:
+        valid_pred_mask: np.ndarray | None = ~pred_nan_mask
+        if int(np.count_nonzero(valid_pred_mask)) < 3:
+            return (
+                correlation_coef.reshape((n_lat, n_lon)),
+                p_values.reshape((n_lat, n_lon)),
+            )
+        pred_valid = np.asarray(predictor[valid_pred_mask], dtype=np.float64)
     else:
-        # No NaN case: use highly optimized vectorized algorithm
-        n_time, n_lat, n_lon = data.shape
+        valid_pred_mask = None
+        if n_time < 3 and np.any(np.isnan(data)):
+            return (
+                correlation_coef.reshape((n_lat, n_lon)),
+                p_values.reshape((n_lat, n_lon)),
+            )
+        pred_valid = np.asarray(predictor, dtype=np.float64)
 
-        # Reshape for vectorized operations
-        data_flat = data.reshape((n_time, n_lat * n_lon))
-
-        # Calculate means
-        pred_mean = np.mean(predictor)
-        data_means = np.mean(data_flat, axis=0)
-
-        # Center the data
-        pred_centered = predictor - pred_mean
-        data_centered = data_flat - data_means[np.newaxis, :]
-
-        # Vectorized correlation calculation across all grid points
-        numerator = np.sum(pred_centered[:, np.newaxis] * data_centered, axis=0)
-        pred_ss = np.sum(pred_centered**2)
-        data_ss = np.sum(data_centered**2, axis=0)
-
-        # Avoid division by zero
-        valid_variance = (pred_ss > 0) & (data_ss > 0)
-        correlation_coef = np.full(n_lat * n_lon, np.nan)
-        correlation_coef[valid_variance] = numerator[valid_variance] / np.sqrt(
-            pred_ss * data_ss[valid_variance]
+    n_t = pred_valid.shape[0]
+    if n_t == 0:
+        return (
+            correlation_coef.reshape((n_lat, n_lon)),
+            p_values.reshape((n_lat, n_lon)),
         )
 
-        # Calculate p-values vectorized
-        p_values = np.full(n_lat * n_lon, np.nan)
-        r_valid = correlation_coef[valid_variance]
+    pred_centered_full = pred_valid - np.mean(pred_valid)
+    pred_ss_full = float(np.dot(pred_centered_full, pred_centered_full))
+    if pred_ss_full == 0.0:
+        return (
+            correlation_coef.reshape((n_lat, n_lon)),
+            p_values.reshape((n_lat, n_lon)),
+        )
 
-        # Only calculate p-values where correlation is valid and not perfect
-        calc_p = valid_variance & (np.abs(correlation_coef) < 1.0)
-        if np.any(calc_p):
-            r_calc = correlation_coef[calc_p]
-            t_stat = r_calc * np.sqrt((n_time - 2) / (1 - r_calc**2))
-            from scipy.stats import t
+    counts = np.full(n_pts, n_t, dtype=np.intp)
 
-            p_values[calc_p] = 2 * (1 - t.cdf(np.abs(t_stat), n_time - 2))
+    for start, end, chunk in _iter_spatial_chunks(
+        data, valid_pred_mask, _SPATIAL_CORR_CHUNK_SIZE
+    ):
+        nan_mask = np.isnan(chunk)
+        if np.any(nan_mask):
+            valid_mask = ~nan_mask
+            del nan_mask
+            valid_counts = np.count_nonzero(valid_mask, axis=0)
+            counts[start:end] = valid_counts
 
-        # Set p-value to 0 for perfect correlations
-        p_values[valid_variance & (np.abs(correlation_coef) >= 1.0)] = 0.0
+            if chunk.dtype == np.float64 and not np.shares_memory(chunk, data):
+                chunk_work = chunk
+            else:
+                chunk_work = np.array(chunk, dtype=np.float64, copy=True)
+            chunk_work[~valid_mask] = 0.0
 
-        # Reshape back to 2D
-        correlation_coef = correlation_coef.reshape((n_lat, n_lon))
-        p_values = p_values.reshape((n_lat, n_lon))
+            k = end - start
+            pred_sum = np.einsum("i,ij->j", pred_valid, valid_mask)
+            data_sum = np.sum(chunk_work, axis=0)
 
-    return correlation_coef, p_values
+            pred_means = np.divide(
+                pred_sum,
+                valid_counts,
+                out=np.zeros(k, dtype=np.float64),
+                where=valid_counts > 0,
+            )
+            data_means = np.divide(
+                data_sum,
+                valid_counts,
+                out=np.zeros(k, dtype=np.float64),
+                where=valid_counts > 0,
+            )
+
+            chunk_work -= data_means
+            chunk_work *= valid_mask
+
+            pred_centered = pred_valid[:, np.newaxis] - pred_means
+            pred_centered *= valid_mask
+
+            numerator = np.einsum("ij,ij->j", pred_centered, chunk_work)
+            pred_ss = np.einsum("ij,ij->j", pred_centered, pred_centered)
+            data_ss = np.einsum("ij,ij->j", chunk_work, chunk_work)
+
+            valid_var = (valid_counts >= 3) & (pred_ss > 0.0) & (data_ss > 0.0)
+            if np.any(valid_var):
+                r_chunk = np.full(k, np.nan, dtype=np.float64)
+                r_chunk[valid_var] = numerator[valid_var] / np.sqrt(
+                    pred_ss[valid_var] * data_ss[valid_var]
+                )
+                correlation_coef[start:end] = r_chunk
+        else:
+            del nan_mask
+            chunk_f64 = np.asarray(chunk, dtype=np.float64)
+            chunk_centered = chunk_f64 - np.mean(chunk_f64, axis=0)
+            numerator = pred_centered_full @ chunk_centered
+            data_ss = np.einsum("ij,ij->j", chunk_centered, chunk_centered)
+
+            valid_var = data_ss > 0.0
+            if np.any(valid_var):
+                r_chunk = np.full(end - start, np.nan, dtype=np.float64)
+                r_chunk[valid_var] = numerator[valid_var] / np.sqrt(
+                    pred_ss_full * data_ss[valid_var]
+                )
+                correlation_coef[start:end] = r_chunk
+
+    valid_r = ~np.isnan(correlation_coef)
+    calc_p = valid_r & (np.abs(correlation_coef) < 1.0)
+    if np.any(calc_p):
+        from scipy.stats import t
+
+        r_calc = correlation_coef[calc_p]
+        df_calc = counts[calc_p] - 2
+        t_stat = r_calc * np.sqrt(df_calc / (1.0 - r_calc**2))
+        p_values[calc_p] = 2.0 * (1.0 - t.cdf(np.abs(t_stat), df_calc))
+
+    perfect_r = valid_r & (np.abs(correlation_coef) >= 1.0)
+    p_values[perfect_r] = 0.0
+
+    return (
+        correlation_coef.reshape((n_lat, n_lon)),
+        p_values.reshape((n_lat, n_lon)),
+    )
 
 
 def convert_longitude_range(
