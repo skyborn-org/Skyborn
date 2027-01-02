@@ -124,6 +124,11 @@ pre {
   font-family: var(--font-mono);
 }
 
+:not(pre) > code {
+  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
+}
+
 /* ==========================================================================
    HUD Typography & Architectural Rail
    ========================================================================== */
@@ -890,6 +895,7 @@ pre {
 }
 
 .hairline-cell {
+  min-width: 0;
   background: var(--bg-raised);
   padding: 26px 24px 28px;
   display: flex;
@@ -904,6 +910,7 @@ pre {
 
 .cell-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -933,6 +940,8 @@ pre {
   line-height: 1.2;
   letter-spacing: -0.02em;
   color: var(--ink-strong);
+  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .cell-desc {
@@ -940,6 +949,8 @@ pre {
   color: var(--muted);
   font-size: 0.875rem;
   line-height: 1.6;
+  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .cell-desc code,
@@ -949,6 +960,8 @@ pre {
   padding: 1px 5px;
   background: var(--bg-sunken);
   color: var(--ink-strong);
+  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .cell-link {
@@ -1061,6 +1074,7 @@ pre {
   min-width: 0;
   padding: 24px 26px;
   overflow-x: auto;
+  overflow-wrap: normal;
   font-size: 0.8125rem;
   line-height: 1.66;
   color: var(--ink);
@@ -1240,6 +1254,7 @@ pre {
 }
 
 .tut-cell__body {
+  min-width: 0;
   padding: 20px 22px 24px;
   display: flex;
   flex-direction: column;
@@ -1312,6 +1327,7 @@ pre {
 }
 
 .api-card__head {
+  min-width: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1325,6 +1341,7 @@ pre {
 .api-card__title {
   margin: 0;
   min-width: 0;
+  overflow-wrap: break-word;
   overflow-wrap: anywhere;
   font-family: var(--font-mono);
   font-size: 0.875rem;
@@ -1345,6 +1362,7 @@ pre {
   font-size: 0.7625rem;
   line-height: 1.6;
   white-space: pre-wrap;
+  overflow-wrap: break-word;
   overflow-wrap: anywhere;
   color: var(--ink-strong);
 }
@@ -1428,6 +1446,7 @@ pre {
   font-size: 0.8125rem;
   font-weight: 700;
   color: var(--app-ink);
+  overflow-wrap: break-word;
   overflow-wrap: anywhere;
 }
 
@@ -1483,6 +1502,7 @@ pre {
 .param-table-wrap {
   width: 100%;
   overflow-x: auto;
+  overflow-wrap: normal;
   border: 1px solid var(--line);
   margin-bottom: 12px;
 }
@@ -1530,6 +1550,7 @@ pre {
   font-family: var(--font-mono);
   font-size: 0.71875rem;
   color: var(--teal);
+  overflow-wrap: break-word;
   overflow-wrap: anywhere;
   min-width: 170px;
 }
@@ -1631,6 +1652,8 @@ pre {
 
 .changelog-item li {
   margin-bottom: 6px;
+  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 /* ==========================================================================
@@ -1659,6 +1682,8 @@ pre {
   color: var(--ink-strong);
   letter-spacing: -0.02em;
   margin: 0 0 12px;
+  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 .nb-md h1 { font-size: 1.75rem; }
@@ -1710,7 +1735,26 @@ pre {
   padding: 1px 5px;
   background: var(--bg-sunken);
   color: var(--ink-strong);
+  overflow-wrap: break-word;
   overflow-wrap: anywhere;
+}
+
+mjx-container {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  vertical-align: middle;
+}
+
+mjx-container mjx-assistive-mml,
+mjx-container mjx-assistive-mml[display="block"] {
+  clip-path: inset(50%);
+  width: 1px !important;
+  height: 1px !important;
+  overflow: hidden !important;
+  letter-spacing: normal;
+  word-spacing: normal;
+  line-height: normal;
 }
 
 .nb-cell {
@@ -1746,6 +1790,7 @@ pre {
   font-size: 0.75rem;
   line-height: 1.55;
   overflow-x: auto;
+  overflow-wrap: normal;
   white-space: pre-wrap;
 }
 
@@ -1833,6 +1878,7 @@ pre {
   min-width: 0;
   padding: 14px 16px;
   overflow-x: auto;
+  overflow-wrap: normal;
   font-size: 0.7625rem;
   line-height: 1.65;
   color: var(--ink);
@@ -2198,7 +2244,7 @@ html[data-ruler-scrub="on"] {
   .split-grid,
   .stage-split,
   .api-symbol-list {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .stage-pane--term {
@@ -2325,7 +2371,7 @@ html[data-ruler-scrub="on"] {
   .hairline-grid,
   .hairline-grid--two,
   .bench-strip {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .eyebrow-bar,

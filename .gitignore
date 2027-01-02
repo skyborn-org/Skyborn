@@ -82,6 +82,7 @@ openspec/
 !/tools/check_ci_guardrails.py
 !/tools/check_docs_contrast.mjs
 !/tools/check_docs_integrity.py
+!/tools/check_docs_reflow.mjs
 !/tools/generate_api_docs.py
 !/tools/sync_docs_nav.py
 /analyze_coverage.py
