@@ -2792,7 +2792,7 @@ class TestInterpolationHelperCoverage:
     def test_delta_pressure_hybrid_dask_input_skips_fortran_fast_path(
         self, monkeypatch
     ):
-        """Dask-backed pressure inputs should now be rejected explicitly."""
+        """Dask-backed pressure inputs should build a lazy graph without eager Fortran execution."""
 
         da = pytest.importorskip("dask.array")
 
@@ -2800,7 +2800,9 @@ class TestInterpolationHelperCoverage:
             interpolation_mod,
             "_ddelta_pressure_hybrid_pa_into",
             lambda *args, **kwargs: (_ for _ in ()).throw(
-                AssertionError("Fortran fast path should be skipped for dask inputs")
+                AssertionError(
+                    "Fortran fast path should not run eagerly for dask inputs"
+                )
             ),
         )
         monkeypatch.setattr(interpolation_mod, "_ddelta_pressure_hybrid_pa", object())
@@ -2810,12 +2812,14 @@ class TestInterpolationHelperCoverage:
             dims=["lat", "lon"],
         )
 
-        with pytest.raises(NotImplementedError, match="Dask fallback path"):
-            delta_pressure_hybrid(
-                ps,
-                np.array([0.0, 0.2, 0.5]),
-                np.array([1.0, 0.5, 0.0]),
-            )
+        result = delta_pressure_hybrid(
+            ps,
+            np.array([0.0, 0.2, 0.5]),
+            np.array([1.0, 0.5, 0.0]),
+        )
+        assert isinstance(result, xr.DataArray)
+        assert result.chunks is not None
+        assert result.dims == ("lev", "lat", "lon")
 
     def test_delta_pressure_hybrid_warns_on_coeff_dim_name_mismatch(self):
         """Xarray coeff dim mismatches should be normalized with a warning."""
@@ -3463,7 +3467,7 @@ class TestInterpolationHelperCoverage:
     def test_interp_hybrid_to_pressure_dask_single_vertical_chunk_preserves_metadata(
         self,
     ):
-        """Single-chunk dask inputs should now be rejected explicitly."""
+        """Single-chunk dask inputs should execute lazily and preserve metadata."""
         pytest.importorskip("dask")
 
         data = xr.DataArray(
@@ -3481,35 +3485,40 @@ class TestInterpolationHelperCoverage:
         hyam = xr.DataArray([0.0, 0.2, 0.4], dims=["lev"])
         hybm = xr.DataArray([1.0, 0.5, 0.0], dims=["lev"])
 
-        with pytest.raises(NotImplementedError, match="Dask fallback path"):
-            interp_hybrid_to_pressure(
-                data=data,
-                ps=ps,
-                hyam=hyam,
-                hybm=hybm,
-                new_levels=np.array([95000.0, 70000.0]),
-                lev_dim="lev",
-            )
+        result = interp_hybrid_to_pressure(
+            data=data,
+            ps=ps,
+            hyam=hyam,
+            hybm=hybm,
+            new_levels=np.array([95000.0, 70000.0]),
+            lev_dim="lev",
+        )
+        assert result.chunks is not None
+        assert result.name == "foo"
+        assert result.attrs == {"units": "K"}
+        assert result.dims == ("time", "plev", "x")
 
     def test_interp_hybrid_to_pressure_dask_warns_for_chunked_vertical_dimension(self):
-        """Multi-chunk vertical dask inputs should now be rejected explicitly."""
+        """Multi-chunk vertical dask inputs should warn, rechunk lazily, and match eager."""
         pytest.importorskip("dask")
 
-        data = xr.DataArray(
+        data_eager = xr.DataArray(
             np.arange(2 * 3 * 2, dtype=float).reshape(2, 3, 2),
             dims=["time", "lev", "x"],
             coords={"time": [0, 1], "lev": [0, 1, 2], "x": [0, 1]},
-        ).chunk({"time": 1, "lev": 1, "x": 2})
-        ps = xr.DataArray(
+        )
+        data = data_eager.chunk({"time": 1, "lev": 1, "x": 2})
+        ps_eager = xr.DataArray(
             np.full((2, 2), 100000.0),
             dims=["time", "x"],
             coords={"time": [0, 1], "x": [0, 1]},
-        ).chunk({"time": 1, "x": 2})
+        )
+        ps = ps_eager.chunk({"time": 1, "x": 2})
         hyam = xr.DataArray([0.0, 0.2, 0.4], dims=["lev"])
         hybm = xr.DataArray([1.0, 0.5, 0.0], dims=["lev"])
 
-        with pytest.raises(NotImplementedError, match="Dask fallback path"):
-            interp_hybrid_to_pressure(
+        with pytest.warns(UserWarning, match="chunked along core dimension"):
+            result = interp_hybrid_to_pressure(
                 data=data,
                 ps=ps,
                 hyam=hyam,
@@ -3517,11 +3526,23 @@ class TestInterpolationHelperCoverage:
                 new_levels=np.array([95000.0, 70000.0]),
                 lev_dim="lev",
             )
+        assert result.chunks is not None
+        expected = interp_hybrid_to_pressure(
+            data=data_eager,
+            ps=ps_eager,
+            hyam=hyam,
+            hybm=hybm,
+            new_levels=np.array([95000.0, 70000.0]),
+            lev_dim="lev",
+        )
+        np.testing.assert_allclose(
+            result.compute().values, expected.values, equal_nan=True
+        )
 
     def test_interp_hybrid_to_pressure_chunks_eager_data_when_other_inputs_are_dask(
         self,
     ):
-        """Any dask-backed companion input should now be rejected explicitly."""
+        """Any dask-backed companion input should produce a lazy dask output."""
         pytest.importorskip("dask")
 
         data = xr.DataArray(
@@ -3537,20 +3558,21 @@ class TestInterpolationHelperCoverage:
         hyam = xr.DataArray([0.0, 0.2, 0.4], dims=["lev"])
         hybm = xr.DataArray([1.0, 0.5, 0.0], dims=["lev"])
 
-        with pytest.raises(NotImplementedError, match="Dask fallback path"):
-            interp_hybrid_to_pressure(
-                data=data,
-                ps=ps,
-                hyam=hyam,
-                hybm=hybm,
-                new_levels=np.array([95000.0, 70000.0]),
-                lev_dim="lev",
-            )
+        result = interp_hybrid_to_pressure(
+            data=data,
+            ps=ps,
+            hyam=hyam,
+            hybm=hybm,
+            new_levels=np.array([95000.0, 70000.0]),
+            lev_dim="lev",
+        )
+        assert result.chunks is not None
+        assert result.dims == ("time", "plev", "x")
 
     def test_interp_hybrid_to_pressure_preserves_metadata_when_xarray_map_blocks_succeeds(
         self, monkeypatch
     ):
-        """The public API no longer routes dask inputs through xr.map_blocks."""
+        """Lazy dask execution should preserve name, attrs, and coordinates."""
         pytest.importorskip("dask")
 
         data = xr.DataArray(
@@ -3568,15 +3590,18 @@ class TestInterpolationHelperCoverage:
         hyam = xr.DataArray([0.0, 0.2, 0.4], dims=["lev"])
         hybm = xr.DataArray([1.0, 0.5, 0.0], dims=["lev"])
 
-        with pytest.raises(NotImplementedError, match="Dask fallback path"):
-            interp_hybrid_to_pressure(
-                data=data,
-                ps=ps,
-                hyam=hyam,
-                hybm=hybm,
-                new_levels=np.array([95000.0, 70000.0]),
-                lev_dim="lev",
-            )
+        result = interp_hybrid_to_pressure(
+            data=data,
+            ps=ps,
+            hyam=hyam,
+            hybm=hybm,
+            new_levels=np.array([95000.0, 70000.0]),
+            lev_dim="lev",
+        )
+        assert result.chunks is not None
+        assert result.name == "foo"
+        assert result.attrs == {"units": "K", "long_name": "temperature"}
+        assert list(result.coords["plev"].values) == [95000.0, 70000.0]
 
     def test_interp_sigma_to_hybrid_autodetects_vertical_with_cf_accessor(self):
         """Sigma interpolation should also honor cf_xarray vertical metadata."""
