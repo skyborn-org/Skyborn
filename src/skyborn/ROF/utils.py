@@ -73,61 +73,77 @@ def chi2_test(d_cons: float, df: int) -> float:
     return float(pv_cons)
 
 
+def _helmert_factors(nt: int, ndim: int) -> tuple[np.ndarray, np.ndarray]:
+    """Return Helmert index weights and normalization scales broadcastable to ndim."""
+    m: np.ndarray = np.arange(1, nt, dtype=np.float64)
+    scale: np.ndarray = 1.0 / np.sqrt(m * (m + 1.0))
+    if ndim > 1:
+        broadcast_shape = (nt - 1,) + (1,) * (ndim - 1)
+        m = m.reshape(broadcast_shape)
+        scale = scale.reshape(broadcast_shape)
+    return m, scale
+
+
 def project_vectors(nt: int, X: np.ndarray) -> np.ndarray:
     """
-    This function provides a projection matrix U that can be applied to X to ensure its covariance matrix to be
-    full-ranked. Projects to a nt-1 subspace (ref: Ribes et al., 2013).
+    Apply an orthonormal Helmert projection from ``nt`` dimensions to the
+    ``(nt - 1)`` zero-mean subspace so covariance matrices are full-rank
+    (ref: Ribes et al., 2013).
     :param nt: int
         number of time steps
     :param X: numpy.ndarray
-        nt x nf array to be projected
+        nt x nf (or 1D length nt) array to be projected
     :return:
     projected_X: numpy.ndarray
-        nt - 1 x nf array of projected timeseries
+        nt - 1 x nf (or 1D length nt - 1) array of projected timeseries
     """
-    # Create centering matrix M = I - (1/nt) * ones_matrix
-    # This removes the mean from each time series
-    centering_matrix = np.eye(nt, nt) - np.ones((nt, nt)) / nt
+    if nt < 1:
+        raise ValueError("nt must be a positive integer")
 
-    # Compute eigen-decomposition of centering matrix
-    # Note: rank(M) = nt-1, so M has one eigenvalue equal to 0
-    eigenvectors, _ = speco(centering_matrix)
+    X_arr = np.asarray(X, dtype=np.float64)
+    if X_arr.ndim == 0 or X_arr.shape[0] != nt:
+        raise ValueError(
+            f"Expected first dimension of X to be {nt}, got shape {X_arr.shape}"
+        )
 
-    # Select first (nt-1) eigenvectors corresponding to non-zero eigenvalues
-    # These form the projection matrix U
-    projection_matrix = eigenvectors[:, : nt - 1].T
-
-    # Apply projection to input data
-    projected_X = np.dot(projection_matrix, X)
+    m, scale = _helmert_factors(nt, X_arr.ndim)
+    prefix_sum = np.cumsum(X_arr[:-1], axis=0)
+    projected_X = (prefix_sum - m * X_arr[1:]) * scale
 
     return np.asarray(projected_X)
 
 
 def unproject_vectors(nt: int, Xc: np.ndarray) -> np.ndarray:
     """
-    Unproject data from (nt-1) subspace back to nt subspace for trend computation.
+    Unproject data from (nt-1) Helmert subspace back to nt subspace for trend computation.
 
     :param nt: int
         Number of time steps
     :param Xc: numpy.ndarray
-        Projected data matrix (nt-1 x nf) to be unprojected
+        Projected data matrix (nt-1 x nf, or 1D length nt-1) to be unprojected
     :return:
     numpy.ndarray
-        Unprojected data matrix (nt x nf)
+        Unprojected data matrix (nt x nf, or 1D length nt)
     """
-    # Create centering matrix: I - (1/nt)*ones
-    centering_matrix = np.eye(nt, nt) - np.ones((nt, nt)) / nt
+    if nt < 1:
+        raise ValueError("nt must be a positive integer")
 
-    # Get eigenvectors
-    eigenvectors, _ = speco(centering_matrix)
+    Xc_arr = np.asarray(Xc, dtype=np.float64)
+    if Xc_arr.ndim == 0 or Xc_arr.shape[0] != nt - 1:
+        raise ValueError(
+            f"Expected first dimension of Xc to be {nt - 1}, got shape {Xc_arr.shape}"
+        )
 
-    # Transpose of orthonormal eigenvectors is its inverse on the reduced subspace
-    inverse_projection = eigenvectors[:, : nt - 1]
+    m, scale = _helmert_factors(nt, Xc_arr.ndim)
+    scaled = Xc_arr * scale
+    suffix_sum = np.cumsum(scaled[::-1], axis=0)[::-1]
 
-    # Apply inverse projection
-    unprojected_X = np.dot(inverse_projection, Xc)
+    unprojected_X = np.empty((nt,) + Xc_arr.shape[1:], dtype=np.float64)
+    unprojected_X[:-1] = suffix_sum
+    unprojected_X[-1] = 0.0
+    unprojected_X[1:] -= m * scaled
 
-    return np.asarray(unprojected_X)
+    return unprojected_X
 
 
 def SSM(X_dict: dict[str, np.ndarray], X_mm: np.ndarray) -> np.ndarray:
@@ -156,12 +172,10 @@ def SSM(X_dict: dict[str, np.ndarray], X_mm: np.ndarray) -> np.ndarray:
     # Stack all experiment means: (n_time, n_experiments)
     X = np.column_stack(exp_means)
 
-    # Apply projection (this is the default behavior in original SSM)
-    Xc = project_vectors(X.shape[0], X)
-    Xc_mm = project_vectors(X.shape[0], X_mm)
+    # Subtract multi-model mean before projecting once (projection is linear)
+    D = project_vectors(X.shape[0], X - X_mm)
 
     # Full inter-model covariance (sum of outer products), as in Ribes et al. (2017).
-    D = Xc - Xc_mm
     return np.asarray(D @ D.T)
 
 
@@ -209,9 +223,7 @@ def Cm_estimate(
     nm = len(nruns)  # number of experiments
 
     # Calculate Cv_all based on number of runs for each experiment
-    Cv_all = np.zeros(Cv.shape)
-    for nr in nruns:
-        Cv_all += Cv / nr
+    Cv_all = float(np.sum(1.0 / nruns)) * Cv
 
     if nm < 2:
         raise ValueError("At least two models (nm >= 2) are required to estimate Cm.")
@@ -248,9 +260,7 @@ def Cv_estimate(X_dict: dict[str, np.ndarray], Cv: np.ndarray) -> np.ndarray:
     nruns = get_nruns(X_dict)
     nm = len(nruns)
 
-    Cv_all = np.zeros(Cv.shape)
-    for nr in nruns:
-        Cv_all += Cv / nr
+    Cv_all = float(np.sum(1.0 / nruns)) * Cv
 
     Cv_estimate = (1.0 / (nm**2.0)) * Cv_all
 

@@ -1051,7 +1051,7 @@ class TestTrendAnalysis:
     def test_calculate_uncertainty_rng_reproducible_and_preserves_global_state(
         self, sample_trend_data
     ):
-        """Passing rng should be reproducible and leave global np.random untouched."""
+        """Passing rng stays accepted, deterministic, and leaves global state intact."""
         y, Cy, _ = sample_trend_data
 
         np.random.seed(12345)
@@ -1068,14 +1068,13 @@ class TestTrendAnalysis:
 
         np.testing.assert_array_equal(ci_int_1, ci_int_2)
         np.testing.assert_array_equal(ci_int_1, ci_gen)
-        assert not np.array_equal(ci_int_1, ci_other)
+        # Exact analytical Gaussian quantiles are deterministic and independent of rng.
+        np.testing.assert_array_equal(ci_int_1, ci_other)
         np.testing.assert_array_equal(actual_global, expected_global)
 
     def test_all_trends_rng_and_uncertainty_options(self, sample_trend_data):
-        """all_trends should forward alpha/nsamples and share one normalized rng."""
+        """all_trends should accept alpha/nsamples/rng and return deterministic CIs."""
         y, Cy, _ = sample_trend_data
-        # Use identical series and covariances so repeated reseeding would produce
-        # identical confidence intervals across rows.
         Xi = np.column_stack([y, y])
         Cxi = np.array([Cy, Cy])
 
@@ -1095,17 +1094,83 @@ class TestTrendAnalysis:
         pd.testing.assert_frame_equal(df_int_1, df_gen)
         np.testing.assert_array_equal(actual_global, expected_global)
 
-        # Each row should draw independently from the shared generator.
+        # Identical series and covariances produce identical analytical intervals
+        # (allowing 1-ULP BLAS difference between contiguous y and strided Xi[:, 0]).
         obs_bounds = df_int_1.loc[0, ["trend_min", "trend_max"]].to_numpy(dtype=float)
         f1_bounds = df_int_1.loc[1, ["trend_min", "trend_max"]].to_numpy(dtype=float)
         f2_bounds = df_int_1.loc[2, ["trend_min", "trend_max"]].to_numpy(dtype=float)
-        assert not np.array_equal(obs_bounds, f1_bounds)
-        assert not np.array_equal(f1_bounds, f2_bounds)
+        np.testing.assert_allclose(obs_bounds, f1_bounds, rtol=1e-13, atol=1e-15)
+        np.testing.assert_array_equal(f1_bounds, f2_bounds)
 
         # Smaller alpha should produce wider intervals.
         narrow_widths = df_int_1["trend_max"] - df_int_1["trend_min"]
         wide_widths = df_wide["trend_max"] - df_wide["trend_min"]
         assert (wide_widths > narrow_widths).all()
+
+    def test_calculate_uncertainty_matches_exact_gaussian_and_avoids_mc(
+        self, sample_trend_data
+    ):
+        """Analytical CIs match N(y @ w, w @ Cy @ w) without Monte Carlo sampling."""
+        y, Cy, _ = sample_trend_data
+        nt = len(y) + 1
+
+        # Compute reference weights from physical OLS slope and Helmert projection
+        t = np.arange(nt, dtype=np.float64)
+        t_centered = t - np.mean(t)
+        slope_row = t_centered / np.dot(t_centered, t_centered)
+        w = project_vectors(nt, slope_row)
+
+        alpha = 0.05
+        expected_mean = float(np.dot(y, w))
+        expected_std = float(np.sqrt(max(0.0, float(w @ (Cy @ w)))))
+        z = float(stats.norm.ppf(1.0 - alpha / 2.0))
+        expected_ci = np.array(
+            [expected_mean - z * expected_std, expected_mean + z * expected_std]
+        )
+
+        with patch(
+            "skyborn.ROF.trend.np.random.multivariate_normal",
+            side_effect=AssertionError(
+                "calculate_uncertainty must not call np.random.multivariate_normal"
+            ),
+        ):
+            actual_ci = calculate_uncertainty(y, Cy, alpha=alpha)
+
+        np.testing.assert_allclose(actual_ci, expected_ci, atol=1e-12, rtol=1e-12)
+
+        # Zero and slightly negative rounding variance clamp cleanly to [mean, mean]
+        zero_ci = calculate_uncertainty(y, np.zeros_like(Cy), alpha=alpha)
+        np.testing.assert_allclose(
+            zero_ci, np.array([expected_mean, expected_mean]), atol=1e-12
+        )
+        neg_ci = calculate_uncertainty(y, -1e-16 * np.eye(len(y)), alpha=alpha)
+        np.testing.assert_allclose(
+            neg_ci, np.array([expected_mean, expected_mean]), atol=1e-12
+        )
+
+    def test_physical_ols_slope_equivalence_against_speco(self):
+        """Helmert projection yields identical OLS slopes as speco within 1e-12."""
+        rng = np.random.default_rng(123)
+        for nt in (5, 30, 120):
+            x_phys = rng.standard_normal(nt) + 0.04 * np.arange(nt)
+
+            # Reference via speco centering matrix
+            M = np.eye(nt) - np.ones((nt, nt)) / nt
+            eigvecs, _ = speco(M)
+            U_speco = eigvecs[:, : nt - 1].T
+            y_speco = U_speco @ x_phys
+            x_unproj_speco = U_speco.T @ y_speco
+            t = np.arange(nt, dtype=np.float64)
+            t_centered = t - np.mean(t)
+            slope_speco = float(
+                np.dot(t_centered, x_unproj_speco) / np.dot(t_centered, t_centered)
+            )
+
+            # Optimized Helmert pipeline
+            y_helmert = project_vectors(nt, x_phys)
+            slope_helmert = calculate_trend(y_helmert)
+
+            assert abs(slope_helmert - slope_speco) < 1e-12
 
 
 class TestUtilityFunctions:
@@ -1251,6 +1316,79 @@ class TestUtilityFunctions:
         # Should be approximately equal (up to mean removal)
         X_recovered_centered = X_recovered - np.mean(X_recovered, axis=0)
         np.testing.assert_allclose(X_original, X_recovered_centered, rtol=1e-10)
+
+    def test_helmert_orthonormality_and_centering_equivalence(self):
+        """Verify H @ H.T == I, H.T @ H == M, 1D/2D support, and no speco calls."""
+        for nt in (2, 10, 64):
+            H = project_vectors(nt, np.eye(nt))
+            H_inv = unproject_vectors(nt, np.eye(nt - 1))
+            M = np.eye(nt) - np.ones((nt, nt)) / nt
+
+            assert H.shape == (nt - 1, nt)
+            assert H_inv.shape == (nt, nt - 1)
+            assert np.max(np.abs(H @ H.T - np.eye(nt - 1))) < 1e-12
+            assert np.max(np.abs(H.T @ H - M)) < 1e-12
+            assert np.max(np.abs(H_inv - H.T)) < 1e-12
+
+            # Verify 1D vector roundtrip
+            rng = np.random.default_rng(nt)
+            v = rng.standard_normal(nt)
+            v_proj = project_vectors(nt, v)
+            assert v_proj.shape == (nt - 1,)
+            v_unproj = unproject_vectors(nt, v_proj)
+            assert v_unproj.shape == (nt,)
+            np.testing.assert_allclose(v_unproj, v - np.mean(v), atol=1e-12)
+
+    def test_projection_helpers_and_preprocess_do_not_call_speco(self):
+        """Projection helpers and PreProcess.proj_fullrank must not call speco."""
+        rng = np.random.default_rng(7)
+        nt, nf, nz = 25, 3, 40
+        y = rng.standard_normal(nt)
+        X = rng.standard_normal((nt, nf))
+        Z = rng.standard_normal((nt, nz))
+
+        preprocess = PreProcess(y, X, Z)
+        Z1, Z2 = preprocess.extract_Z2(method="regular", frac=0.5)
+
+        with patch(
+            "skyborn.ROF.utils.speco",
+            side_effect=AssertionError("Helmert projection must not call speco"),
+        ):
+            yc, Xc, Z1c, Z2c = preprocess.proj_fullrank(Z1, Z2)
+            assert yc.shape == (nt - 1,)
+            assert Xc.shape == (nt - 1, nf)
+            assert Z1c.shape == (nt - 1, Z1.shape[1])
+            assert Z2c.shape == (nt - 1, Z2.shape[1])
+
+            x_back = unproject_vectors(nt, Xc)
+            np.testing.assert_allclose(
+                x_back, X - np.mean(X, axis=0, keepdims=True), atol=1e-12
+            )
+
+        with pytest.raises(ValueError):
+            project_vectors(0, np.ones(1))
+        with pytest.raises(ValueError):
+            project_vectors(nt, np.ones(nt - 1))
+        with pytest.raises(ValueError):
+            unproject_vectors(nt, np.ones(nt))
+
+    def test_SSM_projects_once(self):
+        """SSM should subtract X_mm before invoking project_vectors a single time."""
+        rng = np.random.default_rng(11)
+        nt = 16
+        X_dict = {
+            "m1": rng.standard_normal((4, nt)),
+            "m2": rng.standard_normal((6, nt)),
+        }
+        X_mm = rng.standard_normal(nt)
+
+        with patch(
+            "skyborn.ROF.utils.project_vectors", wraps=project_vectors
+        ) as spy_proj:
+            result = SSM(X_dict, X_mm)
+
+        assert spy_proj.call_count == 1
+        assert result.shape == (nt - 1, nt - 1)
 
     def test_SSM_function(self):
         """Test SSM function."""

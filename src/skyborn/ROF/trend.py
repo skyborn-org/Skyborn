@@ -1,21 +1,32 @@
+from functools import lru_cache
 import logging
 
 import numpy as np
 import pandas as pd
+from scipy import stats
 
-from .utils import unproject_vectors
+from .utils import project_vectors
 
 logger = logging.getLogger(__name__)
 
 __all__ = ["calculate_trend", "calculate_uncertainty", "all_trends"]
 
 
+@lru_cache(maxsize=64)
 def _trend_weights(nt: int) -> np.ndarray:
     """Precompute linear weights mapping projected series (nt - 1,) to OLS trend."""
-    unproj_matrix = unproject_vectors(nt, np.eye(nt - 1))
-    X = np.vstack([np.ones(nt), np.arange(nt)]).T
-    trend_row = (np.linalg.inv(X.T @ X) @ X.T)[1]
-    return np.asarray(trend_row @ unproj_matrix)
+    t = np.arange(nt, dtype=np.float64)
+    t_centered = t - np.mean(t)
+    slope_row = t_centered / np.dot(t_centered, t_centered)
+    weights = project_vectors(nt, slope_row)
+    weights.setflags(write=False)
+    return weights
+
+
+@lru_cache(maxsize=64)
+def _normal_quantile(alpha: float) -> float:
+    """Compute two-sided standard normal critical value for significance level alpha."""
+    return float(stats.norm.ppf(1.0 - alpha / 2.0))
 
 
 def calculate_trend(y: np.ndarray) -> float:
@@ -63,16 +74,10 @@ def calculate_uncertainty(
         array with the minimum and maximum values from the confidence interval
     """
     w = _trend_weights(len(y) + 1)
-    if rng is None:
-        samples = np.random.multivariate_normal(y, Cy, size=nsamples)
-    else:
-        generator = np.random.default_rng(rng)
-        samples = generator.multivariate_normal(y, Cy, size=nsamples)
-    trends = samples @ w
-
-    q_low = (alpha * 100.0) / 2.0
-    q_high = 100.0 - q_low
-    return np.asarray(np.percentile(trends, [q_low, q_high]))
+    mean = float(np.dot(y, w))
+    var = max(0.0, float(w @ (Cy @ w)))
+    half_width = _normal_quantile(float(alpha)) * float(np.sqrt(var))
+    return np.array([mean - half_width, mean + half_width], dtype=np.float64)
 
 
 def all_trends(
