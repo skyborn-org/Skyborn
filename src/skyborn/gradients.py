@@ -91,6 +91,58 @@ def _wrap_xarray_like(field: Any, values: np.ndarray) -> Any:
     )
 
 
+def _calculate_gradient_xarray_dask(
+    field: Any,
+    coordinates: np.ndarray,
+    axis_idx: int,
+    radius: float | None,
+    *,
+    cyclic: bool = False,
+    period: float | None = None,
+    func_name: str,
+) -> Any:
+    """Lazily compute finite-difference gradient on a Dask-backed DataArray."""
+    import xarray as xr
+
+    from skyborn._dask import (
+        ensure_contiguous_array,
+        validate_single_chunk_core_dims,
+    )
+
+    core_dim = str(field.dims[axis_idx])
+    validate_single_chunk_core_dims(field, [core_dim], func_name=func_name)
+    if coordinates.size != field.shape[axis_idx]:
+        raise ValueError(
+            f"Coordinate array size ({coordinates.size}) does not match field size "
+            f"({field.shape[axis_idx]}) on the specified axis"
+        )
+
+    def _grad_block(arr: np.ndarray) -> np.ndarray:
+        return _calculate_gradient_numpy(
+            ensure_contiguous_array(arr),
+            coordinates,
+            axis=-1,
+            radius=radius,
+            cyclic=cyclic,
+            period=period,
+        )
+
+    result = xr.apply_ufunc(
+        _grad_block,
+        field,
+        input_core_dims=[[core_dim]],
+        output_core_dims=[[core_dim]],
+        dask="parallelized",
+        output_dtypes=[float],
+        keep_attrs=False,
+    )
+    if result.dims != field.dims:
+        result = result.transpose(*field.dims)
+    result = result.assign_attrs(dict(field.attrs))
+    result.name = field.name
+    return result
+
+
 def _is_longitude_cyclic(longitudes: np.ndarray, tolerance: float = 1.0) -> bool:
     """Detect whether a 1D longitude array spans a full 360-degree cyclic domain."""
     if longitudes.size < 3:
@@ -131,13 +183,19 @@ def _centered_3pt_gradient(
     )
 
 
+def _compute_inv_cos_lat(lat_arr: np.ndarray) -> np.ndarray:
+    """Compute 1 / cos(lat) in degrees, masking polar latitudes with NaN."""
+    cos_lat = np.cos(np.radians(lat_arr))
+    inv_cos = np.full(cos_lat.shape, np.nan, dtype=float)
+    np.divide(1.0, cos_lat, out=inv_cos, where=np.abs(cos_lat) > 1e-12)
+    return inv_cos
+
+
 def _scale_zonal_gradient_by_cos_lat(
     grad_lon: np.ndarray, lat_arr: np.ndarray, lat_axis: int
 ) -> np.ndarray:
     """Scale longitudinal gradient in-place by 1 / cos(lat), masking poles with NaN."""
-    cos_lat = np.cos(np.radians(lat_arr))
-    inv_cos = np.full(cos_lat.shape, np.nan, dtype=float)
-    np.divide(1.0, cos_lat, out=inv_cos, where=np.abs(cos_lat) > 1e-12)
+    inv_cos = _compute_inv_cos_lat(lat_arr)
     bshape = [1] * grad_lon.ndim
     bshape[lat_axis] = lat_arr.size
     grad_lon *= inv_cos.reshape(bshape)
@@ -338,6 +396,16 @@ def calculate_gradient(
         coords_arr = _resolve_xarray_coordinate(
             field, coordinates, axis_idx, coord_label="coordinates"
         )
+        from skyborn._dask import is_dask_backed
+
+        if is_dask_backed(field):
+            return _calculate_gradient_xarray_dask(
+                field,
+                coords_arr,
+                axis_idx,
+                radius,
+                func_name="calculate_gradient",
+            )
         grad_np = _calculate_gradient_numpy(
             field.values, coords_arr, axis=axis_idx, radius=radius
         )
@@ -391,6 +459,16 @@ def calculate_meridional_gradient(
         lat_arr = _resolve_xarray_coordinate(
             field, latitudes, axis_idx, coord_label="latitudes", spatial_kind="y"
         )
+        from skyborn._dask import is_dask_backed
+
+        if is_dask_backed(field):
+            return _calculate_gradient_xarray_dask(
+                field,
+                lat_arr,
+                axis_idx,
+                radius,
+                func_name="calculate_meridional_gradient",
+            )
         grad_np = _calculate_gradient_numpy(
             field.values, lat_arr, axis=axis_idx, radius=radius
         )
@@ -449,6 +527,16 @@ def calculate_vertical_gradient(
         pres_arr = _resolve_xarray_coordinate(
             field, pressure, axis_idx, coord_label="pressure"
         )
+        from skyborn._dask import is_dask_backed
+
+        if is_dask_backed(field):
+            return _calculate_gradient_xarray_dask(
+                field,
+                pres_arr,
+                axis_idx,
+                None,
+                func_name="calculate_vertical_gradient",
+            )
         grad_np = _calculate_gradient_numpy(
             field.values, pres_arr, axis=axis_idx, radius=None
         )
@@ -527,6 +615,32 @@ def calculate_zonal_gradient(
                 f"({field.shape[lat_idx]}) on the specified axis"
             )
         is_cyclic = _is_longitude_cyclic(lon_arr) if cyclic is None else bool(cyclic)
+        from skyborn._dask import is_dask_backed
+
+        if is_dask_backed(field):
+            import xarray as xr
+
+            grad_lon_da = _calculate_gradient_xarray_dask(
+                field,
+                lon_arr,
+                lon_idx,
+                radius,
+                cyclic=is_cyclic,
+                period=360.0,
+                func_name="calculate_zonal_gradient",
+            )
+            inv_cos = _compute_inv_cos_lat(lat_arr)
+            lat_dim = str(field.dims[lat_idx])
+            inv_cos_coords = (
+                {lat_dim: field.coords[lat_dim]} if lat_dim in field.coords else None
+            )
+            inv_cos_da = xr.DataArray(inv_cos, dims=[lat_dim], coords=inv_cos_coords)
+            result = grad_lon_da * inv_cos_da
+            if result.dims != field.dims:
+                result = result.transpose(*field.dims)
+            result = result.assign_attrs(dict(field.attrs))
+            result.name = field.name
+            return result
         grad_lon = _calculate_gradient_numpy(
             field.values,
             lon_arr,

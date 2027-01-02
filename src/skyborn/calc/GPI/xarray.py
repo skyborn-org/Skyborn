@@ -316,7 +316,12 @@ def _create_output_dataset(
         ),
         "error_flag": (
             [],  # error_flag is always a scalar, regardless of input dimensions
-            int(error_flag) if np.isscalar(error_flag) else int(error_flag),
+            (
+                error_flag
+                if isinstance(error_flag, xr.DataArray)
+                or hasattr(error_flag, "chunks")
+                else int(error_flag)
+            ),
             {
                 "long_name": "Error flag",
                 "units": "dimensionless",
@@ -370,6 +375,372 @@ def _attach_gpi_pint_outputs(
         if var_name in ds:
             ds[var_name] = attach_pint_units(ds[var_name], unit_str)
     return ds
+
+
+def _prepare_dask_gpi_inputs(
+    sst: float | xr.DataArray,
+    psl: float | xr.DataArray,
+    pressure_levels: xr.DataArray,
+    temperature: xr.DataArray,
+    mixing_ratio: xr.DataArray,
+    *,
+    func_name: str,
+) -> tuple[
+    str,
+    tuple[str, ...],
+    xr.DataArray,
+    xr.DataArray,
+    xr.DataArray,
+    xr.DataArray,
+    xr.DataArray,
+]:
+    """Validate and align Dask-backed inputs for lazy column-wise GPI execution."""
+    from skyborn._dask import validate_single_chunk_core_dims
+
+    ndim = temperature.ndim
+    _, _, levdim, _ = _detect_atmospheric_dimensions(temperature)
+    vertical_dim = str(temperature.dims[levdim])
+
+    if ndim == 1:
+        if temperature.ndim != 1 or mixing_ratio.ndim != 1 or pressure_levels.ndim != 1:
+            raise ValueError(
+                "Only 1D profiles are supported. All arrays should have only the vertical dimension."
+            )
+        sst_da = (
+            sst
+            if isinstance(sst, xr.DataArray)
+            else xr.DataArray(np.float64(sst))
+        )
+        psl_da = (
+            psl
+            if isinstance(psl, xr.DataArray)
+            else xr.DataArray(np.float64(psl))
+        )
+        if sst_da.ndim != 0:
+            raise ValueError("SST DataArray must be 0-dimensional (scalar)")
+        if psl_da.ndim != 0:
+            raise ValueError("PSL DataArray must be 0-dimensional (scalar)")
+        output_dims: tuple[str, ...] = ()
+    else:
+        if temperature.ndim != ndim or mixing_ratio.ndim != ndim:
+            raise ValueError(
+                "temperature and mixing_ratio must be "
+                f"{ndim}D arrays "
+                + (
+                    "(vertical + 2 spatial dimensions)"
+                    if ndim == 3
+                    else "(time + vertical + 2 spatial dimensions)"
+                )
+            )
+        expected_surface_ndim = ndim - 1
+        if sst.ndim != expected_surface_ndim or psl.ndim != expected_surface_ndim:
+            raise ValueError(
+                "sst and psl must be "
+                f"{expected_surface_ndim}D arrays "
+                + (
+                    "(2 spatial dimensions)"
+                    if expected_surface_ndim == 2
+                    else "(time + 2 spatial dimensions)"
+                )
+            )
+        output_dims = tuple(str(d) for d in temperature.dims if d != vertical_dim)
+        sst_da = _transpose_if_needed(sst, output_dims)
+        psl_da = _transpose_if_needed(psl, output_dims)
+
+    p_dim = str(pressure_levels.dims[0])
+    p_da = (
+        pressure_levels
+        if p_dim == vertical_dim
+        else pressure_levels.rename({p_dim: vertical_dim})
+    )
+    validate_single_chunk_core_dims(temperature, [vertical_dim], func_name=func_name)
+    validate_single_chunk_core_dims(mixing_ratio, [vertical_dim], func_name=func_name)
+    validate_single_chunk_core_dims(p_da, [vertical_dim], func_name=func_name)
+
+    return vertical_dim, output_dims, sst_da, psl_da, p_da, temperature, mixing_ratio
+
+
+def _reorder_gpi_block_vertical(arr: np.ndarray, ndim: int) -> np.ndarray:
+    """Move trailing vertical axis to backend position (0 for 3D, 1 for 4D)."""
+    if ndim == 3:
+        return np.moveaxis(arr, -1, 0)
+    if ndim == 4:
+        return np.moveaxis(arr, -1, 1)
+    return arr
+
+
+def _potential_intensity_dask(
+    sst: float | xr.DataArray,
+    psl: float | xr.DataArray,
+    pressure_levels: xr.DataArray,
+    temperature: xr.DataArray,
+    mixing_ratio: xr.DataArray,
+    *,
+    any_pint: bool,
+) -> xr.Dataset:
+    """Lazily compute potential_intensity on Dask-backed xarray inputs."""
+    from skyborn._dask import ensure_contiguous_array
+
+    ndim = temperature.ndim
+    vertical_dim, output_dims, sst_da, psl_da, p_da, temp_da, mixr_da = (
+        _prepare_dask_gpi_inputs(
+            sst,
+            psl,
+            pressure_levels,
+            temperature,
+            mixing_ratio,
+            func_name="potential_intensity",
+        )
+    )
+    out_float_dtype = np.float64 if ndim == 1 else np.float32
+
+    def _pi_block(
+        sst_b: np.ndarray,
+        psl_b: np.ndarray,
+        p_b: np.ndarray,
+        temp_b: np.ndarray,
+        mixr_b: np.ndarray,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        p_c = ensure_contiguous_array(p_b)
+        if ndim == 1:
+            min_p, pi_v, err = _potential_intensity_core(
+                float(np.asarray(sst_b).item()),
+                float(np.asarray(psl_b).item()),
+                p_c,
+                ensure_contiguous_array(temp_b),
+                ensure_contiguous_array(mixr_b),
+            )
+            return (
+                np.asarray(min_p, dtype=np.float64),
+                np.asarray(pi_v, dtype=np.float64),
+                np.asarray(int(err), dtype=np.int64),
+            )
+        t_c = ensure_contiguous_array(_reorder_gpi_block_vertical(temp_b, ndim))
+        q_c = ensure_contiguous_array(_reorder_gpi_block_vertical(mixr_b, ndim))
+        min_p, pi_v, err = _potential_intensity_core(
+            ensure_contiguous_array(sst_b),
+            ensure_contiguous_array(psl_b),
+            p_c,
+            t_c,
+            q_c,
+        )
+        return (
+            np.asarray(min_p, dtype=np.float32),
+            np.asarray(pi_v, dtype=np.float32),
+            np.full(np.asarray(min_p).shape, int(err), dtype=np.int64),
+        )
+
+    min_p_da, pi_da, err_da = xr.apply_ufunc(
+        _pi_block,
+        sst_da,
+        psl_da,
+        p_da,
+        temp_da,
+        mixr_da,
+        input_core_dims=[[], [], [vertical_dim], [vertical_dim], [vertical_dim]],
+        output_core_dims=[[], [], []],
+        dask="parallelized",
+        output_dtypes=[out_float_dtype, out_float_dtype, np.int64],
+        keep_attrs=False,
+    )
+    if output_dims:
+        min_p_da = _transpose_if_needed(min_p_da, output_dims)
+        pi_da = _transpose_if_needed(pi_da, output_dims)
+        err_scalar = xr.where((err_da == 1).all(), np.int64(1), err_da.max())
+    else:
+        err_scalar = err_da
+
+    data_type = (
+        "Single column profile"
+        if ndim == 1
+        else ("3D gridded" if ndim == 3 else "4D time series")
+    )
+    ds = _create_output_dataset(
+        min_p_da.data,
+        pi_da.data,
+        err_scalar.data,
+        input_coords=(
+            {dim: temperature.coords[dim] for dim in output_dims}
+            if output_dims
+            else None
+        ),
+        sst_val=float(sst) if (ndim == 1 and np.isscalar(sst)) else None,
+        psl_val=float(psl) if (ndim == 1 and np.isscalar(psl)) else None,
+        vertical_levels=int(temperature.sizes[vertical_dim]),
+        vertical_dim=vertical_dim,
+        data_type=data_type,
+    )
+    return _attach_gpi_pint_outputs(ds) if any_pint else ds
+
+
+def _pi_log_decomposition_dask(
+    sst: float | xr.DataArray,
+    psl: float | xr.DataArray,
+    pressure_levels: xr.DataArray,
+    temperature: xr.DataArray,
+    mixing_ratio: xr.DataArray,
+    *,
+    CKCD: float,
+    outflow_source: str,
+    any_pint: bool,
+) -> xr.Dataset:
+    """Lazily compute pi_log_decomposition on Dask-backed xarray inputs."""
+    from skyborn._dask import ensure_contiguous_array
+
+    ndim = temperature.ndim
+    vertical_dim, output_dims, sst_da, psl_da, p_da, temp_da, mixr_da = (
+        _prepare_dask_gpi_inputs(
+            sst,
+            psl,
+            pressure_levels,
+            temperature,
+            mixing_ratio,
+            func_name="pi_log_decomposition",
+        )
+    )
+
+    def _decomp_block(
+        sst_b: np.ndarray,
+        psl_b: np.ndarray,
+        p_b: np.ndarray,
+        temp_b: np.ndarray,
+        mixr_b: np.ndarray,
+    ) -> tuple[np.ndarray, ...]:
+        p_c = ensure_contiguous_array(p_b)
+        if ndim == 1:
+            res = _pi_log_decomposition_core(
+                float(np.asarray(sst_b).item()),
+                float(np.asarray(psl_b).item()),
+                p_c,
+                ensure_contiguous_array(temp_b),
+                ensure_contiguous_array(mixr_b),
+                CKCD=CKCD,
+                outflow_source=outflow_source,
+            )
+            return (
+                np.asarray(res["min_pressure"], dtype=np.float64),
+                np.asarray(res["max_wind"], dtype=np.float64),
+                np.asarray(int(res["error_flag"]), dtype=np.int64),
+                np.asarray(res["t0"], dtype=np.float64),
+                np.asarray(res["otl"], dtype=np.float64),
+                np.asarray(res["lnpi"], dtype=np.float64),
+                np.asarray(res["lneff"], dtype=np.float64),
+                np.asarray(res["lndiseq"], dtype=np.float64),
+            )
+        t_c = ensure_contiguous_array(_reorder_gpi_block_vertical(temp_b, ndim))
+        q_c = ensure_contiguous_array(_reorder_gpi_block_vertical(mixr_b, ndim))
+        res = _pi_log_decomposition_core(
+            ensure_contiguous_array(sst_b),
+            ensure_contiguous_array(psl_b),
+            p_c,
+            t_c,
+            q_c,
+            CKCD=CKCD,
+            outflow_source=outflow_source,
+        )
+        min_p = np.asarray(res["min_pressure"], dtype=np.float64)
+        return (
+            min_p,
+            np.asarray(res["max_wind"], dtype=np.float64),
+            np.full(min_p.shape, int(res["error_flag"]), dtype=np.int64),
+            np.asarray(res["t0"], dtype=np.float64),
+            np.asarray(res["otl"], dtype=np.float64),
+            np.asarray(res["lnpi"], dtype=np.float64),
+            np.asarray(res["lneff"], dtype=np.float64),
+            np.asarray(res["lndiseq"], dtype=np.float64),
+        )
+
+    min_p_da, pi_da, err_da, t0_da, otl_da, lnpi_da, lneff_da, lndiseq_da = (
+        xr.apply_ufunc(
+            _decomp_block,
+            sst_da,
+            psl_da,
+            p_da,
+            temp_da,
+            mixr_da,
+            input_core_dims=[[], [], [vertical_dim], [vertical_dim], [vertical_dim]],
+            output_core_dims=[[], [], [], [], [], [], [], []],
+            dask="parallelized",
+            output_dtypes=[
+                np.float64,
+                np.float64,
+                np.int64,
+                np.float64,
+                np.float64,
+                np.float64,
+                np.float64,
+                np.float64,
+            ],
+            keep_attrs=False,
+        )
+    )
+    if output_dims:
+        min_p_da = _transpose_if_needed(min_p_da, output_dims)
+        pi_da = _transpose_if_needed(pi_da, output_dims)
+        t0_da = _transpose_if_needed(t0_da, output_dims)
+        otl_da = _transpose_if_needed(otl_da, output_dims)
+        lnpi_da = _transpose_if_needed(lnpi_da, output_dims)
+        lneff_da = _transpose_if_needed(lneff_da, output_dims)
+        lndiseq_da = _transpose_if_needed(lndiseq_da, output_dims)
+        err_scalar = xr.where((err_da == 1).all(), np.int64(1), err_da.max())
+    else:
+        err_scalar = err_da
+
+    ln_ckcd_scalar = xr.full_like(err_scalar, float(np.log(CKCD)), dtype=np.float64)
+    out_dims_list = list(output_dims)
+    data_type = (
+        "Single column profile"
+        if ndim == 1
+        else ("3D gridded" if ndim == 3 else "4D time series")
+    )
+    ds = _create_output_dataset(
+        min_p_da.data,
+        pi_da.data,
+        err_scalar.data,
+        input_coords=(
+            {dim: temperature.coords[dim] for dim in output_dims}
+            if output_dims
+            else None
+        ),
+        sst_val=float(sst) if (ndim == 1 and np.isscalar(sst)) else None,
+        psl_val=float(psl) if (ndim == 1 and np.isscalar(psl)) else None,
+        vertical_levels=int(temperature.sizes[vertical_dim]),
+        vertical_dim=vertical_dim,
+        data_type=data_type,
+        extra_data_vars={
+            "t0": (
+                out_dims_list,
+                t0_da.data,
+                {"long_name": "Outflow temperature", "units": "K"},
+            ),
+            "otl": (
+                out_dims_list,
+                otl_da.data,
+                {"long_name": "Outflow level", "units": "hPa"},
+            ),
+            "lnpi": (
+                out_dims_list,
+                lnpi_da.data,
+                {"long_name": "Log PI squared", "units": "dimensionless"},
+            ),
+            "lneff": (
+                out_dims_list,
+                lneff_da.data,
+                {"long_name": "Log PI efficiency term", "units": "dimensionless"},
+            ),
+            "lndiseq": (
+                out_dims_list,
+                lndiseq_da.data,
+                {"long_name": "Log disequilibrium term", "units": "dimensionless"},
+            ),
+            "lnCKCD": (
+                [],
+                ln_ckcd_scalar.data,
+                {"long_name": "Log Ck/Cd term", "units": "dimensionless"},
+            ),
+        },
+    )
+    return _attach_gpi_pint_outputs(ds, include_decomp=True) if any_pint else ds
 
 
 def potential_intensity(
@@ -429,6 +800,17 @@ def potential_intensity(
     if ndim not in {1, 3, 4}:
         raise ValueError(
             f"Unsupported number of dimensions: {ndim}. Expected 1, 3, or 4."
+        )
+    from skyborn._dask import any_dask_backed
+
+    if any_dask_backed(sst, psl, pressure_levels, temperature, mixing_ratio):
+        return _potential_intensity_dask(
+            sst,
+            psl,
+            pressure_levels,
+            temperature,
+            mixing_ratio,
+            any_pint=any_pint,
         )
     if ndim == 1:
         vertical_dim, sst_val, psl_val, p_levels, temp_vals, mixr_vals = (
@@ -503,6 +885,23 @@ def pi_log_decomposition(
     mixing_ratio, _ = _check_units(mixing_ratio, "mixing_ratio", ["kg/kg"])
 
     ndim = temperature.ndim
+    if ndim not in {1, 3, 4}:
+        raise ValueError(
+            f"Unsupported number of dimensions: {ndim}. Expected 1, 3, or 4."
+        )
+    from skyborn._dask import any_dask_backed
+
+    if any_dask_backed(sst, psl, pressure_levels, temperature, mixing_ratio):
+        return _pi_log_decomposition_dask(
+            sst,
+            psl,
+            pressure_levels,
+            temperature,
+            mixing_ratio,
+            CKCD=CKCD,
+            outflow_source=outflow_source,
+            any_pint=any_pint,
+        )
     if ndim == 1:
         vertical_dim, sst_val, psl_val, p_levels, temp_vals, mixr_vals = (
             _prepare_profile_inputs(

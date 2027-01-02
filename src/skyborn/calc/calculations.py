@@ -85,6 +85,72 @@ def _iter_spatial_chunks(
             yield start, end, sub.reshape((n_t, end - start))
 
 
+def _apply_3d_sample_ufunc_dask(
+    data: xr.DataArray,
+    predictor: np.ndarray | xr.DataArray,
+    kernel,
+    first_attrs: dict[str, str],
+    second_attrs: dict[str, str],
+    *,
+    func_name: str,
+) -> tuple[xr.DataArray, xr.DataArray]:
+    """Run a 3D leading-sample-axis kernel lazily on Dask-backed DataArrays."""
+    from skyborn._dask import (
+        ensure_contiguous_array,
+        validate_single_chunk_core_dims,
+    )
+
+    if data.ndim != 3:
+        raise ValueError(f"data must be 3D, got {data.ndim}D")
+    pred_ndim = predictor.ndim if hasattr(predictor, "ndim") else np.ndim(predictor)
+    if pred_ndim != 1:
+        raise ValueError(f"predictor must be 1D, got {pred_ndim}D")
+    pred_len = (
+        predictor.shape[0] if hasattr(predictor, "shape") else len(predictor)
+    )
+    if data.shape[0] != pred_len:
+        raise ValueError(
+            f"Number of samples in data ({data.shape[0]}) must match "
+            f"length of predictor ({pred_len})"
+        )
+
+    sample_dim = str(data.dims[0])
+    validate_single_chunk_core_dims(data, [sample_dim], func_name=func_name)
+
+    if is_xarray_dataarray(predictor):
+        pred_dim = str(predictor.dims[0])
+        validate_single_chunk_core_dims(predictor, [pred_dim], func_name=func_name)
+        pred_da = predictor
+    else:
+        pred_dim = sample_dim
+        pred_da = xr.DataArray(
+            np.asarray(predictor, dtype=np.float64), dims=[sample_dim]
+        )
+
+    def _block_kernel(
+        data_block: np.ndarray, pred_block: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray]:
+        data_reordered = ensure_contiguous_array(
+            np.moveaxis(data_block, -1, 0), dtype=np.float64
+        )
+        pred_c = ensure_contiguous_array(pred_block, dtype=np.float64)
+        return kernel(data_reordered, pred_c)
+
+    first, second = xr.apply_ufunc(
+        _block_kernel,
+        data,
+        pred_da,
+        input_core_dims=[[sample_dim], [pred_dim]],
+        output_core_dims=[[], []],
+        dask="parallelized",
+        output_dtypes=[np.float64, np.float64],
+        keep_attrs=False,
+    )
+    first = first.assign_attrs(first_attrs)
+    second = second.assign_attrs(second_attrs)
+    return first, second
+
+
 def _wrap_reduced_xarray_pair(
     source: xr.DataArray,
     first: np.ndarray,
@@ -323,6 +389,18 @@ def linear_regression(
         unbiased OLS estimates.
     """
     data_is_xarray = is_xarray_dataarray(data)
+    if data_is_xarray:
+        from skyborn._dask import any_dask_backed
+
+        if any_dask_backed(data, predictor):
+            return _apply_3d_sample_ufunc_dask(
+                data,  # type: ignore[arg-type]
+                predictor,
+                _linear_regression_numpy,
+                {"long_name": "Linear regression slope"},
+                {"long_name": "Linear regression p-value", "units": "1"},
+                func_name="linear_regression",
+            )
     data_arr = np.asarray(getattr(data, "values", data))
     predictor_arr = np.asarray(
         getattr(predictor, "values", predictor), dtype=np.float64
@@ -448,6 +526,18 @@ def spatial_correlation(
         If the time dimension of data doesn't match the length of the predictor.
     """
     data_is_xarray = is_xarray_dataarray(data)
+    if data_is_xarray:
+        from skyborn._dask import any_dask_backed
+
+        if any_dask_backed(data, predictor):
+            return _apply_3d_sample_ufunc_dask(
+                data,  # type: ignore[arg-type]
+                predictor,
+                _spatial_correlation_numpy,
+                {"long_name": "Pearson correlation coefficient", "units": "1"},
+                {"long_name": "Correlation p-value", "units": "1"},
+                func_name="spatial_correlation",
+            )
     data_arr = getattr(data, "values", data)
     predictor_arr = getattr(predictor, "values", predictor)
 

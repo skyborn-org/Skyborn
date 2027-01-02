@@ -680,6 +680,93 @@ def _lanczos_filter_xarray(
             dtype=np.float64,
         )
 
+    from skyborn._dask import (
+        ensure_contiguous_array,
+        is_dask_backed,
+        validate_single_chunk_core_dims,
+    )
+
+    if is_dask_backed(data):
+        core_dims = list(dict.fromkeys(dim))
+        for d in core_dims:
+            if d not in data.dims:
+                raise ValueError(
+                    f"Dimension '{d}' not found in data dimensions: {list(data.dims)}"
+                )
+        validate_single_chunk_core_dims(data, core_dims, func_name="lanczos_filter")
+
+        if not core_dims:
+            filtered = data.copy(deep=False)
+        else:
+            def _lanczos_block(arr: np.ndarray) -> np.ndarray:
+                values = ensure_contiguous_array(arr, dtype=np.float64)
+                n_core = len(core_dims)
+                if (
+                    not skipna
+                    and boundary == "reflect"
+                    and len(dim) == n_core
+                    and values.ndim == n_core
+                ):
+                    if n_core == 2:
+                        return _lanczos_core.apply_filter_2d(
+                            values,
+                            weights_by_dim[core_dims[0]],
+                            weights_by_dim[core_dims[1]],
+                        )
+                    if n_core == 3:
+                        return _lanczos_core.apply_filter_3d(
+                            values,
+                            weights_by_dim[core_dims[0]],
+                            weights_by_dim[core_dims[1]],
+                            weights_by_dim[core_dims[2]],
+                        )
+
+                base_axis = values.ndim - n_core
+                for d in dim:
+                    axis = base_axis + core_dims.index(d)
+                    if skipna and is_highpass:
+                        lowpassed = _apply_1d_filter(
+                            values,
+                            weights_by_dim[d],
+                            axis,
+                            boundary,  # type: ignore[arg-type]
+                            fill_value,
+                            skipna=True,
+                            min_periods=min_periods_by_dim[d],
+                        )
+                        values = values - lowpassed
+                    else:
+                        values = _apply_1d_filter(
+                            values,
+                            weights_by_dim[d],
+                            axis,
+                            boundary,  # type: ignore[arg-type]
+                            fill_value,
+                            skipna=skipna,
+                            min_periods=min_periods_by_dim[d],
+                        )
+                return values
+
+            filtered = xr.apply_ufunc(
+                _lanczos_block,
+                data,
+                input_core_dims=[core_dims],
+                output_core_dims=[core_dims],
+                dask="parallelized",
+                output_dtypes=[np.float64],
+                keep_attrs=False,
+            )
+            if filtered.dims != data.dims:
+                filtered = filtered.transpose(*data.dims)
+            filtered.name = data.name
+
+        filtered.attrs = data.attrs.copy()
+        filtered.attrs["lanczos_filtered"] = True
+        filtered.attrs["lanczos_cutoff_freq"] = cutoff_freq
+        filtered.attrs["lanczos_window"] = window
+        filtered.attrs["lanczos_pass_type"] = pass_type
+        return filtered
+
     # Apply filter along each dimension without eagerly deep-copying data.values
     filtered = data.copy(deep=False)
     if (
