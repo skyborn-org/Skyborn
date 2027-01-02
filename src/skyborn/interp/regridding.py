@@ -451,7 +451,19 @@ def _select_regridder(
 
 @dataclasses.dataclass(frozen=True)
 class Grid:
-    """Representation of a rectilinear grid."""
+    """Representation of a rectilinear grid.
+
+    Parameters
+    ----------
+    lon : np.ndarray
+        1D longitude center coordinates in radians.
+    lat : np.ndarray
+        1D latitude center coordinates in radians.
+    lon_bounds : np.ndarray, optional
+        1D longitude cell edge coordinates in radians with length ``len(lon) + 1``.
+    lat_bounds : np.ndarray, optional
+        1D latitude cell edge coordinates in radians with length ``len(lat) + 1``.
+    """
 
     lon: np.ndarray
     lat: np.ndarray
@@ -722,7 +734,15 @@ def _gather_flat_spatial(
 
 
 class NearestRegridder(Regridder):
-    """Regrid with nearest neighbor interpolation."""
+    """Regrid with nearest neighbor interpolation.
+
+    Parameters
+    ----------
+    source : Grid
+        Source rectilinear grid definition.
+    target : Grid
+        Target rectilinear grid definition.
+    """
 
     def __init__(self, source: Grid, target: Grid):
         super().__init__(source, target)
@@ -840,7 +860,29 @@ def _bilinear_brackets_periodic(
 
 
 class BilinearRegridder(Regridder):
-    """Regrid with bilinear interpolation."""
+    """Regrid with bilinear interpolation.
+
+    Parameters
+    ----------
+    source : Grid
+        Source rectilinear grid definition.
+    target : Grid
+        Target rectilinear grid definition.
+    periodic : bool, default False
+        Whether source longitude wraps periodically across 360 degrees (2*pi radians).
+    unmapped_to_nan : bool, default False
+        If ``True``, set target points outside the source domain to NaN instead of clamping.
+    extrap_method : str, optional
+        Out-of-domain extrapolation mode (``None`` or ``'nearest_s2d'``).
+    skipna : bool, default False
+        Whether to ignore NaN or masked source cells and renormalize remaining weights.
+    na_thres : float, default 1.0
+        Maximum missing-weight fraction in ``[0.0, 1.0]`` allowed before masking a target
+        cell as NaN when ``skipna=True``.
+    mask : np.ndarray, optional
+        Optional 2D boolean source mask matching ``source.shape`` where ``True`` marks
+        valid source cells.
+    """
 
     def __init__(
         self,
@@ -1584,7 +1626,29 @@ def _conservative_longitude_weights(
 
 
 class ConservativeRegridder(Regridder):
-    """Regrid with linear conservative regridding."""
+    """Regrid with linear conservative regridding.
+
+    Parameters
+    ----------
+    source : Grid
+        Source rectilinear grid definition.
+    target : Grid
+        Target rectilinear grid definition.
+    periodic : bool, default False
+        Whether source longitude wraps periodically across 360 degrees (2*pi radians).
+    unmapped_to_nan : bool, default False
+        If ``True``, set target cells with zero overlap against the source domain to NaN.
+    extrap_method : str, optional
+        Out-of-domain extrapolation mode (``None`` or ``'nearest_s2d'``).
+    skipna : bool, default True
+        Whether to ignore NaN or masked source cells and renormalize overlapping area weights.
+    na_thres : float, default 1.0
+        Maximum missing-weight fraction in ``[0.0, 1.0]`` allowed before masking a target
+        cell as NaN when ``skipna=True``.
+    mask : np.ndarray, optional
+        Optional 2D boolean source mask matching ``source.shape`` where ``True`` marks
+        valid source cells.
+    """
 
     def __init__(
         self,

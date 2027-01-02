@@ -192,6 +192,18 @@ class VectorWind(metaclass=_VectorWindMeta):
         Public output precision mode. 'auto' preserves the promoted input
         floating precision, 'single' returns float32/complex64 outputs, and
         'double' returns float64/complex128 outputs.
+    missing_policy : {'ignore', 'error', 'fill'}, optional
+        Policy for handling missing or non-finite values in input winds.
+        When omitted (``None``), finiteness is validated at initialization.
+    gridfill_kwargs : Mapping[str, Any], optional
+        Additional keyword arguments forwarded to :func:`skyborn.gridfill.gridfill`
+        when ``missing_policy='fill'``.
+    lat_order : {'auto', 'north_to_south', 'south_to_north', 'N2S', 'S2N'}, default 'auto'
+        Latitude ordering of the input grid (``'N2S'``/``'north_to_south'``,
+        ``'S2N'``/``'south_to_north'``, or ``'auto'``).
+    max_ntrunc : int, optional
+        Optional maximum spectral truncation wavenumber supported by the
+        underlying transform (``0 <= max_ntrunc <= nlat - 1``).
 
     Attributes
     ----------

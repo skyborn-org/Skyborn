@@ -274,6 +274,15 @@ def mann_kendall_test(
         Number of autocorrelation lags to include for ``test="yue_wang"``
         and ``test="hamed_rao"``. ``None`` uses all available lags. This
         argument has no effect for other test families.
+    dim : str, optional
+        Time dimension name when dispatching an ``xarray.DataArray`` input
+        to :func:`mann_kendall_xarray`.
+    use_dask : bool, default True
+        Whether to preserve lazy Dask evaluation when ``data`` is a
+        Dask-backed ``xarray.DataArray``.
+    group_dim : str, optional
+        Grouping dimension name for grouped tests (``"multivariate"``,
+        ``"regional"``, or ``"correlated_multivariate"``) on xarray inputs.
 
     Returns
     -------

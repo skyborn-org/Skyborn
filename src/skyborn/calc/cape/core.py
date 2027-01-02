@@ -525,9 +525,27 @@ def calculate_most_unstable_cape_cin(
 ):
     """Compute most unstable CAPE/CIN for 1D or 3D input.
 
-    For 1D input returns ``(mucape, mucin, mulfc_p, muel_p)`` floats. For 3D
-    input returns four 2D arrays (lat, lon), wrapped as ``xr.DataArray`` when
-    the input is an xarray object.
+    Parameters
+    ----------
+    pressure : np.ndarray or xr.DataArray
+        Pressure (assumed hPa when unitless; Pa/hPa/mb/Pint converted automatically).
+        Either 1D ``(level,)`` for a single profile or 3D ``(level, lat, lon)`` for a grid.
+    temperature : np.ndarray or xr.DataArray
+        Temperature (assumed Celsius when unitless; K/degC/Pint converted automatically),
+        same shape as ``pressure``.
+    dewpoint : np.ndarray or xr.DataArray
+        Dewpoint temperature (assumed Celsius when unitless; K/degC/Pint converted automatically),
+        same shape as ``pressure``.
+    depth : float, default 300.0
+        Bottom layer depth in hPa searched for the parcel with maximum equivalent
+        potential temperature (theta-e).
+
+    Returns
+    -------
+    tuple of (mucape, mucin, mulfc_p, muel_p)
+        For 1D input: four floats (MUCAPE and MUCIN in J/kg, MULFC and MUEL
+        pressure in hPa). For 3D input: four 2D arrays ``(lat, lon)``, wrapped
+        as ``xr.DataArray`` when the input is an xarray object.
     """
     p_in, t_in, td_in, depth_val, any_pint = _normalize_cape_inputs(
         pressure, temperature, dewpoint, depth

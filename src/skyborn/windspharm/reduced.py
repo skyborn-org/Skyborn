@@ -36,6 +36,13 @@ class ReducedVectorWind:
         Public output precision mode. ``"auto"`` preserves the promoted input
         floating precision, ``"single"`` returns float32 outputs, and
         ``"double"`` returns float64 outputs.
+    max_ntrunc:
+        Optional maximum spectral truncation degree forwarded to
+        ``ReducedGaussianSpharmt`` (``0 <= max_ntrunc <= nlat - 1``).
+    missing_policy:
+        Optional missing/non-finite handling policy (``"error"``, ``"fill"``,
+        or ``"ignore"``). When omitted (``None``), ``ReducedVectorWind``
+        validates finiteness once at construction time.
 
     Attributes
     ----------

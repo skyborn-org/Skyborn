@@ -28,6 +28,8 @@ import types
 from dataclasses import dataclass
 from typing import Any, ForwardRef, Union, get_args, get_origin
 
+import numpy as np
+
 sys.dont_write_bytecode = True
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -55,10 +57,12 @@ def _render_shared_nav() -> tuple[str, str]:
 # Single-pass inline rST / Sphinx markup tokenizer:
 #   1. Sphinx role: :func:`...`, :py:class:`...`, :meth:`label <target>`, etc.
 #   2. Double-backtick inline literal: ``...``
-#   3. Single-backtick cross-ref / code: `.LineCollection`, `gridfill`, etc.
+#   3. rST external link: `Label <https://example.com>`_ or `__`
+#   4. Single-backtick cross-ref / code: `.LineCollection`, `gridfill`, etc.
 _INLINE_MARKUP_RE = re.compile(
     r"(?P<role>:(?:[a-zA-Z0-9_]+:)*[a-zA-Z0-9_]+:`(?P<role_body>[^`\n]+)`)"
     r"|(?P<double>``(?P<double_body>.+?)``)"
+    r"|(?P<extlink>`(?P<extlink_label>[^`<>\n]+?)\s*<(?P<extlink_url>https?://[^>\s]+)>`_{1,2})"
     r"|(?P<single>`(?P<single_body>[^`\n]+)`)"
 )
 _ROLE_LABEL_TARGET_RE = re.compile(r"^(.*?)\s*<([^>]+)>$")
@@ -100,6 +104,12 @@ _RAW_SPHINX_ROLE_RE = re.compile(
 )
 _MANGLED_CODE_TAG_RE = re.compile(r"`<code>|</code>`|<code>[^<]*<code>")
 _GENERIC_VARIADIC_RE = re.compile(r"\(\*args,\s*\*\*kwargs\)")
+_LEAKED_RST_LINK_RE = re.compile(
+    r"(?:`|<code>)[^`<>\n]*?(?:<|&lt;)https?://[^>\s&]+(?:>|&gt;)(?:`|</code>)_{1,2}"
+)
+_MULTILINE_ARRAY_REPR_RE = re.compile(r"array\(\[[^\]]*\n[^\]]*\]")
+_API_ENTRY_TAG_RE = re.compile(r"<details\b[^>]*\bclass=\"api-entry\"[^>]*>")
+_ENTRY_ID_ATTR_RE = re.compile(r'\bid="(api-[a-z0-9-]+)"')
 
 
 @dataclass(frozen=True)
@@ -161,6 +171,14 @@ def render_inline_markup(text: str) -> str:
             out.append(f"<code>{html.escape(display)}</code>")
         elif match.group("double") is not None:
             out.append(f"<code>{html.escape(match.group('double_body'))}</code>")
+        elif match.group("extlink") is not None:
+            label = match.group("extlink_label").strip()
+            url = match.group("extlink_url").strip()
+            out.append(
+                f'<a class="api-ext-link" href="{html.escape(url, quote=True)}" '
+                f'target="_blank" rel="noopener noreferrer">'
+                f"{html.escape(label)}</a>"
+            )
         elif match.group("single") is not None:
             body = match.group("single_body")
             if body.startswith("~"):
@@ -549,12 +567,35 @@ def _format_annotation(ann: Any) -> str:
     return _clean_annotation_text(inspect.formatannotation(ann))
 
 
+def _format_scalar_preview(val: Any) -> str:
+    """Format one scalar element of a NumPy array deterministically."""
+    if isinstance(val, (float, np.floating)):
+        return f"{float(val):g}"
+    if isinstance(val, (int, np.integer)):
+        return str(int(val))
+    return repr(val)
+
+
 def _format_default(val: Any) -> str:
-    """Format a parameter default value deterministically."""
+    """Format a parameter default value deterministically on a single line."""
     if val is inspect.Parameter.empty:
         return ""
     if type(val) is object:
         return "<unset>"
+    if isinstance(val, np.ndarray):
+        dtype_str = str(val.dtype)
+        if val.size == 0:
+            return f"array([], shape={val.shape}, dtype={dtype_str})"
+        if val.ndim == 1 and val.size <= 6:
+            elems = ", ".join(_format_scalar_preview(x) for x in val.tolist())
+            return f"array([{elems}], dtype={dtype_str})"
+        first = _format_scalar_preview(val.flat[0])
+        second = _format_scalar_preview(val.flat[1])
+        last = _format_scalar_preview(val.flat[-1])
+        return (
+            f"array([{first}, {second}, ..., {last}], "
+            f"shape={val.shape}, dtype={dtype_str})"
+        )
     return re.sub(r" at 0x[0-9a-fA-F]+>", ">", repr(val))
 
 
@@ -604,6 +645,8 @@ def _clean_type_markup(text: str) -> str:
             return _clean_sphinx_target(match.group("role_body"))
         if match.group("double") is not None:
             return match.group("double_body")
+        if match.group("extlink") is not None:
+            return match.group("extlink_label").strip()
         if match.group("single") is not None:
             body = match.group("single_body")
             if body.startswith("~"):
@@ -929,11 +972,48 @@ def _get_effective_docstring(obj: Any) -> ParsedDocstring:
     return parsed
 
 
-def _render_entry_html(entry_spec: dict[str, Any]) -> str:
+def _make_entry_id(name: str, section_id: str, seen_ids: set[str]) -> str:
+    """Build a deterministic, unique HTML id attribute for an API entry."""
+    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "symbol"
+    candidate = f"api-{slug}"
+    if candidate in seen_ids:
+        sec_slug = re.sub(r"[^a-z0-9]+", "-", section_id.lower()).strip("-")
+        candidate = f"api-{sec_slug}-{slug}" if sec_slug else f"api-{slug}"
+    base = candidate
+    suffix = 2
+    while candidate in seen_ids:
+        candidate = f"{base}-{suffix}"
+        suffix += 1
+    seen_ids.add(candidate)
+    return candidate
+
+
+def _render_sig_bar_html(entry_id: str, name: str) -> str:
+    """Render the signature header bar with a copyable deep-link permalink button."""
+    escaped_id = html.escape(entry_id, quote=True)
+    escaped_name = html.escape(name, quote=True)
+    return (
+        '    <div class="api-sig-bar">\n'
+        f'      <span class="api-sig-bar__id hud-label">#{escaped_id}</span>\n'
+        f'      <button type="button" class="api-permalink-btn hud-label" '
+        f'data-permalink-id="{escaped_id}" data-permalink-name="{escaped_name}" '
+        f'data-i18n="api.copyLink" '
+        f'aria-label="Copy link to {escaped_name}">COPY LINK</button>\n'
+        "    </div>"
+    )
+
+
+def _render_entry_html(
+    entry_spec: dict[str, Any],
+    *,
+    entry_id: str,
+) -> str:
     """Render one <details class='api-entry'> element from manifest spec."""
     name = str(entry_spec["name"])
     is_default_open = bool(entry_spec.get("default_open", False))
     open_attrs = ' open data-default-open="true"' if is_default_open else ""
+    escaped_id = html.escape(entry_id, quote=True)
+    sig_bar_html = _render_sig_bar_html(entry_id, name)
 
     if entry_spec.get("kind") == "static":
         signatures = [str(s) for s in entry_spec["signatures"]]
@@ -951,7 +1031,7 @@ def _render_entry_html(entry_spec: dict[str, Any]) -> str:
         )
         sig_block = "\n".join(html.escape(s) for s in signatures)
         return (
-            f'<details class="api-entry"{open_attrs}>\n'
+            f'<details id="{escaped_id}" class="api-entry"{open_attrs}>\n'
             '  <summary class="api-entry__summary">\n'
             '    <div class="api-entry__main">\n'
             f'      <span class="api-entry__name">{html.escape(name)}</span>\n'
@@ -963,6 +1043,7 @@ def _render_entry_html(entry_spec: dict[str, Any]) -> str:
             '<span class="api-entry__chev" aria-hidden="true">▸</span></span>\n'
             "  </summary>\n"
             '  <div class="api-entry__body">\n'
+            f"{sig_bar_html}\n"
             f'    <pre class="api-sig"><code>{sig_block}</code></pre>\n'
             f'    <p class="api-entry__desc">{summary_html}</p>\n'
             '    <div class="param-table-wrap"><table class="param-table">'
@@ -1047,6 +1128,7 @@ def _render_entry_html(entry_spec: dict[str, Any]) -> str:
 
     sig_block = "\n".join(html.escape(s) for s in signatures)
     body_parts = [
+        sig_bar_html,
         f'    <pre class="api-sig"><code>{sig_block}</code></pre>',
         f'    <p class="api-entry__desc">{summary_html}</p>',
     ]
@@ -1059,7 +1141,7 @@ def _render_entry_html(entry_spec: dict[str, Any]) -> str:
 
     body_joined = "\n".join(body_parts)
     return (
-        f'<details class="api-entry"{open_attrs}>\n'
+        f'<details id="{escaped_id}" class="api-entry"{open_attrs}>\n'
         '  <summary class="api-entry__summary">\n'
         '    <div class="api-entry__main">\n'
         f'      <span class="api-entry__name">{html.escape(name)}</span>\n'
@@ -1078,9 +1160,10 @@ def _render_entry_html(entry_spec: dict[str, Any]) -> str:
     )
 
 
-def _render_section_html(section: dict[str, Any]) -> str:
+def _render_section_html(section: dict[str, Any], seen_ids: set[str]) -> str:
     """Render one <section class='section-band'> with all its API cards."""
     sec_id = html.escape(str(section["id"]))
+    raw_sec_id = str(section["id"])
     anchor_en = html.escape(str(section["anchor_label"]))
     anchor_zh = html.escape(str(section["anchor_label_zh"]))
     eyebrow_left = html.escape(str(section["eyebrow_left"]))
@@ -1091,7 +1174,17 @@ def _render_section_html(section: dict[str, Any]) -> str:
         card_id_attr = f' id="{html.escape(str(card["id"]))}"' if card.get("id") else ""
         title = html.escape(str(card["title"]))
         badge = html.escape(str(card["badge"]))
-        entries_html = "\n".join(_render_entry_html(entry) for entry in card["entries"])
+        entries_html = "\n".join(
+            _render_entry_html(
+                entry,
+                entry_id=_make_entry_id(
+                    str(entry.get("id") or entry["name"]),
+                    str(card.get("id") or raw_sec_id),
+                    seen_ids,
+                ),
+            )
+            for entry in card["entries"]
+        )
         cards_html.append(
             f'          <div class="api-card"{card_id_attr}>\n'
             '            <div class="api-card__head">\n'
@@ -1133,9 +1226,11 @@ def generate_api_html(manifest_path: pathlib.Path = DEFAULT_MANIFEST_PATH) -> st
     version = str(skyborn.__version__)
     version_upper = version.upper()
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    seen_ids: set[str] = set()
     sections_html = "\n\n".join(
-        _render_section_html(section) for section in manifest["sections"]
+        _render_section_html(section, seen_ids) for section in manifest["sections"]
     )
+    total_entries = len(seen_ids)
 
     ver = html.escape(version)
     ver_upper = html.escape(version_upper)
@@ -1290,15 +1385,23 @@ def generate_api_html(manifest_path: pathlib.Path = DEFAULT_MANIFEST_PATH) -> st
             '                <input id="api-filter" class="api-search" type="search" '
             'placeholder="Filter symbols or parameters '
             '(e.g. curly, ref_length_px, CAPE)..." '
-            'data-i18n-placeholder="api.filterPlaceholder" />'
+            'aria-label="Filter API symbols or parameters" '
+            'data-i18n-placeholder="api.filterPlaceholder" '
+            'data-i18n-aria-label="api.filterAriaLabel" />'
         ),
         "              </search>",
         (
             '              <button type="button" id="api-expand-toggle" '
             'class="api-toggle-btn hud-label" '
-            'aria-expanded="false">EXPAND ALL</button>'
+            'aria-expanded="false" '
+            'data-i18n="api.expandAll">EXPAND ALL</button>'
         ),
         "            </div>",
+        (
+            '            <div id="api-filter-status" '
+            'class="api-filter-status hud-label" role="status" '
+            f'aria-live="polite">{total_entries} SYMBOLS</div>'
+        ),
         "          </div>",
         (
             '          <div id="api-empty-state" class="api-card api-empty-state" '
@@ -1438,9 +1541,59 @@ def validate_api_html(html_text: str) -> list[str]:
             "Missing verified 'result._skyborn_contour_arrows' attribute in API HTML."
         )
 
-    for hook in ('id="api-filter"', 'id="api-expand-toggle"', 'class="api-entry"'):
+    for hook in (
+        'id="api-filter"',
+        'id="api-expand-toggle"',
+        'id="api-filter-status"',
+        'class="api-entry"',
+    ):
         if hook not in html_text:
             errors.append(f"Missing required DOM hook {hook} for docs/app.js.")
+
+    blank_params = html_text.count("<td>—</td>")
+    if blank_params:
+        errors.append(
+            f"Found {blank_params} blank parameter description placeholder(s) "
+            "('<td>—</td>') in API HTML."
+        )
+
+    leaked_links = _LEAKED_RST_LINK_RE.findall(html_text)
+    if leaked_links:
+        errors.append(
+            f"Found {len(leaked_links)} leaked rST external link(s): "
+            f"{leaked_links[:3]}"
+        )
+
+    multiline_arrays = _MULTILINE_ARRAY_REPR_RE.findall(html_text)
+    if multiline_arrays:
+        errors.append(
+            f"Found {len(multiline_arrays)} multi-line NumPy array repr(s) in API HTML."
+        )
+
+    entry_tags = _API_ENTRY_TAG_RE.findall(html_text)
+    seen_entry_ids: set[str] = set()
+    missing_id_count = 0
+    duplicate_ids: list[str] = []
+    for tag in entry_tags:
+        id_match = _ENTRY_ID_ATTR_RE.search(tag)
+        if id_match is None:
+            missing_id_count += 1
+            continue
+        eid = id_match.group(1)
+        if eid in seen_entry_ids:
+            duplicate_ids.append(eid)
+        else:
+            seen_entry_ids.add(eid)
+    if missing_id_count:
+        errors.append(
+            f"Found {missing_id_count} <details class='api-entry'> element(s) "
+            "missing a deterministic 'id=\"api-...\"' attribute."
+        )
+    if duplicate_ids:
+        errors.append(
+            f"Found {len(duplicate_ids)} duplicate API entry id(s): "
+            f"{duplicate_ids[:5]}"
+        )
 
     return errors
 

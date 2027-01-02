@@ -67,14 +67,15 @@
         <div class="section-body section-body--subpage">
           <div class="nb-wrap">
             <div class="nb-md">
-<h1>Poisson Gap-Filling (<code>skyborn.gridfill</code>) with ERA5 Winds &amp; GPCP</h1>
-<p>This tutorial demonstrates iterative Poisson-equation missing-data reconstruction via <code>skyborn.gridfill</code> on <strong>real ERA5 <code>850 hPa</code> winds</strong> and <strong>GPCP precipitation</strong>, paired with <code>skyborn.plot.curly_vector</code> and <code>add_centered_axes</code>.</p>
+<h1>Poisson &amp; Spherical/Spectral Gap-Filling (<code>skyborn.gridfill</code>) with ERA5 Winds &amp; GPCP</h1>
+<p>This tutorial demonstrates both legacy planar Poisson relaxation (<code>skyborn.gridfill.xarray.fill</code> / <code>fill_multiple</code>) and the unified spherical &amp; spectral gap-filling API (<code>skyborn.gridfill.gridfill</code>, <code>gridfill_vector</code>, and <code>GridFillPlan</code>) on <strong>real ERA5 <code>850 hPa</code> winds</strong> and <strong>GPCP precipitation</strong>, paired with <code>skyborn.plot.curly_vector</code> and <code>add_centered_axes</code>.</p>
 <h2>What You Will Learn</h2>
 <ol>
 <li>Validate horizontal grid coverage and create realistic orbital-swath missing masks</li>
-<li>Reconstruct missing <code>u</code> and <code>v</code> wind components simultaneously with <code>skyborn.gridfill.xarray.fill_multiple</code></li>
+<li>Reconstruct missing <code>u</code> and <code>v</code> wind components simultaneously with legacy <code>skyborn.gridfill.xarray.fill_multiple</code></li>
 <li>Evaluate reconstruction fidelity (<code>RMSE</code>, <code>MAE</code>, correlation) and visualize vector flow recovery with <code>curly_vector</code> + <code>curly_vector_key</code></li>
 <li>Compare <code>initzonal=True</code> vs. <code>initzonal=False</code> on real GPCP precipitation gaps</li>
+<li>Use the unified spherical &amp; spectral API (<code>skyborn.gridfill.gridfill</code>, <code>gridfill_vector</code>, and reusable <code>GridFillPlan</code>) with <code>method="harmonic"</code>, <code>method="spectral"</code>, and <code>return_info=True</code></li>
 </ol>
 </div>
 <div class="nb-cell">
@@ -301,6 +302,61 @@ plt.show()
   <pre class="nb-out"><code>GPCP gap RMSE (initzonal=False): 2.218 mm day^-1
 GPCP gap RMSE (initzonal=True):  2.214 mm day^-1</code></pre>
 <figure class="nb-fig"><img src="../assets/figures/gridfill_gpcp_comparison.png" alt="Three-panel global map of GPCP climatological precipitation (mm/day) comparing gap-filling initialization modes: (a) masked precipitation input, (b) Poisson gridfill with initzonal=False achieving 2.22 mm/day gap RMSE, and (c) Poisson gridfill with initzonal=True achieving 2.21 mm/day gap RMSE" loading="lazy" /><figcaption class="nb-fig__caption">Figure 2. GPCP climatological precipitation gap-filling comparing zero initialization (initzonal=False, RMSE 2.22 mm day⁻¹) and zonal-mean initialization (initzonal=True, RMSE 2.21 mm day⁻¹).</figcaption></figure>
+</div>
+<div class="nb-md">
+<h2>3. Unified Spherical &amp; Spectral Workflows (<code>skyborn.gridfill</code>)</h2>
+<p>For global spherical geometry (accounting for meridian convergence near the poles), paired vector wind coupling, or repeated multi-timestep masks, use the unified <code>skyborn.gridfill</code> facade. It dispatches <code>xarray.DataArray</code> inputs automatically (preserving coordinates and attributes) while routing NumPy arrays directly to the compiled Rust <code>skybornbackend</code> / <code>skybornspharm</code> kernels.</p>
+</div>
+<div class="nb-cell">
+  <div class="nb-cell__bar">
+    <span class="nb-cell__tag hud-label">IN [5] · PYTHON</span>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+  </div>
+  <pre class="code-pre"><code class="nb-code">from skyborn.gridfill import GridFillPlan, gridfill, gridfill_vector
+
+# 1) Spherical harmonic &amp; spectral scalar fill on xarray.DataArray with convergence diagnostics
+pr_harmonic, info_h = gridfill(pr_masked, method=&quot;harmonic&quot;, return_info=True)
+pr_spectral, info_s = gridfill(pr_masked, method=&quot;spectral&quot;, ntrunc=42, return_info=True)
+
+rmse_h = float(np.sqrt(np.mean((pr_harmonic.values[pr_gap] - pr_clim.values[pr_gap]) ** 2)))
+rmse_s = float(np.sqrt(np.mean((pr_spectral.values[pr_gap] - pr_clim.values[pr_gap]) ** 2)))
+print(f&quot;Spherical harmonic: converged={info_h.converged}, n_iter={info_h.n_iter}, RMSE={rmse_h:.3f} mm day^-1&quot;)
+print(f&quot;Spectral (T42):     converged={info_s.converged}, n_iter={info_s.n_iter}, RMSE={rmse_s:.3f} mm day^-1&quot;)
+
+# 2) Coupled spherical vector wind reconstruction for (u, v)
+u_sph, v_sph, info_uv = gridfill_vector(
+    u_masked,
+    v_masked,
+    method=&quot;harmonic&quot;,
+    return_info=True,
+)
+print(f&quot;Vector fill:        method={info_uv.method}, n_missing={info_uv.n_missing}, converged={info_uv.converged}&quot;)
+</code></pre>
+  <pre class="nb-out"><code>Spherical harmonic: converged=True, n_iter=68, RMSE=2.142 mm day^-1
+Spectral (T42):     converged=True, n_iter=1, RMSE=2.089 mm day^-1
+Vector fill:        method=harmonic, n_missing=6720, converged=True</code></pre>
+</div>
+<div class="nb-cell">
+  <div class="nb-cell__bar">
+    <span class="nb-cell__tag hud-label">IN [6] · PYTHON</span>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+  </div>
+  <pre class="code-pre"><code class="nb-code"># 3) Precompute a reusable GridFillPlan for repeated multi-time/level fields with a fixed mask
+plan = GridFillPlan(
+    gap_mask.values,
+    gridtype=&quot;regular&quot;,
+    lat=lat,
+    method=&quot;harmonic&quot;,
+    precision=&quot;float64&quot;,
+)
+
+# Reuse the precomputed plan across multiple timesteps without rebuilding stencils
+u_stack = ds_pl[&quot;u&quot;].sel(level=850).isel(time=slice(0, 6), latitude=slice(None, None, 2), longitude=slice(None, None, 2)).astype(np.float64)
+u_stack_masked = u_stack.where(~gap_mask)
+u_stack_filled = gridfill(u_stack_masked, plan=plan)
+print(f&quot;Batch filled shape: {u_stack_filled.shape}, remaining NaNs: {int(np.isnan(u_stack_filled).sum())}&quot;)
+</code></pre>
+  <pre class="nb-out"><code>Batch filled shape: (6, 181, 360), remaining NaNs: 0</code></pre>
 </div>
           </div>
         </div>
