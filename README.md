@@ -23,7 +23,7 @@
 | :--- | :---: | :--- | :--- |
 | **[`skyborn-backend`](https://github.com/skyborn-org/skyborn-backend)** | [![PyPI](https://img.shields.io/pypi/v/skyborn-backend)](https://pypi.org/project/skyborn-backend/) | Computational kernels (`_backend_rs`, PyO3 + Rayon) | Mann-Kendall &amp; Theil-Sen batch, GPI / CAPE / DCAPE / SRH, Poisson &amp; `SphericalPlan` gridfill, hybrid-to-pressure &amp; bilinear/conservative regridding, Eady growth rate, Lanczos filter, Liang/Granger causality |
 | **[`skyborn-spharm`](https://github.com/skyborn-org/skyborn-spharm)** | [![PyPI](https://img.shields.io/pypi/v/skyborn-spharm)](https://pypi.org/project/skyborn-spharm/) | Spherical harmonic transforms (`_spharm_rs`, `faer` + `rustfft`) | Zero-copy C-order &amp; South-to-North (`S2N`) transforms, native `float32`/`float64`, ultra-high-res `F480` (`960×1920`), packed reduced Gaussian grids (`O80`–`O1280`), drop-in `pyspharm` &amp; `VectorWind` compatibility |
-| **[`skyborn-plot`](https://github.com/skyborn-org/skyborn-plot)** | [![PyPI](https://img.shields.io/pypi/v/skyborn-plot)](https://pypi.org/project/skyborn-plot/) | Vector &amp; contour plotting (`_plot_rs`) | NCL-style `curly_vector` integration (`color_along_curve`, `avoid_overlap`, `cyclic`/`polar`), isotropic &amp; global `pattern` stippling (`"hex"`, `"ncl"`, `"poisson"`), swept &amp; open contour arrow heads, `ref_length_px` cross-panel key scaling |
+| **[`skyborn-plot`](https://github.com/skyborn-org/skyborn-plot)** *(optional `[plot]`)* | [![PyPI](https://img.shields.io/pypi/v/skyborn-plot)](https://pypi.org/project/skyborn-plot/) | Vector &amp; contour plotting (`_plot_rs`) | NCL-style `curly_vector` integration (`color_along_curve`, `avoid_overlap`, `cyclic`/`polar`), isotropic &amp; global `pattern` stippling (`"hex"`, `"ncl"`, `"poisson"`), swept &amp; open contour arrow heads, `ref_length_px` cross-panel key scaling |
 | **[`skyborn-cdo`](https://github.com/skyborn-org/Skyborn-cdo)** *(optional `[cdo]`)* | [![PyPI](https://img.shields.io/pypi/v/skyborn-cdo)](https://pypi.org/project/skyborn-cdo/) | Bundled CDO CLI wrapper | Pre-compiled Climate Data Operators (`cdo`) binary &amp; shared libraries |
 
 <p align="center">
@@ -35,23 +35,32 @@
 
 ## Installation
 
-Install `skyborn` and its Pure-Rust backends via `pip`:
+Install the lean core `skyborn` package and its Pure-Rust computational backends (`numpy`, `pandas`, `xarray`, `scipy`, `dask`, `skyborn-spharm`, `skyborn-backend`) via `pip`:
 
 ```bash
 pip install skyborn
 ```
 
-To also install the optional bundled CDO binary (`skyborn-cdo`, supported on Linux `x86_64`, macOS `arm64`, and Windows `AMD64`):
+Install optional feature extras as needed:
 
 ```bash
+# Plotting stack (skyborn-plot + matplotlib) for skyborn.plot
+pip install "skyborn[plot]"
+
+# Optional statistical and meteorological helpers (statsmodels, scikit-learn, metpy)
+pip install "skyborn[stats]"
+
+# Optional bundled CDO binary (skyborn-cdo; Linux x86_64, macOS arm64, Windows AMD64)
 pip install "skyborn[cdo]"
-```
 
-For GRIB support (`cfgrib` + `eccodes`):
-
-```bash
+# GRIB support (cfgrib + eccodes)
 pip install "skyborn[grib]"
+
+# Everything above (plot, stats, cdo, grib)
+pip install "skyborn[all]"
 ```
+
+> **Note:** Standalone scripts under `examples/` (such as `examples/windspharm_example.py`) may require additional packages like `matplotlib` or `tqdm`.
 
 ## Documentation
 

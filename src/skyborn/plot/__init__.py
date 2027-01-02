@@ -39,9 +39,16 @@ if TYPE_CHECKING:
         streamline,
     )
 
-register_subpackage_alias("skyborn.plot", "skybornplot")
+try:
+    import skybornplot as _skybornplot
+except ImportError as exc:
+    raise ImportError(
+        "skyborn.plot requires the optional package 'skyborn-plot'. "
+        "Install it with `pip install skyborn-plot` or "
+        '`pip install "skyborn[plot]"`.'
+    ) from exc
 
-import skybornplot as _skybornplot
+register_subpackage_alias("skyborn.plot", "skybornplot")
 
 __all__: list[str] = list(_skybornplot.__all__)
 

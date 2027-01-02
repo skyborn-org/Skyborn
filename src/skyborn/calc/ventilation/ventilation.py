@@ -52,7 +52,13 @@ def _drop_scalar_coord(da: xr.DataArray, coord_name: str) -> xr.DataArray:
 
 def _get_metpy_calc():
     """Lazy import of metpy.calc to avoid loading MetPy at module import time."""
-    import metpy.calc as mpcalc
+    try:
+        import metpy.calc as mpcalc
+    except ImportError as exc:
+        raise ImportError(
+            "absolute_vorticity_850 requires the optional package 'metpy'. "
+            'Install it with `pip install "skyborn[stats]"`.'
+        ) from exc
 
     return mpcalc
 

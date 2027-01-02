@@ -33,9 +33,56 @@ from typing import Any
 import numpy as np
 from scipy import fft as scipy_fft
 from scipy.stats.mstats import mquantiles
-from statsmodels.tsa.arima.model import ARIMA
-from statsmodels.tsa.arima_process import arma_generate_sample
-from statsmodels.tsa.stattools import grangercausalitytests
+
+ARIMA: Any = None
+arma_generate_sample: Any = None
+grangercausalitytests: Any = None
+
+
+def _get_statsmodels_arima() -> Any:
+    """Lazily import ``statsmodels.tsa.arima.model.ARIMA``."""
+    if ARIMA is not None:
+        return ARIMA
+    try:
+        from statsmodels.tsa.arima.model import ARIMA as _ARIMA
+    except ImportError as exc:
+        raise ImportError(
+            "ar1_fit_evenly requires the optional package 'statsmodels'. "
+            'Install it with `pip install "skyborn[stats]"`.'
+        ) from exc
+    return _ARIMA
+
+
+def _get_arma_generate_sample() -> Any:
+    """Lazily import ``statsmodels.tsa.arima_process.arma_generate_sample``."""
+    if arma_generate_sample is not None:
+        return arma_generate_sample
+    try:
+        from statsmodels.tsa.arima_process import (
+            arma_generate_sample as _arma_generate_sample,
+        )
+    except ImportError as exc:
+        raise ImportError(
+            "sm_ar1_sim (Python backend) requires the optional package 'statsmodels'. "
+            'Install it with `pip install "skyborn[stats]"`.'
+        ) from exc
+    return _arma_generate_sample
+
+
+def _get_grangercausalitytests() -> Any:
+    """Lazily import ``statsmodels.tsa.stattools.grangercausalitytests``."""
+    if grangercausalitytests is not None:
+        return grangercausalitytests
+    try:
+        from statsmodels.tsa.stattools import (
+            grangercausalitytests as _grangercausalitytests,
+        )
+    except ImportError as exc:
+        raise ImportError(
+            "granger_causality requires the optional package 'statsmodels'. "
+            'Install it with `pip install "skyborn[stats]"`.'
+        ) from exc
+    return _grangercausalitytests
 
 
 def _load_liang_backend() -> ModuleType | None:
@@ -152,7 +199,8 @@ def ar1_fit_evenly(y: np.ndarray) -> float:
     # syntax compatible with statsmodels v0.11.1
     # ar1_mod = sm.tsa.ARMA(y, (1, 0), missing='drop').fit(trend='nc', disp=0)
     # syntax compatible with statsmodels v0.12
-    ar1_mod = ARIMA(y, order=(1, 0, 0), missing="drop", trend="ct").fit()
+    arima_cls = _get_statsmodels_arima()
+    ar1_mod = arima_cls(y, order=(1, 0, 0), missing="drop", trend="ct").fit()
     g = ar1_mod.params[2]
 
     if g > 1:
@@ -258,8 +306,9 @@ def sm_ar1_sim(
         return _ar1_filter_backend(innovations, g, n)
 
     # The Python path remains the exact compatibility implementation.
+    arma_gen = _get_arma_generate_sample()
     return np.asfortranarray(
-        arma_generate_sample(
+        arma_gen(
             ar=ar,
             ma=ma,
             nsample=(p, n),
@@ -343,11 +392,12 @@ def granger_causality(
         raise ValueError("Timeseries must be of same length")
 
     x = np.array([y1, y2]).T
-    if "verbose" in inspect.signature(grangercausalitytests).parameters:
-        return grangercausalitytests(
+    granger_tests = _get_grangercausalitytests()
+    if "verbose" in inspect.signature(granger_tests).parameters:
+        return granger_tests(
             x, maxlag=maxlag, addconst=addconst, verbose=verbose
         )
-    return grangercausalitytests(x, maxlag=maxlag, addconst=addconst)
+    return granger_tests(x, maxlag=maxlag, addconst=addconst)
 
 
 def phaseran(recblk: np.ndarray, nsurr: int) -> np.ndarray:

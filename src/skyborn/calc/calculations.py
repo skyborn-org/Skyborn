@@ -6,21 +6,39 @@ import xarray as xr
 
 def _get_metpy_calc():
     """Lazy import of metpy.calc to avoid startup overhead"""
-    import metpy.calc as mpcalc
+    try:
+        import metpy.calc as mpcalc
+    except ImportError as exc:
+        raise ImportError(
+            "This calculation requires the optional package 'metpy'. "
+            'Install it with `pip install "skyborn[stats]"`.'
+        ) from exc
 
     return mpcalc
 
 
 def _get_metpy_units():
     """Lazy import of metpy.units to avoid startup overhead"""
-    from metpy.units import units
+    try:
+        from metpy.units import units
+    except ImportError as exc:
+        raise ImportError(
+            "This calculation requires the optional package 'metpy'. "
+            'Install it with `pip install "skyborn[stats]"`.'
+        ) from exc
 
     return units
 
 
 def _get_f_regression():
     """Lazy import of sklearn.feature_selection.f_regression"""
-    from sklearn.feature_selection import f_regression
+    try:
+        from sklearn.feature_selection import f_regression
+    except ImportError as exc:
+        raise ImportError(
+            "This calculation requires the optional package 'scikit-learn'. "
+            'Install it with `pip install "skyborn[stats]"`.'
+        ) from exc
 
     return f_regression
 

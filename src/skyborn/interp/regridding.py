@@ -318,7 +318,14 @@ def nearest_neighbor_indices(source_grid: Grid, target_grid: Grid) -> np.ndarray
     if _ENABLE_NATIVE_NEAREST and _native_nearest_neighbor_indices is not None:
         return _native_nearest_neighbor_indices(src_lon, src_lat, tgt_lon, tgt_lat)
 
-    from sklearn.neighbors import BallTree
+    try:
+        from sklearn.neighbors import BallTree
+    except ImportError as exc:
+        raise ImportError(
+            "The BallTree fallback for nearest_neighbor_indices requires the "
+            "optional package 'scikit-learn'. "
+            'Install it with `pip install "skyborn[stats]"`.'
+        ) from exc
 
     # Build (N, 2) [lat, lon] arrays directly without intermediate 2D meshgrids.
     index_coords = np.empty((src_lon.size, src_lat.size, 2), dtype=np.float64)

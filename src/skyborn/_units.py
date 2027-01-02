@@ -179,7 +179,13 @@ def get_unit_registry() -> Any:
     """Lazily import and return MetPy's Pint UnitRegistry."""
     global _UNITS_REGISTRY
     if _UNITS_REGISTRY is None:
-        from metpy.units import units
+        try:
+            from metpy.units import units
+        except ImportError as exc:
+            raise ImportError(
+                "Pint/CF unit conversion requires the optional package 'metpy'. "
+                'Install it with `pip install "skyborn[stats]"`.'
+            ) from exc
 
         _UNITS_REGISTRY = units
     return _UNITS_REGISTRY
@@ -445,6 +451,15 @@ def normalize_input(
                 source_unit_str=None,
             )
         unit_str = str(raw_unit_attr).strip()
+        if normalize_unit_string(unit_str) == normalize_unit_string(canonical_unit):
+            # Already in canonical units — zero-copy pass-through without importing Pint
+            return NormalizedInput(
+                value=value,
+                was_pint=False,
+                was_converted=False,
+                original_units=None,
+                source_unit_str=unit_str,
+            )
         src_unit = parse_cf_unit(unit_str, name=name)
         tgt_unit = parse_cf_unit(canonical_unit, name=name)
         converted, was_converted = _convert_numeric_array(
@@ -530,6 +545,8 @@ def convert_level_to_coord_units(
         return level_value
 
     unit_str = str(raw_unit_attr).strip()
+    if normalize_unit_string(unit_str) == normalize_unit_string(level_unit):
+        return level_value
     ureg = get_unit_registry()
     coord_unit = parse_cf_unit(unit_str, name=name)
     src_unit = parse_cf_unit(level_unit, name=name)

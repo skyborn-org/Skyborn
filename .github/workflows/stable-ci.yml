@@ -55,15 +55,70 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: pip
 
-      - name: Install dependencies and Skyborn
+      - name: Install dependencies and Skyborn (plot + stats extras)
         run: |
           python -B -m pip install --upgrade pip hatchling
-          python -B -m pip install --no-compile -e .
+          python -B -m pip install --no-compile -e ".[plot,stats]"
           python -B -m pip install --no-compile pytest
 
       - name: Run unit tests
         run: |
           python -B -m pytest -o addopts= -p no:cacheprovider -q
+          BAD=$(find src tests tools -name "__pycache__" -o -name "*.pyc" -o -name ".pytest_cache")
+          if [ -n "$BAD" ]; then
+            echo "Unexpected bytecode or cache artifacts found:" >&2
+            echo "$BAD" >&2
+            exit 1
+          fi
+
+  minimal-core:
+    name: Minimal Core Install (ubuntu-latest / Python 3.12)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install minimal core Skyborn
+        run: |
+          python -B -m pip install --upgrade pip hatchling
+          python -B -m pip install --no-compile -e .
+          python -B -m pip install --no-compile pytest
+
+      - name: Verify optional packages are absent
+        run: |
+          python -B -c "
+          import importlib.metadata as md
+          forbidden = ('netCDF4', 'tqdm', 'matplotlib', 'skyborn-plot', 'statsmodels', 'scikit-learn', 'metpy')
+          installed = [pkg for pkg in forbidden if md.packages_distributions() and pkg.lower() in {d.metadata['Name'].lower() for d in md.distributions()}]
+          assert not installed, f'Unexpected optional packages installed in minimal core env: {installed}'
+          print('Verified minimal core install has none of:', forbidden)
+          "
+
+      - name: Run core unit tests without optional extras
+        run: |
+          python -B -m pytest -o addopts= -p no:cacheprovider -q \
+            tests/test_optional_dependencies.py \
+            tests/test_calc_mann_kendall.py \
+            tests/test_calc_cape.py \
+            tests/test_calc_dcape.py \
+            tests/test_calc_srh.py \
+            tests/test_calc_growth_rate.py \
+            tests/test_gradients.py \
+            tests/test_gridfill.py \
+            tests/test_lanczos_filter.py \
+            tests/test_spharm.py \
+            tests/test_windspharm.py \
+            tests/test_interp_interpolation.py \
+            tests/test_ROF.py
           BAD=$(find src tests tools -name "__pycache__" -o -name "*.pyc" -o -name ".pytest_cache")
           if [ -n "$BAD" ]; then
             echo "Unexpected bytecode or cache artifacts found:" >&2
@@ -97,11 +152,11 @@ jobs:
           python-version: "3.12"
           cache: pip
 
-      - name: Install dependencies and Skyborn
+      - name: Install dependencies and Skyborn (plot + stats extras)
         shell: bash
         run: |
           python -B -m pip install --upgrade pip hatchling
-          python -B -m pip install --no-compile -e .
+          python -B -m pip install --no-compile -e ".[plot,stats]"
           python -B -m pip install --no-compile pytest
 
       - name: Run cross-OS smoke suite

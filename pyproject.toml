@@ -39,26 +39,31 @@ dependencies = [
     "numpy",
     "pandas",
     "xarray",
-    "matplotlib",
-    "netCDF4",
-    "metpy",
-    "tqdm",
-    "statsmodels",
     "scipy",
-    "scikit-learn",
     "dask",
-    "skyborn-plot>=0.2.7",
     "skyborn-spharm>=0.2.2",
     "skyborn-backend>=0.2.4",
 ]
 
 [project.optional-dependencies]
+plot = [
+    "skyborn-plot>=0.2.7",
+    "matplotlib",
+]
+stats = [
+    "statsmodels",
+    "scikit-learn",
+    "metpy",
+]
 cdo = [
     'skyborn-cdo>=2.6.0.3; (platform_system == "Windows" and platform_machine == "AMD64") or (platform_system == "Linux" and platform_machine == "x86_64") or (platform_system == "Darwin" and platform_machine == "arm64")',
 ]
 grib = [
     "cfgrib",
     "eccodes",
+]
+all = [
+    "skyborn[plot,stats,cdo,grib]",
 ]
 dev = [
     "pytest>=7.4.4",

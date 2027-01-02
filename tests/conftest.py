@@ -8,14 +8,19 @@ the skyborn library across all modules.
 import tempfile
 from pathlib import Path
 
-import matplotlib
-import matplotlib.pyplot as plt
+try:
+    import matplotlib
+    import matplotlib.pyplot as plt
+
+    matplotlib.use("Agg")  # Use non-interactive backend for testing
+except ImportError:
+    matplotlib = None
+    plt = None
+
 import numpy as np
 import pandas as pd
 import pytest
 import xarray as xr
-
-matplotlib.use("Agg")  # Use non-interactive backend for testing
 
 # Seed random number generator for reproducible tests
 np.random.seed(42)
@@ -212,10 +217,13 @@ def sample_regression_data():
     return data, predictor
 
 
-# Configure matplotlib for testing
+# Configure matplotlib for testing when installed
 @pytest.fixture(autouse=True)
 def setup_matplotlib():
-    """Automatically configure matplotlib for all tests."""
+    """Automatically configure matplotlib for all tests when available."""
+    if plt is None:
+        yield
+        return
     plt.ioff()  # Turn off interactive mode
     yield
     plt.close("all")  # Close all figures after each test
