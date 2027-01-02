@@ -1720,7 +1720,7 @@ class TestWindSpharmTargetedCoverage:
         assert vw._vector_analysis_spectral(truncation=7, component="div") == ("div", 7)
 
     def test_vector_analysis_prepared_layout_cache_is_reused(self, monkeypatch):
-        """Prepared Fortran-order wind inputs should be built once per instance."""
+        """Prepared C-order wind inputs should be built once per instance."""
         nlat, nlon = 19, 36
         rng = np.random.default_rng(20260502)
         u = rng.standard_normal((nlat, nlon, 2, 3)).astype(np.float32)
@@ -1728,23 +1728,26 @@ class TestWindSpharmTargetedCoverage:
         vw = VectorWind(u, v)
 
         calls = {"count": 0}
-        original_asfortranarray = standard.np.asfortranarray
+        original_ascontiguousarray = standard.np.ascontiguousarray
 
-        def counting_asfortranarray(*args, **kwargs):
+        def counting_ascontiguousarray(*args, **kwargs):
             calls["count"] += 1
-            return original_asfortranarray(*args, **kwargs)
+            return original_ascontiguousarray(*args, **kwargs)
 
-        monkeypatch.setattr(standard.np, "asfortranarray", counting_asfortranarray)
+        monkeypatch.setattr(
+            standard.np, "ascontiguousarray", counting_ascontiguousarray
+        )
 
-        first = vw._vector_analysis_layout_inputs()
-        second = vw._vector_analysis_layout_inputs()
+        first = vw._c_uv_inputs()
+        second = vw._c_uv_inputs()
 
         assert first[0] is second[0]
         assert first[1] is second[1]
         assert first[2] == (2, 3)
         assert calls["count"] == 2
-        assert vw._vector_analysis_layout_cache[0].flags["F_CONTIGUOUS"]
-        assert vw._vector_analysis_layout_cache[1].flags["F_CONTIGUOUS"]
+        assert vw._c_uv_cache is not None
+        assert vw._c_uv_cache[0].flags["C_CONTIGUOUS"]
+        assert vw._c_uv_cache[1].flags["C_CONTIGUOUS"]
 
     def test_component_paths_match_direct_spectral_expression(self):
         """Component wind paths should use direct spectral reconstruction."""

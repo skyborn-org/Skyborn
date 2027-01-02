@@ -234,13 +234,14 @@ def recover_data(prepared_data: np.ndarray, recovery_info: RecoveryInfo) -> np.n
     )
 
     # Apply dimension reordering
+    arr: np.ndarray = np.asarray(data)
     for i in range(len(roll_dims)):
         # Roll axis to the front
-        data = np.rollaxis(data, roll_dims[i])
+        arr = np.rollaxis(arr, roll_dims[i])
         # Update remaining roll positions
         roll_dims = np.where(roll_dims < roll_dims[i], roll_dims + 1, roll_dims)
 
-    return data
+    return arr
 
 
 _RECOVERY_DOCSTRING_TEMPLATE = """Shape and dimension recovery function.
