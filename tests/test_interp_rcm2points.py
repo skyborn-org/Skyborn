@@ -263,7 +263,7 @@ class TestRcm2pointsWithMissingValues:
         np.testing.assert_array_equal(fi, original)
 
     def test_multifield_missing_hole_fallback_regression(self):
-        """Lock a multi-field missing-hole case that relies on fallback filling."""
+        """Lock a multi-field missing-hole case that relies on 5-degree cap fallback filling."""
         nlat = 8
         nlon = 9
         ngrd = 3
@@ -281,27 +281,30 @@ class TestRcm2pointsWithMissingValues:
         lon1d = np.array([105.3, 107.4, 108.9, 110.6, 111.8], dtype=np.float64)
 
         result = rcm2points(lat2d, lon2d, fi, lat1d, lon1d, msg=np.nan)
+        # Pass 3 enforces the 5-degree spherical cap (fixing the legacy Fortran
+        # `iu=2` degrees vs `dkm` km unit mismatch), so points >5 deg great-circle
+        # distance are excluded from the inverse-distance-squared fallback average.
         expected = np.array(
             [
                 [
                     13.468617317679213,
-                    14.024388522768298,
-                    14.320910237746906,
-                    15.677107503362189,
+                    13.750729461092286,
+                    14.289386433566783,
+                    15.733453743433014,
                     16.066726469145774,
                 ],
                 [
                     14.968617317679213,
-                    15.524388522768302,
-                    15.820910237746906,
-                    17.17710750336219,
+                    15.250729461092284,
+                    15.789386433566783,
+                    17.23345374343301,
                     17.566726469145774,
                 ],
                 [
                     16.468617317679215,
-                    17.024388522768305,
-                    17.320910237746908,
-                    18.67710750336219,
+                    16.750729461092284,
+                    17.289386433566783,
+                    18.73345374343301,
                     19.066726469145774,
                 ],
             ],
