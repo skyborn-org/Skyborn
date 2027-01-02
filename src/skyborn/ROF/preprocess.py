@@ -2,7 +2,7 @@ from typing import Literal
 
 import numpy as np
 
-from .utils import speco
+from .utils import project_vectors
 
 __all__ = ["PreProcess"]
 
@@ -100,20 +100,11 @@ class PreProcess:
         Z2c: numpy.ndarray
             Z2 projected in U
         """
-        # M: the matrix corresponding to the temporal centering
-        M = np.eye(self.nt, self.nt) - np.ones((self.nt, self.nt)) / self.nt
-
-        # Eigen-vectors/-values of M; note that rk(M)=nt-1, so M has one eigenvalue equal to 0.
-        u, d = speco(M)
-
-        # (nt-1) first eigenvectors (ie the ones corresponding to non-zero eigenvalues)
-        U = u[:, : self.nt - 1].T
-
-        # Project all input data
-        yc = np.dot(U, self.y)
-        Xc = np.dot(U, self.X)
-        Z1c = np.dot(U, Z1)
-        Z2c = np.dot(U, Z2)
+        # Project all input data into the (nt - 1) full-rank subspace
+        yc = project_vectors(self.nt, self.y)
+        Xc = project_vectors(self.nt, self.X)
+        Z1c = project_vectors(self.nt, Z1)
+        Z2c = project_vectors(self.nt, Z2)
 
         return yc, Xc, Z1c, Z2c
 
