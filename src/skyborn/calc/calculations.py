@@ -49,23 +49,19 @@ def _ols_1d_batch(y_2d: np.ndarray, x_1d: np.ndarray) -> tuple[np.ndarray, np.nd
     if n_pts == 0:
         return np.empty(0, dtype=np.float64), np.empty(0, dtype=np.float64)
 
-    if n_samples <= 2:
-        if n_samples == 2:
-            dx = x_1d - np.mean(x_1d)
-            ss_x = float(np.dot(dx, dx))
-            if ss_x > 0.0:
-                dy = y_2d - np.mean(y_2d, axis=0)
-                slopes = (dx @ dy) / ss_x
-            else:
-                slopes = np.zeros(n_pts, dtype=np.float64)
-        else:
-            slopes = np.zeros(n_pts, dtype=np.float64)
-        return slopes, np.full(n_pts, np.nan, dtype=np.float64)
+    if n_samples < 3:
+        return (
+            np.full(n_pts, np.nan, dtype=np.float64),
+            np.full(n_pts, np.nan, dtype=np.float64),
+        )
 
     dx = x_1d - np.mean(x_1d)
     ss_x = float(np.dot(dx, dx))
     if ss_x == 0.0:
-        return np.zeros(n_pts, dtype=np.float64), np.ones(n_pts, dtype=np.float64)
+        return (
+            np.full(n_pts, np.nan, dtype=np.float64),
+            np.full(n_pts, np.nan, dtype=np.float64),
+        )
 
     dy = y_2d - np.mean(y_2d, axis=0)
     cov_xy = dx @ dy
@@ -348,7 +344,7 @@ def spatial_correlation(
         pred_valid = np.asarray(predictor[valid_pred_mask], dtype=np.float64)
     else:
         valid_pred_mask = None
-        if n_time < 3 and np.any(np.isnan(data)):
+        if n_time < 3:
             return (
                 correlation_coef.reshape((n_lat, n_lon)),
                 p_values.reshape((n_lat, n_lon)),
