@@ -18,7 +18,7 @@ This module contains various calculation functions including:
 from __future__ import annotations
 
 from importlib import import_module
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 _SUBMODULE_EXPORTS = {
     "GPI",
@@ -153,6 +153,97 @@ _OBJECT_EXPORTS = {
 }
 
 __all__ = sorted((*_SUBMODULE_EXPORTS, *_OBJECT_EXPORTS))
+
+if TYPE_CHECKING:
+    from skyborn.calc import (
+        GPI as GPI,
+        cape as cape,
+        causality as causality,
+        dcape as dcape,
+        geostrophic as geostrophic,
+        growth_rate as growth_rate,
+        mann_kendall as mann_kendall,
+        srh as srh,
+        troposphere as troposphere,
+        ventilation as ventilation,
+    )
+    from skyborn.calc.calculations import (
+        calculate_potential_temperature as calculate_potential_temperature,
+        convert_longitude_range as convert_longitude_range,
+        kendall_correlation as kendall_correlation,
+        linear_regression as linear_regression,
+        pearson_correlation as pearson_correlation,
+        spatial_correlation as spatial_correlation,
+        spearman_correlation as spearman_correlation,
+    )
+    from skyborn.calc.cape import (
+        calculate_cape_cin as calculate_cape_cin,
+        calculate_most_unstable_cape_cin as calculate_most_unstable_cape_cin,
+        calculate_most_unstable_parcel as calculate_most_unstable_parcel,
+        calculate_parcel_profile as calculate_parcel_profile,
+    )
+    from skyborn.calc.causality import (
+        Surrogate as Surrogate,
+        ar1_fit_evenly as ar1_fit_evenly,
+        granger_causality as granger_causality,
+        liang as liang,
+        liang_causality as liang_causality,
+        phaseran as phaseran,
+        signif_isopersist as signif_isopersist,
+        signif_isospec as signif_isospec,
+        sm_ar1_sim as sm_ar1_sim,
+    )
+    from skyborn.calc.dcape import calculate_dcape as calculate_dcape
+    from skyborn.calc.emergent_constraints import (
+        calc_GAUSSIAN_PDF as calc_GAUSSIAN_PDF,
+        calc_PDF_EC as calc_PDF_EC,
+        calc_PDF_EC_PRIOR as calc_PDF_EC_PRIOR,
+        emergent_constraint_posterior as emergent_constraint_posterior,
+        emergent_constraint_prior as emergent_constraint_prior,
+        find_std_from_PDF as find_std_from_PDF,
+        gaussian_pdf as gaussian_pdf,
+    )
+    from skyborn.calc.geostrophic import (
+        GeostrophicWind as GeostrophicWind,
+        geostrophic_speed as geostrophic_speed,
+        geostrophic_uv as geostrophic_uv,
+        geostrophic_wind as geostrophic_wind,
+    )
+    from skyborn.calc.GPI.core import potential_intensity as potential_intensity
+    from skyborn.calc.growth_rate import (
+        baroc_growth_rate as baroc_growth_rate,
+        barot_growth_rate as barot_growth_rate,
+    )
+    from skyborn.calc.mann_kendall import (
+        mann_kendall_multidim as mann_kendall_multidim,
+        mann_kendall_test as mann_kendall_test,
+        mann_kendall_xarray as mann_kendall_xarray,
+        mk_multidim as mk_multidim,
+        mk_test as mk_test,
+        partial_mann_kendall_multidim as partial_mann_kendall_multidim,
+        partial_mann_kendall_test as partial_mann_kendall_test,
+        partial_mann_kendall_xarray as partial_mann_kendall_xarray,
+        partial_multidim as partial_multidim,
+        partial_test as partial_test,
+        trend_analysis as trend_analysis,
+    )
+    from skyborn.calc.srh import (
+        calculate_storm_relative_helicity as calculate_storm_relative_helicity,
+    )
+    from skyborn.calc.troposphere import (
+        trop_wmo as trop_wmo,
+        trop_wmo_profile as trop_wmo_profile,
+    )
+    from skyborn.calc.ventilation import (
+        absolute_vorticity_850 as absolute_vorticity_850,
+        air_sea_disequilibrium as air_sea_disequilibrium,
+        entropy_deficit as entropy_deficit,
+        genesis_potential_index as genesis_potential_index,
+        ventilated_pi as ventilated_pi,
+        ventilation_components as ventilation_components,
+        ventilation_index as ventilation_index,
+        vertical_wind_shear as vertical_wind_shear,
+    )
 
 
 def __getattr__(name: str) -> Any:

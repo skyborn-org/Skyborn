@@ -47,6 +47,43 @@ def test_py_typed_and_static_spharm_exports() -> None:
     assert "SpheremackError" not in spharm_pkg.__all__
 
 
+def test_lazy_facades_expose_all_exports_under_type_checking() -> None:
+    import ast
+    import skyborn.calc as calc_pkg
+    import skyborn.calc.filter as filter_pkg
+
+    pkg_dir = pathlib.Path(skyborn.__file__).resolve().parent
+    facades = [
+        (
+            pkg_dir / "__init__.py",
+            set(skyborn._SUBMODULE_EXPORTS) | set(skyborn._OBJECT_EXPORTS),
+        ),
+        (
+            pkg_dir / "calc" / "__init__.py",
+            set(calc_pkg._SUBMODULE_EXPORTS) | set(calc_pkg._OBJECT_EXPORTS),
+        ),
+        (
+            pkg_dir / "calc" / "filter" / "__init__.py",
+            set(filter_pkg._LAZY_EXPORTS),
+        ),
+    ]
+    for init_path, expected_exports in facades:
+        tree = ast.parse(init_path.read_text(encoding="utf-8"), filename=str(init_path))
+        tc_exports: set[str] = set()
+        for stmt in tree.body:
+            if (
+                isinstance(stmt, ast.If)
+                and isinstance(stmt.test, ast.Name)
+                and stmt.test.id == "TYPE_CHECKING"
+            ):
+                for inner in stmt.body:
+                    if isinstance(inner, (ast.Import, ast.ImportFrom)):
+                        for alias in inner.names:
+                            tc_exports.add(alias.asname or alias.name)
+        missing = expected_exports - tc_exports
+        assert not missing, f"{init_path} TYPE_CHECKING block missing exports: {sorted(missing)}"
+
+
 def test_standard_py_has_no_dead_spherepack_references() -> None:
     src = pathlib.Path(standard.__file__).read_text(encoding="utf-8")
     assert "_spherepack" not in src
