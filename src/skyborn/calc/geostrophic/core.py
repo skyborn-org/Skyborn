@@ -10,7 +10,6 @@ integration with the optimized Fortran backend.
 """
 
 import sys
-import warnings
 from importlib import import_module
 from types import ModuleType
 from typing import Any

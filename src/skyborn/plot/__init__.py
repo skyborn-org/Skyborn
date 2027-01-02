@@ -10,34 +10,32 @@ from typing import TYPE_CHECKING, Any
 from .._package_alias import register_subpackage_alias
 
 if TYPE_CHECKING:
-    from skybornplot import (
-        GradientFillBetween,
-        LicPlotSet,
-        ProjectedRasterPlotSet,
-        RepelLabelSet,
-        SplitVerticalAxes,
-        StreamlinePlotSet,
-        __version__,
-        add_centered_axes,
-        add_equal_axes,
-        arrow_contour,
-        arrow_contour_clabel,
-        create_figure,
-        createFigure,
-        curly_vector,
-        curly_vector_key,
-        geo_raster,
-        gradient_fill_between,
-        healpix_plot,
-        lic_plot,
-        raster_pcolormesh,
-        reduced_gg_plot,
-        repel_labels,
-        scatter,
-        shadow_contourf,
-        split_vertical_axes,
-        streamline,
-    )
+    from skybornplot import GradientFillBetween as GradientFillBetween
+    from skybornplot import LicPlotSet as LicPlotSet
+    from skybornplot import ProjectedRasterPlotSet as ProjectedRasterPlotSet
+    from skybornplot import RepelLabelSet as RepelLabelSet
+    from skybornplot import SplitVerticalAxes as SplitVerticalAxes
+    from skybornplot import StreamlinePlotSet as StreamlinePlotSet
+    from skybornplot import __version__ as __version__
+    from skybornplot import add_centered_axes as add_centered_axes
+    from skybornplot import add_equal_axes as add_equal_axes
+    from skybornplot import arrow_contour as arrow_contour
+    from skybornplot import arrow_contour_clabel as arrow_contour_clabel
+    from skybornplot import create_figure as create_figure
+    from skybornplot import createFigure as createFigure
+    from skybornplot import curly_vector as curly_vector
+    from skybornplot import curly_vector_key as curly_vector_key
+    from skybornplot import geo_raster as geo_raster
+    from skybornplot import gradient_fill_between as gradient_fill_between
+    from skybornplot import healpix_plot as healpix_plot
+    from skybornplot import lic_plot as lic_plot
+    from skybornplot import raster_pcolormesh as raster_pcolormesh
+    from skybornplot import reduced_gg_plot as reduced_gg_plot
+    from skybornplot import repel_labels as repel_labels
+    from skybornplot import scatter as scatter
+    from skybornplot import shadow_contourf as shadow_contourf
+    from skybornplot import split_vertical_axes as split_vertical_axes
+    from skybornplot import streamline as streamline
 
 register_subpackage_alias("skyborn.plot", "skybornplot")
 

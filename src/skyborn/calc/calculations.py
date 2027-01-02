@@ -20,13 +20,6 @@ def _get_metpy_units():
     return units
 
 
-def _get_f_regression():
-    """Lazy import of sklearn.feature_selection.f_regression"""
-    from sklearn.feature_selection import f_regression
-
-    return f_regression
-
-
 def _get_pearsonr():
     """Lazy import of scipy.stats.pearsonr for p-value calculation"""
     from scipy.stats import pearsonr

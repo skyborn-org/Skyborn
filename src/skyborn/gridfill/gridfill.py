@@ -44,7 +44,6 @@ Note:
     `_gridfill.pyx` and compiled during package installation.
 """
 
-import warnings
 from typing import Any
 
 import numpy as np
