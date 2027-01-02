@@ -103,12 +103,97 @@ def lanczos_weights(
     return weights
 
 
+def _validate_min_periods(min_periods: int | None, window: int) -> int:
+    """Validate and resolve ``min_periods`` against the filter window size."""
+    if min_periods is None:
+        return 1
+    if isinstance(min_periods, bool) or not isinstance(min_periods, (int, np.integer)):
+        raise ValueError(
+            f"min_periods must be an integer between 1 and {window}, got {min_periods!r}"
+        )
+    resolved = int(min_periods)
+    if resolved < 1 or resolved > window:
+        raise ValueError(
+            f"min_periods must be between 1 and window ({window}), got {resolved}"
+        )
+    return resolved
+
+
+def _apply_filter_1d_batch_skipna(
+    data_2d: np.ndarray,
+    weights_arr: np.ndarray,
+    boundary: Literal["reflect", "periodic", "constant"],
+    fill_value: float,
+    min_periods: int,
+) -> np.ndarray:
+    """Apply NaN-aware 1D Lanczos convolution using Rust backend or NumPy fallback."""
+    backend_fn = getattr(_lanczos_core, "apply_filter_1d_batch_skipna", None)
+    if backend_fn is not None:
+        return np.asarray(
+            backend_fn(
+                data_2d,
+                weights_arr,
+                boundary=boundary,
+                fill_value=fill_value,
+                min_periods=min_periods,
+            ),
+            dtype=np.float64,
+        )
+
+    nseries, n = data_2d.shape
+    if n == 0:
+        return np.empty((nseries, 0), dtype=np.float64)
+
+    nwt = len(weights_arr)
+    if nwt == 0:
+        return np.full((nseries, n), np.nan, dtype=np.float64)
+
+    mwt = (nwt - 1) // 2
+    if boundary == "reflect":
+        raw_idx = np.arange(-mwt, n + mwt, dtype=np.intp)
+        idx = np.where(
+            raw_idx < 0,
+            np.minimum(-raw_idx, n - 1),
+            np.where(raw_idx >= n, np.clip(2 * n - 2 - raw_idx, 0, n - 1), raw_idx),
+        )
+        padded = data_2d[:, idx]
+    elif boundary == "periodic":
+        idx = np.arange(-mwt, n + mwt, dtype=np.intp) % n
+        padded = data_2d[:, idx]
+    else:
+        padded = np.pad(
+            data_2d,
+            ((0, 0), (mwt, mwt)),
+            mode="constant",
+            constant_values=fill_value,
+        )
+
+    valid = ~np.isnan(padded)
+    clean = np.where(valid, padded, 0.0)
+    acc = np.zeros((nseries, n), dtype=np.float64)
+    wsum = np.zeros((nseries, n), dtype=np.float64)
+    valid_count = np.zeros((nseries, n), dtype=np.intp)
+
+    for wj, w in enumerate(weights_arr):
+        sl_valid = valid[:, wj : wj + n]
+        acc += clean[:, wj : wj + n] * w
+        wsum += sl_valid * w
+        valid_count += sl_valid
+
+    keep = (valid_count >= min_periods) & (np.abs(wsum) > 1.0e-12)
+    out = np.full((nseries, n), np.nan, dtype=np.float64)
+    np.divide(acc, wsum, out=out, where=keep)
+    return out
+
+
 def _apply_1d_filter(
     data: np.ndarray,
     weights: np.ndarray,
     axis: int = -1,
     boundary: Literal["reflect", "periodic", "constant"] = "reflect",
     fill_value: float = np.nan,
+    skipna: bool = False,
+    min_periods: int | None = None,
 ) -> np.ndarray:
     """
     Apply 1D convolution with filter weights along specified axis.
@@ -125,6 +210,11 @@ def _apply_1d_filter(
         Boundary handling mode
     fill_value : float, default=np.nan
         Fill value for 'constant' boundary mode
+    skipna : bool, default=False
+        If True, exclude NaN samples in each window and renormalize valid weights.
+    min_periods : int or None, default=None
+        Minimum number of non-NaN observations required in a window when
+        ``skipna=True`` (defaults to 1). Must satisfy ``1 <= min_periods <= len(weights)``.
 
     Returns
     -------
@@ -140,6 +230,44 @@ def _apply_1d_filter(
 
     data_arr = np.asarray(data, dtype=np.float64)
     weights_arr = np.ascontiguousarray(weights, dtype=np.float64)
+
+    if skipna:
+        resolved_min_periods = _validate_min_periods(min_periods, len(weights_arr))
+        if data_arr.ndim == 1:
+            data_2d = np.ascontiguousarray(data_arr, dtype=np.float64).reshape(1, -1)
+            filtered_2d = _apply_filter_1d_batch_skipna(
+                data_2d,
+                weights_arr,
+                boundary=boundary,
+                fill_value=float(fill_value),
+                min_periods=resolved_min_periods,
+            )
+            return filtered_2d.reshape(data_arr.shape)
+
+        norm_axis = axis if axis >= 0 else data_arr.ndim + axis
+        moved = (
+            data_arr
+            if norm_axis == data_arr.ndim - 1
+            else np.moveaxis(data_arr, norm_axis, -1)
+        )
+        original_shape = moved.shape
+        data_2d = np.ascontiguousarray(
+            moved.reshape(-1, original_shape[-1]), dtype=np.float64
+        )
+        filtered_2d = _apply_filter_1d_batch_skipna(
+            data_2d,
+            weights_arr,
+            boundary=boundary,
+            fill_value=float(fill_value),
+            min_periods=resolved_min_periods,
+        )
+        filtered = filtered_2d.reshape(original_shape)
+        if norm_axis != data_arr.ndim - 1:
+            filtered = np.moveaxis(filtered, -1, norm_axis)
+        return filtered
+
+    if min_periods is not None:
+        _validate_min_periods(min_periods, len(weights_arr))
 
     if boundary == "constant":
         from scipy.ndimage import convolve1d
@@ -190,6 +318,8 @@ def _apply_2d_filter(
     axes: tuple[int, int] = (-2, -1),
     boundary: Literal["reflect", "periodic", "constant"] = "reflect",
     fill_value: float = np.nan,
+    skipna: bool = False,
+    min_periods: int | tuple[int, int] | None = None,
 ) -> np.ndarray:
     """
     Apply 2D separable convolution.
@@ -210,13 +340,27 @@ def _apply_2d_filter(
         Boundary handling mode
     fill_value : float
         Fill value for constant boundary
+    skipna : bool, default=False
+        If True, exclude NaN samples in each window and renormalize valid weights.
+    min_periods : int, tuple of two ints, or None, default=None
+        Minimum valid observations per window (or per axis when given as a 2-tuple).
 
     Returns
     -------
     filtered : ndarray
         Filtered data
     """
-    if boundary == "reflect":
+    if isinstance(min_periods, tuple):
+        mp_x, mp_y = min_periods
+    else:
+        mp_x = min_periods
+        mp_y = min_periods
+
+    if not skipna and boundary == "reflect":
+        if mp_x is not None:
+            _validate_min_periods(mp_x, len(weights_x))
+        if mp_y is not None:
+            _validate_min_periods(mp_y, len(weights_y))
         data_arr = np.asarray(data, dtype=np.float64)
         if data_arr.ndim == 2:
             norm_axes = tuple(ax if ax >= 0 else 2 + ax for ax in axes)
@@ -229,12 +373,24 @@ def _apply_2d_filter(
 
     # Apply filter along first axis
     filtered = _apply_1d_filter(
-        data, weights_x, axis=axes[0], boundary=boundary, fill_value=fill_value
+        data,
+        weights_x,
+        axis=axes[0],
+        boundary=boundary,
+        fill_value=fill_value,
+        skipna=skipna,
+        min_periods=mp_x,
     )
 
     # Apply filter along second axis
     filtered = _apply_1d_filter(
-        filtered, weights_y, axis=axes[1], boundary=boundary, fill_value=fill_value
+        filtered,
+        weights_y,
+        axis=axes[1],
+        boundary=boundary,
+        fill_value=fill_value,
+        skipna=skipna,
+        min_periods=mp_y,
     )
 
     return filtered
@@ -248,6 +404,8 @@ def lanczos_filter(
     pass_type: Literal["low", "high"] = "low",  # nosec B107
     boundary: Literal["reflect", "periodic", "constant"] = "reflect",
     fill_value: float = np.nan,
+    skipna: bool = False,
+    min_periods: int | dict[str, int] | None = None,
 ):
     """
     Apply Lanczos filter to data along specified dimension(s).
@@ -284,6 +442,16 @@ def lanczos_filter(
         - 'constant': pad with fill_value
     fill_value : float, default=np.nan
         Value for 'constant' boundary mode
+    skipna : bool, default=False
+        If True, ignore NaN values within each filter window and renormalize
+        the remaining weights. For ``pass_type='high'``, computes
+        ``data - lowpass_skipna(data)`` along each filtered axis, preserving
+        NaN at positions where the input sample is NaN.
+    min_periods : int, dict, or None, default=None
+        Minimum number of non-NaN observations required in a window to produce
+        a non-NaN output when ``skipna=True``. Defaults to 1 when ``skipna=True``.
+        For xarray DataArrays, may be a dict mapping dimension names to
+        per-dimension thresholds. Must satisfy ``1 <= min_periods <= window``.
 
     Returns
     -------
@@ -333,11 +501,27 @@ def lanczos_filter(
 
     if is_xarray:
         return _lanczos_filter_xarray(
-            data, cutoff_freq, window, dim, pass_type, boundary, fill_value
+            data,
+            cutoff_freq,
+            window,
+            dim,
+            pass_type,
+            boundary,
+            fill_value,
+            skipna=skipna,
+            min_periods=min_periods,
         )
     else:
         return _lanczos_filter_numpy(
-            data, cutoff_freq, window, dim, pass_type, boundary, fill_value
+            data,
+            cutoff_freq,
+            window,
+            dim,
+            pass_type,
+            boundary,
+            fill_value,
+            skipna=skipna,
+            min_periods=min_periods,
         )
 
 
@@ -349,6 +533,8 @@ def _lanczos_filter_numpy(
     pass_type: str,
     boundary: str,
     fill_value: float,
+    skipna: bool = False,
+    min_periods: int | dict | None = None,
 ) -> np.ndarray:
     """Lanczos filter for numpy arrays."""
     data = np.asarray(data, dtype=np.float64)
@@ -363,7 +549,7 @@ def _lanczos_filter_numpy(
     ndim = data.ndim
     dim = [ax if ax >= 0 else ndim + ax for ax in dim]
 
-    # Handle cutoff_freq and window
+    # Handle cutoff_freq, window, and min_periods
     if isinstance(cutoff_freq, dict):
         raise ValueError(
             "For numpy arrays, cutoff_freq must be a single float when filtering "
@@ -376,19 +562,31 @@ def _lanczos_filter_numpy(
             "multiple dimensions. Use xarray DataArray for dimension-specific windows."
         )
 
+    if isinstance(min_periods, dict):
+        raise ValueError(
+            "For numpy arrays, min_periods must be a single int when filtering "
+            "multiple dimensions. Use xarray DataArray for dimension-specific min_periods."
+        )
+
     # Auto-determine window if not provided
     if window is None:
         window = int(6.0 / cutoff_freq)
         if window % 2 == 0:
             window += 1
 
-    # Compute weights
-    weights = lanczos_weights(cutoff_freq, window, pass_type)
+    resolved_min_periods: int | None = None
+    if skipna or min_periods is not None:
+        resolved_min_periods = _validate_min_periods(min_periods, window)
+
+    # Compute weights (use low-pass weights when skipna=True and pass_type='high')
+    is_highpass = pass_type == "high"  # nosec B105
+    weight_kind = "low" if (skipna and is_highpass) else pass_type
+    weights = lanczos_weights(cutoff_freq, window, weight_kind)  # type: ignore[arg-type]
 
     if len(dim) == 0:
         return data.copy()
 
-    if boundary == "reflect":
+    if not skipna and boundary == "reflect":
         if ndim == 2 and len(dim) == 2 and set(dim) == {0, 1}:
             w = np.ascontiguousarray(weights, dtype=np.float64)
             return _lanczos_core.apply_filter_2d(data, w, w)
@@ -399,7 +597,27 @@ def _lanczos_filter_numpy(
     # Apply filter along each dimension
     filtered = data
     for axis in dim:
-        filtered = _apply_1d_filter(filtered, weights, axis, boundary, fill_value)
+        if skipna and is_highpass:
+            lowpassed = _apply_1d_filter(
+                filtered,
+                weights,
+                axis,
+                boundary,  # type: ignore[arg-type]
+                fill_value,
+                skipna=True,
+                min_periods=resolved_min_periods,
+            )
+            filtered = filtered - lowpassed
+        else:
+            filtered = _apply_1d_filter(
+                filtered,
+                weights,
+                axis,
+                boundary,  # type: ignore[arg-type]
+                fill_value,
+                skipna=skipna,
+                min_periods=resolved_min_periods,
+            )
 
     return filtered
 
@@ -412,6 +630,8 @@ def _lanczos_filter_xarray(
     pass_type: str,
     boundary: str,
     fill_value: float,
+    skipna: bool = False,
+    min_periods: int | dict | None = None,
 ) -> "xr.DataArray":
     """Lanczos filter for xarray DataArrays."""
     # Handle single dimension case
@@ -432,18 +652,41 @@ def _lanczos_filter_xarray(
     elif not isinstance(window, dict):
         window = {d: window for d in dim}
 
+    # Resolve min_periods per dimension
+    min_periods_by_dim: dict[str, int | None] = {}
+    if skipna or min_periods is not None:
+        if isinstance(min_periods, dict):
+            for d in dim:
+                if d not in min_periods:
+                    raise ValueError(f"Dimension '{d}' not found in min_periods")
+                min_periods_by_dim[d] = _validate_min_periods(min_periods[d], window[d])
+        else:
+            for d in dim:
+                min_periods_by_dim[d] = _validate_min_periods(min_periods, window[d])
+    else:
+        for d in dim:
+            min_periods_by_dim[d] = None
+
     # Validate dimensions and compute weights once
+    is_highpass = pass_type == "high"  # nosec B105
+    weight_kind = "low" if (skipna and is_highpass) else pass_type
     weights_by_dim = {}
     for d in dim:
         if d not in cutoff_freq:
             raise ValueError(f"Dimension '{d}' not found in cutoff_freq")
         weights_by_dim[d] = np.ascontiguousarray(
-            lanczos_weights(cutoff_freq[d], window[d], pass_type), dtype=np.float64
+            lanczos_weights(cutoff_freq[d], window[d], weight_kind),  # type: ignore[arg-type]
+            dtype=np.float64,
         )
 
     # Apply filter along each dimension without eagerly deep-copying data.values
     filtered = data.copy(deep=False)
-    if boundary == "reflect" and len(dim) == data.ndim and len(set(dim)) == data.ndim:
+    if (
+        not skipna
+        and boundary == "reflect"
+        and len(dim) == data.ndim
+        and len(set(dim)) == data.ndim
+    ):
         axis_weights = [None] * data.ndim
         for d in dim:
             axis_weights[data.dims.index(d)] = weights_by_dim[d]
@@ -464,12 +707,30 @@ def _lanczos_filter_xarray(
             dim = ()
 
     if dim:
-        values = data.values
+        values = np.asarray(data.values, dtype=np.float64) if skipna else data.values
         for d in dim:
             axis = data.dims.index(d)
-            values = _apply_1d_filter(
-                values, weights_by_dim[d], axis, boundary, fill_value
-            )
+            if skipna and is_highpass:
+                lowpassed = _apply_1d_filter(
+                    values,
+                    weights_by_dim[d],
+                    axis,
+                    boundary,  # type: ignore[arg-type]
+                    fill_value,
+                    skipna=True,
+                    min_periods=min_periods_by_dim[d],
+                )
+                values = values - lowpassed
+            else:
+                values = _apply_1d_filter(
+                    values,
+                    weights_by_dim[d],
+                    axis,
+                    boundary,  # type: ignore[arg-type]
+                    fill_value,
+                    skipna=skipna,
+                    min_periods=min_periods_by_dim[d],
+                )
         filtered = filtered.copy(data=values)
 
     # Preserve attributes
