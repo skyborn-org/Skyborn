@@ -11,7 +11,9 @@ from skyborn._units import attach_pint_units, normalize_input
 from skyborn.calc._convective_helpers import (
     _as_grid_float_array,
     _as_numpy,
+    _broadcast_vertical_coord,
     _pack_if_noncontiguous,
+    _select_xarray_template,
     _wrap_xarray_result,
 )
 
@@ -71,6 +73,8 @@ def dcape_grid(
     t = _as_grid_float_array(t_in)
     td = _as_grid_float_array(td_in)
 
+    if p.ndim == 1 and t.ndim == 3:
+        p = _broadcast_vertical_coord(p, t.shape, name="pressure")
     if p.ndim != 3:
         raise ValueError(f"pressure must be 3D, got shape {p.shape}")
     if t.shape != p.shape or td.shape != p.shape:
@@ -104,13 +108,14 @@ def calculate_dcape(
     ----------
     pressure : np.ndarray or xr.DataArray
         Pressure (assumed hPa when unitless; Pa/hPa/mb/Pint converted automatically).
-        Can be 1D (level,) for a single profile, or 3D (level, lat, lon) for a grid.
+        Can be 1D (level,) for a single profile or shared isobaric levels on a 3D
+        grid, or 3D (level, lat, lon) for a grid.
     temperature : np.ndarray or xr.DataArray
         Temperature (assumed Celsius when unitless; K/degC/Pint auto-converted).
-        Same shape as ``pressure``.
+        Either 1D (level,) or 3D (level, lat, lon).
     dewpoint : np.ndarray or xr.DataArray
         Dewpoint temperature (assumed Celsius when unitless; K/degC/Pint
-        converted automatically). Same shape as ``pressure``.
+        converted automatically). Same shape as ``temperature``.
 
     Returns
     -------
@@ -132,18 +137,19 @@ def calculate_dcape(
     p = _as_numpy(p_in)
     t = _as_numpy(t_in)
     td = _as_numpy(td_in)
-    is_xarray = hasattr(pressure, "attrs")
+    t_ndim = np.ndim(t)
 
-    if np.ndim(p) == 1:
+    if t_ndim == 1:
         out = float(dcape_profile(p, t, td))
         return attach_pint_units(out, "J / kg") if any_pint else out
 
-    if np.ndim(p) == 3:
+    if t_ndim == 3:
         out = dcape_grid(p, t, td)
-        if is_xarray:
-            out = _wrap_xarray_result(
-                pressure, out, units="J kg-1", long_name="DCAPE"
-            )
+        template = _select_xarray_template(temperature, pressure, dewpoint)
+        if template is not None:
+            out = _wrap_xarray_result(template, out, units="J kg-1", long_name="DCAPE")
         return attach_pint_units(out, "J / kg") if any_pint else out
 
-    raise ValueError(f"pressure must be 1D or 3D, got shape {np.shape(p)}")
+    if np.ndim(p) not in (1, 3):
+        raise ValueError(f"pressure must be 1D or 3D, got shape {np.shape(p)}")
+    raise ValueError(f"temperature must be 1D or 3D, got shape {np.shape(t)}")

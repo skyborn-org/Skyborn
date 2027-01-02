@@ -11,7 +11,9 @@ import xarray as xr
 __all__ = [
     "_as_numpy",
     "_as_grid_float_array",
+    "_broadcast_vertical_coord",
     "_pack_if_noncontiguous",
+    "_select_xarray_template",
     "_wrap_xarray_result",
 ]
 
@@ -29,14 +31,37 @@ def _as_grid_float_array(
     if (
         allow_f32_broadcast
         and arr.dtype == np.float32
-        and arr.ndim == 3
-        and arr.strides[1] == 0
-        and arr.strides[2] == 0
+        and (
+            arr.ndim == 1
+            or (arr.ndim == 3 and arr.strides[1] == 0 and arr.strides[2] == 0)
+        )
     ):
         return arr
     if arr.dtype != np.float64:
         arr = np.asarray(arr, dtype=np.float64)
     return arr
+
+
+def _broadcast_vertical_coord(
+    coord: np.ndarray,
+    target_shape: tuple[int, ...],
+    *,
+    name: str,
+) -> np.ndarray:
+    """Broadcast a 1D (level,) vertical coordinate into a zero-copy 3D view.
+
+    Preserves ``strides[1] == 0`` and ``strides[2] == 0`` so compiled Rust
+    kernels extract ``F64Grid3D::Broadcast1D`` without allocating a 3D array.
+    """
+    if coord.ndim == 1 and len(target_shape) == 3:
+        if coord.shape[0] != target_shape[0]:
+            raise ValueError(
+                f"{name} length {coord.shape[0]} does not match vertical "
+                f"dimension {target_shape[0]}"
+            )
+        c1d = coord if coord.flags.c_contiguous else np.ascontiguousarray(coord)
+        return np.broadcast_to(c1d[:, None, None], target_shape)
+    return coord
 
 
 def _pack_if_noncontiguous(
@@ -53,6 +78,21 @@ def _pack_if_noncontiguous(
     ):
         return arr
     return np.ascontiguousarray(arr, dtype=np.float64)
+
+
+def _select_xarray_template(*candidates: Any) -> xr.DataArray | None:
+    """Return the best 3D xarray DataArray template for wrapping grid results.
+
+    Prefers the first 3D DataArray carrying spatial coordinates on its last two
+    dimensions, falling back to the first 3D DataArray if none carry coords.
+    """
+    da_3d = [c for c in candidates if isinstance(c, xr.DataArray) and c.ndim == 3]
+    if not da_3d:
+        return None
+    for candidate in da_3d:
+        if any(dim in candidate.coords for dim in candidate.dims[-2:]):
+            return candidate
+    return da_3d[0]
 
 
 def _wrap_xarray_result(

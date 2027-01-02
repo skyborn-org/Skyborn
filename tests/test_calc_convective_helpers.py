@@ -10,7 +10,9 @@ from numpy.testing import assert_array_equal
 from skyborn.calc._convective_helpers import (
     _as_grid_float_array,
     _as_numpy,
+    _broadcast_vertical_coord,
     _pack_if_noncontiguous,
+    _select_xarray_template,
     _wrap_xarray_result,
 )
 
@@ -150,3 +152,47 @@ def test_wrap_xarray_result_requires_keyword_only_metadata():
 
     with pytest.raises(TypeError):
         _wrap_xarray_result(template, values, "J kg-1", "DCAPE")  # type: ignore[misc]
+
+
+def test_broadcast_vertical_coord_zero_copy_and_validation():
+    levels_f64 = np.array([1000.0, 850.0, 500.0], dtype=np.float64)
+    view_f64 = _broadcast_vertical_coord(levels_f64, (3, 4, 5), name="pressure")
+    assert view_f64.shape == (3, 4, 5)
+    assert view_f64.strides == (8, 0, 0)
+    assert np.shares_memory(view_f64, levels_f64)
+
+    levels_f32 = np.array([1000.0, 850.0, 500.0], dtype=np.float32)
+    preserved = _as_grid_float_array(levels_f32, allow_f32_broadcast=True)
+    view_f32 = _broadcast_vertical_coord(preserved, (3, 4, 5), name="pressure")
+    assert view_f32.dtype == np.float32
+    assert view_f32.strides == (4, 0, 0)
+    assert np.shares_memory(view_f32, levels_f32)
+
+    # Non-contiguous 1D slice still produces a zero-stride 3D Broadcast1D view
+    rev_view = _broadcast_vertical_coord(levels_f64[::-1], (3, 2, 2), name="pressure")
+    assert rev_view.strides == (8, 0, 0)
+    assert_array_equal(rev_view[:, 0, 0], levels_f64[::-1])
+
+    # Length mismatch raises ValueError
+    with pytest.raises(ValueError, match="pressure length 3"):
+        _broadcast_vertical_coord(levels_f64, (4, 2, 2), name="pressure")
+
+
+def test_select_xarray_template_prefers_3d_spatial_coords():
+    p1 = xr.DataArray([1000.0, 850.0], dims=["level"])
+    t3_coords = xr.DataArray(
+        np.zeros((2, 2, 3)),
+        dims=["level", "lat", "lon"],
+        coords={"lat": [0.0, 10.0], "lon": [100.0, 110.0, 120.0]},
+    )
+    t3_plain = xr.DataArray(np.zeros((2, 2, 3)), dims=["level", "lat", "lon"])
+    p3_coords = xr.DataArray(
+        np.zeros((2, 2, 3)),
+        dims=["level", "lat", "lon"],
+        coords={"lat": [0.0, 10.0], "lon": [100.0, 110.0, 120.0]},
+    )
+
+    assert _select_xarray_template(t3_coords, p1) is t3_coords
+    assert _select_xarray_template(t3_plain, p3_coords) is p3_coords
+    assert _select_xarray_template(t3_plain, p1) is t3_plain
+    assert _select_xarray_template(np.zeros((2, 2, 3)), np.zeros(2)) is None

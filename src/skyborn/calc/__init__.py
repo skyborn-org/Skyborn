@@ -72,6 +72,14 @@ _OBJECT_EXPORTS = {
         "skyborn.calc.cape",
         "calculate_most_unstable_cape_cin",
     ),
+    "calculate_mixed_layer_cape_cin": (
+        "skyborn.calc.cape",
+        "calculate_mixed_layer_cape_cin",
+    ),
+    "calculate_bunkers_storm_motion": (
+        "skyborn.calc.srh",
+        "calculate_bunkers_storm_motion",
+    ),
     "calculate_storm_relative_helicity": (
         "skyborn.calc.srh",
         "calculate_storm_relative_helicity",
@@ -156,96 +164,108 @@ _OBJECT_EXPORTS = {
 __all__ = sorted((*_SUBMODULE_EXPORTS, *_OBJECT_EXPORTS))
 
 if TYPE_CHECKING:
-    from skyborn.calc import (
-        GPI as GPI,
-        cape as cape,
-        causality as causality,
-        dcape as dcape,
-        filter as filter,
-        geostrophic as geostrophic,
-        growth_rate as growth_rate,
-        mann_kendall as mann_kendall,
-        srh as srh,
-        troposphere as troposphere,
-        ventilation as ventilation,
-    )
+    from skyborn.calc import GPI as GPI
+    from skyborn.calc import cape as cape
+    from skyborn.calc import causality as causality
+    from skyborn.calc import dcape as dcape
+    from skyborn.calc import filter as filter
+    from skyborn.calc import geostrophic as geostrophic
+    from skyborn.calc import growth_rate as growth_rate
+    from skyborn.calc import mann_kendall as mann_kendall
+    from skyborn.calc import srh as srh
+    from skyborn.calc import troposphere as troposphere
+    from skyborn.calc import ventilation as ventilation
     from skyborn.calc.calculations import (
         calculate_potential_temperature as calculate_potential_temperature,
+    )
+    from skyborn.calc.calculations import (
         convert_longitude_range as convert_longitude_range,
-        kendall_correlation as kendall_correlation,
-        linear_regression as linear_regression,
-        pearson_correlation as pearson_correlation,
-        spatial_correlation as spatial_correlation,
-        spearman_correlation as spearman_correlation,
+    )
+    from skyborn.calc.calculations import kendall_correlation as kendall_correlation
+    from skyborn.calc.calculations import linear_regression as linear_regression
+    from skyborn.calc.calculations import pearson_correlation as pearson_correlation
+    from skyborn.calc.calculations import spatial_correlation as spatial_correlation
+    from skyborn.calc.calculations import spearman_correlation as spearman_correlation
+    from skyborn.calc.cape import calculate_cape_cin as calculate_cape_cin
+    from skyborn.calc.cape import (
+        calculate_mixed_layer_cape_cin as calculate_mixed_layer_cape_cin,
     )
     from skyborn.calc.cape import (
-        calculate_cape_cin as calculate_cape_cin,
         calculate_most_unstable_cape_cin as calculate_most_unstable_cape_cin,
+    )
+    from skyborn.calc.cape import (
         calculate_most_unstable_parcel as calculate_most_unstable_parcel,
-        calculate_parcel_profile as calculate_parcel_profile,
     )
-    from skyborn.calc.causality import (
-        Surrogate as Surrogate,
-        ar1_fit_evenly as ar1_fit_evenly,
-        granger_causality as granger_causality,
-        liang as liang,
-        liang_causality as liang_causality,
-        phaseran as phaseran,
-        signif_isopersist as signif_isopersist,
-        signif_isospec as signif_isospec,
-        sm_ar1_sim as sm_ar1_sim,
-    )
+    from skyborn.calc.cape import calculate_parcel_profile as calculate_parcel_profile
+    from skyborn.calc.causality import Surrogate as Surrogate
+    from skyborn.calc.causality import ar1_fit_evenly as ar1_fit_evenly
+    from skyborn.calc.causality import granger_causality as granger_causality
+    from skyborn.calc.causality import liang as liang
+    from skyborn.calc.causality import liang_causality as liang_causality
+    from skyborn.calc.causality import phaseran as phaseran
+    from skyborn.calc.causality import signif_isopersist as signif_isopersist
+    from skyborn.calc.causality import signif_isospec as signif_isospec
+    from skyborn.calc.causality import sm_ar1_sim as sm_ar1_sim
     from skyborn.calc.dcape import calculate_dcape as calculate_dcape
+    from skyborn.calc.emergent_constraints import calc_GAUSSIAN_PDF as calc_GAUSSIAN_PDF
+    from skyborn.calc.emergent_constraints import calc_PDF_EC as calc_PDF_EC
+    from skyborn.calc.emergent_constraints import calc_PDF_EC_PRIOR as calc_PDF_EC_PRIOR
     from skyborn.calc.emergent_constraints import (
-        calc_GAUSSIAN_PDF as calc_GAUSSIAN_PDF,
-        calc_PDF_EC as calc_PDF_EC,
-        calc_PDF_EC_PRIOR as calc_PDF_EC_PRIOR,
         emergent_constraint_posterior as emergent_constraint_posterior,
+    )
+    from skyborn.calc.emergent_constraints import (
         emergent_constraint_prior as emergent_constraint_prior,
-        find_std_from_PDF as find_std_from_PDF,
-        gaussian_pdf as gaussian_pdf,
     )
-    from skyborn.calc.geostrophic import (
-        GeostrophicWind as GeostrophicWind,
-        geostrophic_speed as geostrophic_speed,
-        geostrophic_uv as geostrophic_uv,
-        geostrophic_wind as geostrophic_wind,
-    )
+    from skyborn.calc.emergent_constraints import find_std_from_PDF as find_std_from_PDF
+    from skyborn.calc.emergent_constraints import gaussian_pdf as gaussian_pdf
+    from skyborn.calc.geostrophic import GeostrophicWind as GeostrophicWind
+    from skyborn.calc.geostrophic import geostrophic_speed as geostrophic_speed
+    from skyborn.calc.geostrophic import geostrophic_uv as geostrophic_uv
+    from skyborn.calc.geostrophic import geostrophic_wind as geostrophic_wind
     from skyborn.calc.GPI.core import potential_intensity as potential_intensity
-    from skyborn.calc.growth_rate import (
-        baroc_growth_rate as baroc_growth_rate,
-        barot_growth_rate as barot_growth_rate,
+    from skyborn.calc.growth_rate import baroc_growth_rate as baroc_growth_rate
+    from skyborn.calc.growth_rate import barot_growth_rate as barot_growth_rate
+    from skyborn.calc.mann_kendall import mann_kendall_multidim as mann_kendall_multidim
+    from skyborn.calc.mann_kendall import mann_kendall_test as mann_kendall_test
+    from skyborn.calc.mann_kendall import mann_kendall_xarray as mann_kendall_xarray
+    from skyborn.calc.mann_kendall import mk_multidim as mk_multidim
+    from skyborn.calc.mann_kendall import mk_test as mk_test
+    from skyborn.calc.mann_kendall import (
+        partial_mann_kendall_multidim as partial_mann_kendall_multidim,
     )
     from skyborn.calc.mann_kendall import (
-        mann_kendall_multidim as mann_kendall_multidim,
-        mann_kendall_test as mann_kendall_test,
-        mann_kendall_xarray as mann_kendall_xarray,
-        mk_multidim as mk_multidim,
-        mk_test as mk_test,
-        partial_mann_kendall_multidim as partial_mann_kendall_multidim,
         partial_mann_kendall_test as partial_mann_kendall_test,
+    )
+    from skyborn.calc.mann_kendall import (
         partial_mann_kendall_xarray as partial_mann_kendall_xarray,
-        partial_multidim as partial_multidim,
-        partial_test as partial_test,
-        trend_analysis as trend_analysis,
+    )
+    from skyborn.calc.mann_kendall import partial_multidim as partial_multidim
+    from skyborn.calc.mann_kendall import partial_test as partial_test
+    from skyborn.calc.mann_kendall import trend_analysis as trend_analysis
+    from skyborn.calc.srh import (
+        calculate_bunkers_storm_motion as calculate_bunkers_storm_motion,
     )
     from skyborn.calc.srh import (
         calculate_storm_relative_helicity as calculate_storm_relative_helicity,
     )
-    from skyborn.calc.troposphere import (
-        trop_wmo as trop_wmo,
-        trop_wmo_profile as trop_wmo_profile,
-    )
+    from skyborn.calc.troposphere import trop_wmo as trop_wmo
+    from skyborn.calc.troposphere import trop_wmo_profile as trop_wmo_profile
     from skyborn.calc.ventilation import (
         absolute_vorticity_850 as absolute_vorticity_850,
-        air_sea_disequilibrium as air_sea_disequilibrium,
-        entropy_deficit as entropy_deficit,
-        genesis_potential_index as genesis_potential_index,
-        ventilated_pi as ventilated_pi,
-        ventilation_components as ventilation_components,
-        ventilation_index as ventilation_index,
-        vertical_wind_shear as vertical_wind_shear,
     )
+    from skyborn.calc.ventilation import (
+        air_sea_disequilibrium as air_sea_disequilibrium,
+    )
+    from skyborn.calc.ventilation import entropy_deficit as entropy_deficit
+    from skyborn.calc.ventilation import (
+        genesis_potential_index as genesis_potential_index,
+    )
+    from skyborn.calc.ventilation import ventilated_pi as ventilated_pi
+    from skyborn.calc.ventilation import (
+        ventilation_components as ventilation_components,
+    )
+    from skyborn.calc.ventilation import ventilation_index as ventilation_index
+    from skyborn.calc.ventilation import vertical_wind_shear as vertical_wind_shear
 
 
 def __getattr__(name: str) -> Any:
