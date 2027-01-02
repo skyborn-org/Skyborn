@@ -348,6 +348,219 @@ class TestLinearRegression:
         assert slopes_xr.dims == ("lat", "lon")
         assert p_values_xr.dims == ("lat", "lon")
 
+    @staticmethod
+    def _reference_linregress_grid(data, predictor):
+        """Reference per-cell scipy.stats.linregress over a 3D grid."""
+        from scipy.stats import linregress
+
+        _, n_lat, n_lon = data.shape
+        slope_ref = np.full((n_lat, n_lon), np.nan, dtype=np.float64)
+        p_ref = np.full((n_lat, n_lon), np.nan, dtype=np.float64)
+        pred_f64 = np.asarray(predictor, dtype=np.float64)
+        pred_valid_mask = ~np.isnan(pred_f64)
+
+        for i in range(n_lat):
+            for j in range(n_lon):
+                series = np.asarray(data[:, i, j], dtype=np.float64)
+                valid = pred_valid_mask & ~np.isnan(series)
+                if np.count_nonzero(valid) < 3:
+                    continue
+                x = pred_f64[valid]
+                y = series[valid]
+                if np.ptp(x) == 0.0:
+                    continue
+                if np.ptp(y) == 0.0:
+                    slope_ref[i, j] = 0.0
+                    p_ref[i, j] = 1.0
+                    continue
+                res = linregress(x, y)
+                slope_ref[i, j] = res.slope
+                p_ref[i, j] = res.pvalue
+        return slope_ref, p_ref
+
+    @pytest.mark.parametrize("mode", ["clean", "sparse_nan", "dense_nan"])
+    def test_linear_regression_parity_vs_scipy_across_chunks(self, monkeypatch, mode):
+        """Chunked results should match scipy.stats.linregress across clean and NaN grids."""
+        monkeypatch.setattr(calculations_module, "_SPATIAL_CORR_CHUNK_SIZE", 17)
+        rng = np.random.default_rng(2026)
+        n_time, n_lat, n_lon = 45, 7, 8  # 56 cells (non-multiple of 17)
+        predictor = 10.0 + rng.standard_normal(n_time)
+        data = rng.standard_normal((n_time, n_lat, n_lon))
+
+        # Include constant data cell and perfect positive/negative linear cells
+        data[:, 0, 0] = 3.5
+        data[:, 0, 1] = 2.0 * predictor - 1.0
+        data[:, 0, 2] = -0.5 * predictor + 4.0
+
+        if mode == "sparse_nan":
+            data[rng.random(data.shape) < 0.08] = np.nan
+            predictor[[2, 19]] = np.nan
+        elif mode == "dense_nan":
+            data[rng.random(data.shape) < 0.65] = np.nan
+            predictor[rng.random(n_time) < 0.25] = np.nan
+            # Ensure a cell has < 3 valid pairs
+            data[:, 1, 0] = np.nan
+            data[:2, 1, 0] = [1.0, 2.0]
+            # Ensure a cell has constant valid data despite NaNs (slope=0, p=1)
+            data[:, 1, 1] = 7.0
+            data[:5, 1, 1] = np.nan
+            # Ensure a cell has zero valid predictor variance -> NaN
+            valid_idx = np.flatnonzero(~np.isnan(predictor))[:3]
+            predictor[valid_idx] = 5.0
+            data[:, 1, 2] = np.nan
+            data[valid_idx, 1, 2] = [1.0, 2.0, 3.0]
+
+        slopes_got, p_got = linear_regression(data, predictor)
+        slopes_ref, p_ref = self._reference_linregress_grid(data, predictor)
+
+        assert slopes_got.dtype == np.float64
+        assert p_got.dtype == np.float64
+        assert_array_equal(np.isnan(slopes_got), np.isnan(slopes_ref))
+        assert_array_equal(np.isnan(p_got), np.isnan(p_ref))
+
+        finite_s = ~np.isnan(slopes_ref)
+        finite_p = ~np.isnan(p_ref)
+        assert np.max(np.abs(slopes_got[finite_s] - slopes_ref[finite_s])) < 1e-12
+        assert np.max(np.abs(p_got[finite_p] - p_ref[finite_p])) < 1e-10
+
+    @pytest.mark.parametrize("n_lon", [15, 16, 17, 33])
+    def test_linear_regression_chunk_boundaries(self, monkeypatch, n_lon):
+        """Grids at chunk_size - 1, chunk_size, chunk_size + 1, and >2 chunks match reference."""
+        monkeypatch.setattr(calculations_module, "_SPATIAL_CORR_CHUNK_SIZE", 16)
+        rng = np.random.default_rng(100 + n_lon)
+        n_time, n_lat = 30, 1
+        predictor = rng.standard_normal(n_time)
+        data = rng.standard_normal((n_time, n_lat, n_lon))
+        data[rng.random(data.shape) < 0.1] = np.nan
+
+        slopes_got, p_got = linear_regression(data, predictor)
+        slopes_ref, p_ref = self._reference_linregress_grid(data, predictor)
+
+        assert slopes_got.shape == (n_lat, n_lon)
+        assert p_got.shape == (n_lat, n_lon)
+        assert np.nanmax(np.abs(slopes_got - slopes_ref)) < 1e-12
+        assert np.nanmax(np.abs(p_got - p_ref)) < 1e-10
+
+    def test_linear_regression_non_contiguous_slices_and_immutability(self):
+        """Non-contiguous slices should match contiguous copies and never mutate inputs."""
+        rng = np.random.default_rng(7)
+        full_data = rng.standard_normal((35, 16, 20))
+        full_data[rng.random(full_data.shape) < 0.1] = np.nan
+        predictor = rng.standard_normal(35)
+        predictor[[0, 12]] = np.nan
+
+        sliced_data = full_data[:, ::2, ::2]
+        assert not sliced_data.flags["C_CONTIGUOUS"]
+
+        data_snapshot = full_data.copy()
+        pred_snapshot = predictor.copy()
+
+        s_slice, p_slice = linear_regression(sliced_data, predictor)
+        s_contig, p_contig = linear_regression(sliced_data.copy(), predictor.copy())
+
+        assert_array_equal(np.isnan(s_slice), np.isnan(s_contig))
+        assert_array_almost_equal(s_slice, s_contig, decimal=12)
+        assert_array_almost_equal(p_slice, p_contig, decimal=10)
+
+        # Verify caller-owned buffers were not mutated
+        assert_array_equal(full_data, data_snapshot)
+        assert_array_equal(predictor, pred_snapshot)
+
+        # Also verify clean non-contiguous slice and buffer immutability
+        clean_full = rng.standard_normal((35, 16, 20))
+        clean_pred = rng.standard_normal(35)
+        clean_slice = clean_full[:, ::2, ::2]
+        clean_snap = clean_full.copy()
+        pred_clean_snap = clean_pred.copy()
+
+        s_cs, p_cs = linear_regression(clean_slice, clean_pred)
+        s_cc, p_cc = linear_regression(clean_slice.copy(), clean_pred.copy())
+        assert_array_almost_equal(s_cs, s_cc, decimal=12)
+        assert_array_almost_equal(p_cs, p_cc, decimal=10)
+        assert_array_equal(clean_full, clean_snap)
+        assert_array_equal(clean_pred, pred_clean_snap)
+
+    def test_linear_regression_float32_and_integer_inputs(self, monkeypatch):
+        """float32 and integer inputs should yield float64 outputs without mutating inputs."""
+        monkeypatch.setattr(calculations_module, "_SPATIAL_CORR_CHUNK_SIZE", 13)
+        rng = np.random.default_rng(512)
+        n_time, n_lat, n_lon = 40, 5, 6
+        predictor = rng.standard_normal(n_time).astype(np.float32)
+
+        # float32 with NaNs
+        data_f32 = rng.standard_normal((n_time, n_lat, n_lon)).astype(np.float32)
+        data_f32[rng.random(data_f32.shape) < 0.12] = np.nan
+        data_f32[:, 0, 0] = 2.5  # constant cell
+        data_f32_snap = data_f32.copy()
+
+        s_f32, p_f32 = linear_regression(data_f32, predictor)
+        s_ref, p_ref = self._reference_linregress_grid(data_f32, predictor)
+
+        assert s_f32.dtype == np.float64
+        assert p_f32.dtype == np.float64
+        assert_array_equal(data_f32, data_f32_snap)
+        assert_array_equal(np.isnan(s_f32), np.isnan(s_ref))
+        assert np.nanmax(np.abs(s_f32 - s_ref)) < 1e-12
+        assert np.nanmax(np.abs(p_f32 - p_ref)) < 1e-10
+
+        # Integer input (clean, no NaN capability)
+        data_i32 = rng.integers(-10, 11, size=(n_time, n_lat, n_lon), dtype=np.int32)
+        data_i32_snap = data_i32.copy()
+        s_i32, p_i32 = linear_regression(data_i32, predictor)
+        s_iref, p_iref = self._reference_linregress_grid(data_i32, predictor)
+
+        assert s_i32.dtype == np.float64
+        assert p_i32.dtype == np.float64
+        assert_array_equal(data_i32, data_i32_snap)
+        assert np.max(np.abs(s_i32 - s_iref)) < 1e-12
+        assert np.max(np.abs(p_i32 - p_iref)) < 1e-10
+
+        # Empty spatial dimension
+        empty_data = np.empty((n_time, 0, n_lon), dtype=np.float32)
+        s_empty, p_empty = linear_regression(empty_data, predictor)
+        assert s_empty.shape == (0, n_lon)
+        assert p_empty.shape == (0, n_lon)
+        assert s_empty.dtype == np.float64
+        assert p_empty.dtype == np.float64
+
+    def test_linear_regression_peak_memory_bounded_by_chunk_size(self):
+        """Peak temporary memory on a 3D float32 NaN grid should stay bounded by chunk buffers."""
+        import tracemalloc
+
+        rng = np.random.default_rng(314)
+        n_time, n_lat, n_lon = 200, 120, 180  # 21,600 cells (~5.3 chunks of 4096)
+        data = rng.standard_normal((n_time, n_lat, n_lon)).astype(np.float32)
+        data[rng.random(data.shape) < 0.05] = np.nan
+        predictor = rng.standard_normal(n_time)
+        predictor[[5, 50]] = np.nan
+
+        # Warm up lazy scipy.special import outside measurement
+        linear_regression(data[:, :2, :2], predictor)
+
+        chunk_buffer_bytes = (
+            n_time
+            * calculations_module._SPATIAL_CORR_CHUNK_SIZE
+            * np.dtype(np.float64).itemsize
+        )
+        # Allow up to 4.5x a single chunk buffer (well below a full-volume float64 copy)
+        max_allowed_bytes = int(4.5 * chunk_buffer_bytes)
+
+        tracemalloc.start()
+        try:
+            slopes_out, p_out = linear_regression(data, predictor)
+            _, peak_bytes = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+
+        assert slopes_out.shape == (n_lat, n_lon)
+        assert p_out.shape == (n_lat, n_lon)
+        assert slopes_out.dtype == np.float64
+        assert p_out.dtype == np.float64
+        assert peak_bytes < max_allowed_bytes, (
+            f"Peak memory {peak_bytes / (1024**2):.1f} MiB exceeded "
+            f"bound {max_allowed_bytes / (1024**2):.1f} MiB"
+        )
+
 
 class TestSpatialCorrelation:
     """Test spatial correlation functionality."""

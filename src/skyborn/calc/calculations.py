@@ -44,41 +44,45 @@ __all__ = [
 ]
 
 
-def _ols_1d_batch(y_2d: np.ndarray, x_1d: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Compute vectorized closed-form OLS slopes and two-sided t-test p-values."""
-    n_samples, n_pts = y_2d.shape
-    if n_pts == 0:
-        return np.empty(0, dtype=np.float64), np.empty(0, dtype=np.float64)
+_SPATIAL_CORR_CHUNK_SIZE = 4096
 
-    if n_samples < 3:
-        return (
-            np.full(n_pts, np.nan, dtype=np.float64),
-            np.full(n_pts, np.nan, dtype=np.float64),
-        )
 
-    dx = x_1d - np.mean(x_1d)
-    ss_x = float(np.dot(dx, dx))
-    if ss_x == 0.0:
-        return (
-            np.full(n_pts, np.nan, dtype=np.float64),
-            np.full(n_pts, np.nan, dtype=np.float64),
-        )
-
-    dy = y_2d - np.mean(y_2d, axis=0)
-    cov_xy = dx @ dy
-    slopes = cov_xy / ss_x
-    ss_y = np.einsum("ij,ij->j", dy, dy)
-
-    r2 = np.zeros(n_pts, dtype=np.float64)
-    nonzero_y = ss_y > 0.0
-    r2[nonzero_y] = np.clip(
-        (cov_xy[nonzero_y] ** 2) / (ss_x * ss_y[nonzero_y]), 0.0, 1.0
+def _iter_spatial_chunks(
+    data: np.ndarray,
+    valid_pred_mask: np.ndarray | None,
+    chunk_size: int,
+):
+    """Yield (start, end, chunk_2d) slices over flattened spatial cells without full copies."""
+    n_time, n_lat, n_lon = data.shape
+    n_pts = n_lat * n_lon
+    n_t = (
+        int(np.count_nonzero(valid_pred_mask))
+        if valid_pred_mask is not None
+        else n_time
     )
 
-    from scipy.special import betainc
-
-    p_values = betainc(0.5 * (n_samples - 2), 0.5, 1.0 - r2)
-    return slopes, p_values
+    can_view_flat = (
+        n_lat <= 1 or n_lon <= 1 or data.strides[1] == n_lon * data.strides[2]
+    )
+    if can_view_flat:
+        data_flat = data.reshape((n_time, n_pts))
+        for start in range(0, n_pts, chunk_size):
+            end = min(start + chunk_size, n_pts)
+            if valid_pred_mask is not None:
+                yield start, end, data_flat[valid_pred_mask, start:end]
+            else:
+                yield start, end, data_flat[:, start:end]
+    else:
+        lat_step = max(1, chunk_size // max(n_lon, 1))
+        for lat_start in range(0, n_lat, lat_step):
+            lat_end = min(lat_start + lat_step, n_lat)
+            start = lat_start * n_lon
+            end = lat_end * n_lon
+            if valid_pred_mask is not None:
+                sub = data[valid_pred_mask, lat_start:lat_end, :]
+            else:
+                sub = data[:, lat_start:lat_end, :]
+            yield start, end, sub.reshape((n_t, end - start))
 
 
 def _wrap_reduced_xarray_pair(
@@ -104,6 +108,89 @@ def _wrap_reduced_xarray_pair(
     )
 
 
+def _prepare_predictor_valid(
+    predictor: np.ndarray,
+) -> tuple[np.ndarray | None, np.ndarray, np.ndarray, float] | None:
+    """Filter NaN timestamps from a 1D predictor and return centered moments."""
+    nan_mask_predictor = np.isnan(predictor)
+    if bool(np.any(nan_mask_predictor)):
+        valid_pred_mask: np.ndarray | None = ~nan_mask_predictor
+        pred_valid = np.asarray(predictor[valid_pred_mask], dtype=np.float64)
+    else:
+        valid_pred_mask = None
+        pred_valid = np.asarray(predictor, dtype=np.float64)
+
+    if pred_valid.shape[0] < 3:
+        return None
+
+    dx_full = pred_valid - np.mean(pred_valid)
+    ss_x_full = float(np.dot(dx_full, dx_full))
+    if ss_x_full == 0.0:
+        return None
+
+    return valid_pred_mask, pred_valid, dx_full, ss_x_full
+
+
+def _compute_chunk_moments(
+    chunk: np.ndarray,
+    data: np.ndarray,
+    pred_valid: np.ndarray,
+    dx_full: np.ndarray,
+    ss_x_full: float,
+    can_have_nan: bool,
+) -> tuple[np.ndarray, np.ndarray | float, np.ndarray, np.ndarray | None]:
+    """Compute centered cross-moment and sums of squares for one spatial chunk."""
+    nan_mask = np.isnan(chunk) if can_have_nan else None
+    if nan_mask is not None and np.any(nan_mask):
+        valid_mask = ~nan_mask
+        del nan_mask
+        valid_counts = np.count_nonzero(valid_mask, axis=0)
+        if not np.any(valid_counts >= 3):
+            empty = np.empty(0, dtype=np.float64)
+            return empty, empty, empty, valid_counts
+
+        if chunk.dtype == np.float64 and not np.shares_memory(chunk, data):
+            chunk_work = chunk
+        else:
+            chunk_work = np.array(chunk, dtype=np.float64, copy=True)
+        chunk_work[~valid_mask] = 0.0
+
+        k = chunk.shape[1]
+        x_sum = np.einsum("i,ij->j", pred_valid, valid_mask)
+        y_sum = np.sum(chunk_work, axis=0)
+
+        x_mean = np.divide(
+            x_sum,
+            valid_counts,
+            out=np.zeros(k, dtype=np.float64),
+            where=valid_counts > 0,
+        )
+        y_mean = np.divide(
+            y_sum,
+            valid_counts,
+            out=np.zeros(k, dtype=np.float64),
+            where=valid_counts > 0,
+        )
+
+        chunk_work -= y_mean
+        chunk_work *= valid_mask
+
+        dx = pred_valid[:, np.newaxis] - x_mean
+        dx *= valid_mask
+
+        cov_xy = np.einsum("ij,ij->j", dx, chunk_work)
+        ss_x = np.einsum("ij,ij->j", dx, dx)
+        ss_y = np.einsum("ij,ij->j", chunk_work, chunk_work)
+        return cov_xy, ss_x, ss_y, valid_counts
+
+    del nan_mask
+    chunk_f64 = np.asarray(chunk, dtype=np.float64)
+    dy = chunk_f64 - np.mean(chunk_f64, axis=0)
+    cov_xy = dx_full @ dy
+    ss_y = np.einsum("ij,ij->j", dy, dy)
+    return cov_xy, ss_x_full, ss_y, None
+
+
 def _linear_regression_numpy(
     data_arr: np.ndarray, predictor_arr: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray]:
@@ -117,104 +204,76 @@ def _linear_regression_numpy(
             f"length of predictor ({len(predictor_arr)})"
         )
 
-    n_samples, dim1, dim2 = data_arr.shape
-    nan_mask_predictor = np.isnan(predictor_arr)
-    nan_mask_data = np.isnan(data_arr)
-    has_predictor_nan = bool(np.any(nan_mask_predictor))
-    has_data_nan = bool(np.any(nan_mask_data))
-
-    # Fast path for clean inputs without NaNs
-    if not has_predictor_nan and not has_data_nan:
-        data_flat = data_arr.reshape((n_samples, dim1 * dim2))
-        slopes_flat, p_flat = _ols_1d_batch(data_flat, predictor_arr)
-        return slopes_flat.reshape((dim1, dim2)), p_flat.reshape((dim1, dim2))
-
-    # Predictor-only NaNs: drop invalid time steps and run vectorized batch OLS
-    if not has_data_nan:
-        valid_steps = ~nan_mask_predictor
-        n_valid_steps = int(np.sum(valid_steps))
-        if n_valid_steps < 3:
-            return (
-                np.full((dim1, dim2), np.nan, dtype=np.float64),
-                np.full((dim1, dim2), np.nan, dtype=np.float64),
-            )
-        pred_valid = predictor_arr[valid_steps]
-        dx = pred_valid - np.mean(pred_valid)
-        if float(np.dot(dx, dx)) == 0.0:
-            return (
-                np.full((dim1, dim2), np.nan, dtype=np.float64),
-                np.full((dim1, dim2), np.nan, dtype=np.float64),
-            )
-        data_valid = data_arr[valid_steps].reshape((n_valid_steps, dim1 * dim2))
-        slopes_flat, p_flat = _ols_1d_batch(data_valid, pred_valid)
-        return slopes_flat.reshape((dim1, dim2)), p_flat.reshape((dim1, dim2))
-
-    # Data contains NaNs (with or without predictor NaNs): pairwise masking per grid point
+    _, dim1, dim2 = data_arr.shape
     n_pts = dim1 * dim2
     slopes = np.full(n_pts, np.nan, dtype=np.float64)
     p_values = np.full(n_pts, np.nan, dtype=np.float64)
 
-    if has_predictor_nan:
-        valid_steps = ~nan_mask_predictor
-        n_t = int(np.sum(valid_steps))
-        if n_t < 3:
-            return slopes.reshape((dim1, dim2)), p_values.reshape((dim1, dim2))
-        x = predictor_arr[valid_steps]
-        y_raw = data_arr[valid_steps].reshape((n_t, n_pts))
-        valid = ~nan_mask_data[valid_steps].reshape((n_t, n_pts))
-    else:
-        n_t = n_samples
-        if n_t < 3:
-            return slopes.reshape((dim1, dim2)), p_values.reshape((dim1, dim2))
-        x = predictor_arr
-        y_raw = data_arr.reshape((n_t, n_pts))
-        valid = ~nan_mask_data.reshape((n_t, n_pts))
-
-    valid_counts = np.sum(valid, axis=0)
-    sufficient = valid_counts >= 3
-    if not np.any(sufficient):
+    if n_pts == 0:
         return slopes.reshape((dim1, dim2)), p_values.reshape((dim1, dim2))
 
-    valid_s = valid[:, sufficient]
-    counts_s = valid_counts[sufficient].astype(np.float64)
-    y_s = np.where(valid_s, y_raw[:, sufficient], 0.0)
-    x_col = x[:, np.newaxis]
+    prep = _prepare_predictor_valid(predictor_arr)
+    if prep is None:
+        return slopes.reshape((dim1, dim2)), p_values.reshape((dim1, dim2))
+    valid_pred_mask, pred_valid, dx_full, ss_x_full = prep
 
-    x_mean = np.sum(np.where(valid_s, x_col, 0.0), axis=0) / counts_s
-    y_mean = np.sum(y_s, axis=0) / counts_s
+    from scipy.special import betainc
 
-    dx = np.where(valid_s, x_col - x_mean[np.newaxis, :], 0.0)
-    dy = np.where(valid_s, y_s - y_mean[np.newaxis, :], 0.0)
+    can_have_nan = np.issubdtype(data_arr.dtype, np.floating)
+    half_df_full = 0.5 * (pred_valid.shape[0] - 2)
 
-    ss_x = np.einsum("ij,ij->j", dx, dx)
-    ss_y = np.einsum("ij,ij->j", dy, dy)
-    cov_xy = np.einsum("ij,ij->j", dx, dy)
-
-    nonzero_x = ss_x > 0.0
-    if np.any(nonzero_x):
-        slopes_s = np.full(counts_s.shape, np.nan, dtype=np.float64)
-        p_s = np.full(counts_s.shape, np.nan, dtype=np.float64)
-
-        ss_x_nz = ss_x[nonzero_x]
-        ss_y_nz = ss_y[nonzero_x]
-        cov_nz = cov_xy[nonzero_x]
-
-        slopes_s[nonzero_x] = cov_nz / ss_x_nz
-
-        r2 = np.zeros(ss_x_nz.shape, dtype=np.float64)
-        nonzero_y = ss_y_nz > 0.0
-        r2[nonzero_y] = np.clip(
-            (cov_nz[nonzero_y] ** 2) / (ss_x_nz[nonzero_y] * ss_y_nz[nonzero_y]),
-            0.0,
-            1.0,
+    for start, end, chunk in _iter_spatial_chunks(
+        data_arr, valid_pred_mask, _SPATIAL_CORR_CHUNK_SIZE
+    ):
+        cov_xy, ss_x, ss_y, valid_counts = _compute_chunk_moments(
+            chunk, data_arr, pred_valid, dx_full, ss_x_full, can_have_nan
         )
+        if valid_counts is not None:
+            if cov_xy.size == 0:
+                continue
+            assert isinstance(ss_x, np.ndarray)
+            valid_reg = (valid_counts >= 3) & (ss_x > 0.0) & (ss_y > 0.0)
+            valid_pos = (valid_counts >= 3) & (ss_x > 0.0)
+            if not np.any(valid_pos):
+                continue
 
-        from scipy.special import betainc
+            ss_x_nz = ss_x[valid_pos]
+            ss_y_nz = ss_y[valid_pos]
+            cov_nz = cov_xy[valid_pos]
 
-        p_s[nonzero_x] = betainc(0.5 * (counts_s[nonzero_x] - 2.0), 0.5, 1.0 - r2)
+            k = end - start
+            slopes_chunk = np.full(k, np.nan, dtype=np.float64)
+            p_chunk = np.full(k, np.nan, dtype=np.float64)
 
-        slopes[sufficient] = slopes_s
-        p_values[sufficient] = p_s
+            slopes_chunk[valid_pos] = cov_nz / ss_x_nz
+
+            r2 = np.zeros(ss_x_nz.shape, dtype=np.float64)
+            nonzero_y = valid_reg[valid_pos]
+            r2[nonzero_y] = np.clip(
+                (cov_nz[nonzero_y] ** 2) / (ss_x_nz[nonzero_y] * ss_y_nz[nonzero_y]),
+                0.0,
+                1.0,
+            )
+            p_chunk[valid_pos] = betainc(
+                0.5 * (valid_counts[valid_pos].astype(np.float64) - 2.0),
+                0.5,
+                1.0 - r2,
+            )
+
+            slopes[start:end] = slopes_chunk
+            p_values[start:end] = p_chunk
+        else:
+            slopes_chunk = cov_xy / ss_x_full
+            r2 = np.zeros(end - start, dtype=np.float64)
+            nonzero_y = ss_y > 0.0
+            r2[nonzero_y] = np.clip(
+                (cov_xy[nonzero_y] ** 2) / (ss_x_full * ss_y[nonzero_y]),
+                0.0,
+                1.0,
+            )
+
+            slopes[start:end] = slopes_chunk
+            p_values[start:end] = betainc(half_df_full, 0.5, 1.0 - r2)
 
     return slopes.reshape((dim1, dim2)), p_values.reshape((dim1, dim2))
 
@@ -264,7 +323,7 @@ def linear_regression(
         unbiased OLS estimates.
     """
     data_is_xarray = is_xarray_dataarray(data)
-    data_arr = np.asarray(getattr(data, "values", data), dtype=np.float64)
+    data_arr = np.asarray(getattr(data, "values", data))
     predictor_arr = np.asarray(
         getattr(predictor, "values", predictor), dtype=np.float64
     )
@@ -279,47 +338,6 @@ def linear_regression(
             {"long_name": "Linear regression p-value", "units": "1"},
         )
     return slopes, p_values
-
-
-_SPATIAL_CORR_CHUNK_SIZE = 4096
-
-
-def _iter_spatial_chunks(
-    data: np.ndarray,
-    valid_pred_mask: np.ndarray | None,
-    chunk_size: int,
-):
-    """Yield (start, end, chunk_2d) slices over flattened spatial cells without full copies."""
-    n_time, n_lat, n_lon = data.shape
-    n_pts = n_lat * n_lon
-    n_t = (
-        int(np.count_nonzero(valid_pred_mask))
-        if valid_pred_mask is not None
-        else n_time
-    )
-
-    can_view_flat = (
-        n_lat <= 1 or n_lon <= 1 or data.strides[1] == n_lon * data.strides[2]
-    )
-    if can_view_flat:
-        data_flat = data.reshape((n_time, n_pts))
-        for start in range(0, n_pts, chunk_size):
-            end = min(start + chunk_size, n_pts)
-            if valid_pred_mask is not None:
-                yield start, end, data_flat[valid_pred_mask, start:end]
-            else:
-                yield start, end, data_flat[:, start:end]
-    else:
-        lat_step = max(1, chunk_size // max(n_lon, 1))
-        for lat_start in range(0, n_lat, lat_step):
-            lat_end = min(lat_start + lat_step, n_lat)
-            start = lat_start * n_lon
-            end = lat_end * n_lon
-            if valid_pred_mask is not None:
-                sub = data[valid_pred_mask, lat_start:lat_end, :]
-            else:
-                sub = data[:, lat_start:lat_end, :]
-            yield start, end, sub.reshape((n_t, end - start))
 
 
 def _spatial_correlation_numpy(
@@ -342,101 +360,36 @@ def _spatial_correlation_numpy(
             p_values.reshape((n_lat, n_lon)),
         )
 
-    # Filter invalid predictor timestamps once before scanning spatial cells
-    pred_nan_mask = np.isnan(predictor)
-    has_pred_nan = bool(np.any(pred_nan_mask))
-
-    if has_pred_nan:
-        valid_pred_mask: np.ndarray | None = ~pred_nan_mask
-        if int(np.count_nonzero(valid_pred_mask)) < 3:
-            return (
-                correlation_coef.reshape((n_lat, n_lon)),
-                p_values.reshape((n_lat, n_lon)),
-            )
-        pred_valid = np.asarray(predictor[valid_pred_mask], dtype=np.float64)
-    else:
-        valid_pred_mask = None
-        if n_time < 3:
-            return (
-                correlation_coef.reshape((n_lat, n_lon)),
-                p_values.reshape((n_lat, n_lon)),
-            )
-        pred_valid = np.asarray(predictor, dtype=np.float64)
-
-    n_t = pred_valid.shape[0]
-    if n_t == 0:
+    prep = _prepare_predictor_valid(predictor)
+    if prep is None:
         return (
             correlation_coef.reshape((n_lat, n_lon)),
             p_values.reshape((n_lat, n_lon)),
         )
+    valid_pred_mask, pred_valid, pred_centered_full, pred_ss_full = prep
 
-    pred_centered_full = pred_valid - np.mean(pred_valid)
-    pred_ss_full = float(np.dot(pred_centered_full, pred_centered_full))
-    if pred_ss_full == 0.0:
-        return (
-            correlation_coef.reshape((n_lat, n_lon)),
-            p_values.reshape((n_lat, n_lon)),
-        )
-
-    counts = np.full(n_pts, n_t, dtype=np.intp)
+    can_have_nan = np.issubdtype(data.dtype, np.floating)
+    counts = np.full(n_pts, pred_valid.shape[0], dtype=np.intp)
 
     for start, end, chunk in _iter_spatial_chunks(
         data, valid_pred_mask, _SPATIAL_CORR_CHUNK_SIZE
     ):
-        nan_mask = np.isnan(chunk)
-        if np.any(nan_mask):
-            valid_mask = ~nan_mask
-            del nan_mask
-            valid_counts = np.count_nonzero(valid_mask, axis=0)
+        numerator, pred_ss, data_ss, valid_counts = _compute_chunk_moments(
+            chunk, data, pred_valid, pred_centered_full, pred_ss_full, can_have_nan
+        )
+        if valid_counts is not None:
             counts[start:end] = valid_counts
-
-            if chunk.dtype == np.float64 and not np.shares_memory(chunk, data):
-                chunk_work = chunk
-            else:
-                chunk_work = np.array(chunk, dtype=np.float64, copy=True)
-            chunk_work[~valid_mask] = 0.0
-
-            k = end - start
-            pred_sum = np.einsum("i,ij->j", pred_valid, valid_mask)
-            data_sum = np.sum(chunk_work, axis=0)
-
-            pred_means = np.divide(
-                pred_sum,
-                valid_counts,
-                out=np.zeros(k, dtype=np.float64),
-                where=valid_counts > 0,
-            )
-            data_means = np.divide(
-                data_sum,
-                valid_counts,
-                out=np.zeros(k, dtype=np.float64),
-                where=valid_counts > 0,
-            )
-
-            chunk_work -= data_means
-            chunk_work *= valid_mask
-
-            pred_centered = pred_valid[:, np.newaxis] - pred_means
-            pred_centered *= valid_mask
-
-            numerator = np.einsum("ij,ij->j", pred_centered, chunk_work)
-            pred_ss = np.einsum("ij,ij->j", pred_centered, pred_centered)
-            data_ss = np.einsum("ij,ij->j", chunk_work, chunk_work)
-
+            if numerator.size == 0:
+                continue
+            assert isinstance(pred_ss, np.ndarray)
             valid_var = (valid_counts >= 3) & (pred_ss > 0.0) & (data_ss > 0.0)
             if np.any(valid_var):
-                r_chunk = np.full(k, np.nan, dtype=np.float64)
+                r_chunk = np.full(end - start, np.nan, dtype=np.float64)
                 r_chunk[valid_var] = numerator[valid_var] / np.sqrt(
                     pred_ss[valid_var] * data_ss[valid_var]
                 )
                 correlation_coef[start:end] = r_chunk
         else:
-            del nan_mask
-            chunk_f64 = np.asarray(chunk, dtype=np.float64)
-            chunk_centered = chunk_f64 - np.mean(chunk_f64, axis=0)
-            numerator = pred_centered_full @ chunk_centered
-            data_ss = np.einsum("ij,ij->j", chunk_centered, chunk_centered)
-
             valid_var = data_ss > 0.0
             if np.any(valid_var):
                 r_chunk = np.full(end - start, np.nan, dtype=np.float64)
