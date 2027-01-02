@@ -7,7 +7,7 @@ including attribution models, data preprocessing, trend analysis, and utility fu
 
 import logging
 import warnings
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
@@ -376,7 +376,7 @@ class TestAttributionModel:
     def test_ribes_matches_direct_inverse_and_avoids_inv_and_mutation(
         self, caplog, capsys
     ):
-        """Verify Woodbury/Cholesky Ribes matches direct inverse within 1e-12 without np.linalg.inv."""
+        """Verify Woodbury/Cholesky Ribes matches direct inverse within 1e-12."""
         rng = np.random.default_rng(123)
         nt, nf = 40, 4
         y = rng.standard_normal(nt)
@@ -421,7 +421,7 @@ class TestAttributionModel:
         np.testing.assert_array_equal(Cy, Cy_orig)
         np.testing.assert_array_equal(Cxi, Cxi_orig)
 
-        # Verify chi-square p-values, likelihoods, and formatted log lines match baseline
+        # Verify chi-square p-values, likelihoods, and formatted log lines match
         tests = result.hypothesis_tests
         expected_lines = [
             (
@@ -454,7 +454,7 @@ class TestAttributionModel:
 
     @pytest.mark.parametrize("mode", ["asymmetric", "indefinite"])
     def test_ribes_lu_fallback_non_spd_matrices(self, mode):
-        """Verify LU fallback produces accurate results on non-SPD invertible covariances."""
+        """Verify LU fallback produces accurate results on non-SPD covariances."""
         rng = np.random.default_rng(77)
         nt, nf = 15, 3
         y = rng.standard_normal(nt)
@@ -466,7 +466,7 @@ class TestAttributionModel:
             for i in range(nf):
                 Cxi[i] = np.eye(nt) * 3.0 + 0.05 * rng.standard_normal((nt, nt))
         else:
-            # Symmetric indefinite invertible matrices (negative eigenvalues fail Cholesky)
+            # Symmetric indefinite invertible matrices (negative eigenvalues)
             signs = np.where(np.arange(nt) % 2 == 0, 1.0, -1.0)
             Q, _ = np.linalg.qr(rng.standard_normal((nt, nt)))
             Cy = Q @ np.diag(signs * 3.0) @ Q.T
@@ -738,7 +738,7 @@ class TestTrendAnalysis:
         """Test calculate_uncertainty with different significance levels."""
         y, Cy, expected_trend = sample_trend_data
 
-        # Use common random draws across alphas so interval monotonicity is deterministic
+        # Use common random draws across alphas for deterministic monotonicity
         alphas = [0.01, 0.05, 0.1]
         base_draws = np.random.default_rng(42).multivariate_normal(y, Cy, size=400)
         monkeypatch.setattr(
@@ -828,8 +828,8 @@ class TestUtilityFunctions:
 
     def test_speco_identity_matrix(self):
         """Test speco with identity matrix."""
-        I = np.eye(4)
-        eigenvectors, eigenvalues_diag = speco(I)
+        identity = np.eye(4)
+        eigenvectors, eigenvalues_diag = speco(identity)
 
         # For identity matrix, eigenvalues should all be 1
         eigenvals = np.diag(eigenvalues_diag)

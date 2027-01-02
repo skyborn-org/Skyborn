@@ -14,14 +14,12 @@ import tempfile
 import unittest.mock
 import warnings
 
-import dask
 import dask.array as da
 import numpy as np
 import pandas as pd
 import pytest
 import scipy
 import xarray as xr
-from dask.diagnostics import ProgressBar
 
 # Add the src directory to path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
@@ -1340,8 +1338,6 @@ class TestMannKendallComprehensive:
 
     def test_bindings_loader_and_partial_helper_coverage(self, monkeypatch):
         """Cover bindings loader fallback and direct helper entry points."""
-        original_suffixes = bindings_module.EXTENSION_SUFFIXES
-        original_package = bindings_module.__package__
         original_spec = bindings_module.importlib_util.spec_from_file_location
         original_import = bindings_module.import_module
         original_exists = bindings_module.Path.exists
@@ -2268,7 +2264,7 @@ class TestMannKendallComprehensive:
         # Create data that might produce warnings
         x = np.array([1, 1, 1, 1, 1])  # All identical values
 
-        with warnings.catch_warnings(record=True) as w:
+        with warnings.catch_warnings(record=True):
             warnings.simplefilter("always")
             result = mann_kendall_test(x)
             # Should run without crashing and warnings handled appropriately
@@ -2632,7 +2628,7 @@ class TestMannKendallComprehensive:
             # This should trigger the axis_names.index(axis_param) branch
             result = trend_analysis(custom_data, axis="lat")
             assert "trend" in result
-        except:
+        except Exception:
             # If custom array isn't fully supported, that's expected
             pass
 
@@ -3298,7 +3294,7 @@ class TestMannKendallComprehensive:
         # Test with invalid axis types
         try:
             result = trend_analysis(np.random.randn(10, 5), axis=None)
-        except:
+        except Exception:
             pass  # May raise error
 
         # Test lines 877-879 - dask specific error handling
@@ -3386,7 +3382,7 @@ class TestMannKendallComprehensive:
             result = trend_analysis(custom_array, axis="lat")
             # If successful, should return result for axis 1
             assert result["trend"].shape == (20, 8)
-        except:
+        except Exception:
             # May not be fully supported, which is fine
             pass
 
@@ -3451,14 +3447,14 @@ class TestMannKendallComprehensive:
 
         # Test with None axis (should use default behavior)
         try:
-            result = trend_analysis(data, axis=None)
+            trend_analysis(data, axis=None)
             # May work or may raise error, both are acceptable
-        except:
+        except Exception:
             pass
 
         # Test with invalid string that's not a time axis
         try:
-            result = trend_analysis(data, axis="invalid_name")
+            trend_analysis(data, axis="invalid_name")
             assert False, "Should raise error"
         except ValueError:
             pass  # Expected
@@ -3628,7 +3624,7 @@ class TestMannKendallComprehensive:
 
         # Test with None axis (may or may not be supported)
         try:
-            result = trend_analysis(data, axis=None)
+            trend_analysis(data, axis=None)
             # If it works, that's fine
         except (ValueError, TypeError):
             # If it raises an error, that's also expected
@@ -3757,7 +3753,7 @@ class TestMannKendallComprehensive:
         try:
             result = trend_analysis(special_data, axis="space1")
             assert result["trend"].shape == (18, 9)
-        except:
+        except Exception:
             # May not be fully supported
             pass
 

@@ -88,6 +88,8 @@ class TestGPIXarray:
         """Test that the xarray interface can be imported."""
         try:
             from skyborn.calc.GPI.xarray import potential_intensity
+
+            assert callable(potential_intensity)
         except ImportError:
             pytest.skip("GPI module or xarray interface not available")
 
@@ -479,6 +481,7 @@ def test_missing_xarray_error():
     try:
         from skyborn.calc.GPI.xarray import potential_intensity
 
+        assert callable(potential_intensity)
         pytest.skip("xarray is available, cannot test error condition")
     except ImportError:
         pytest.skip("GPI module not available")

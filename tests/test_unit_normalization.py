@@ -128,7 +128,7 @@ class TestLazyImportAndCoreHelpers:
 
 
 class TestInterpolationUnitNormalization:
-    """Test Pint and CF unit normalization across compiled Fortran interpolation APIs."""
+    """Test Pint and CF unit normalization across interpolation APIs."""
 
     def test_interp_hybrid_to_pressure_with_pint_inputs(self):
         hyam = xr.DataArray(np.array([0.01, 0.05, 0.10, 0.0]), dims=("lev",))

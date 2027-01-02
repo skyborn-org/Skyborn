@@ -77,7 +77,6 @@ def test_reduced_vectorwind_precision_aliases():
 
 @pytest.mark.skipif(not WINDSPHARM_AVAILABLE, reason="windspharm module not available")
 def test_reduced_vectorwind_varying_pl_smoke():
-    nlat = 9
     pl = np.array([16, 20, 24, 28, 32, 28, 24, 20, 16], dtype=np.int32)
     rng = np.random.default_rng(20260510)
     u = rng.standard_normal((int(pl.sum()), 2)).astype(np.float32)
@@ -110,7 +109,6 @@ def test_reduced_vectorwind_varying_pl_smoke():
 
 @pytest.mark.skipif(not WINDSPHARM_AVAILABLE, reason="windspharm module not available")
 def test_reduced_vrtdiv_batches_scalar_synthesis(monkeypatch):
-    nlat = 9
     pl = np.array([16, 20, 24, 28, 32, 28, 24, 20, 16], dtype=np.int32)
     rng = np.random.default_rng(20260513)
     u = rng.standard_normal((int(pl.sum()), 2)).astype(np.float32)
@@ -135,7 +133,6 @@ def test_reduced_vrtdiv_batches_scalar_synthesis(monkeypatch):
 
 @pytest.mark.skipif(not WINDSPHARM_AVAILABLE, reason="windspharm module not available")
 def test_reduced_vectorwind_reuses_cached_spectra(monkeypatch):
-    nlat = 9
     pl = np.array([16, 20, 24, 28, 32, 28, 24, 20, 16], dtype=np.int32)
     rng = np.random.default_rng(20260514)
     u = rng.standard_normal(int(pl.sum())).astype(np.float32)
@@ -178,7 +175,6 @@ def test_reduced_vectorwind_reuses_cached_spectra(monkeypatch):
 
 @pytest.mark.skipif(not WINDSPHARM_AVAILABLE, reason="windspharm module not available")
 def test_reduced_vectorwind_single_component_uses_single_spectrum(monkeypatch):
-    nlat = 9
     pl = np.array([16, 20, 24, 28, 32, 28, 24, 20, 16], dtype=np.int32)
     rng = np.random.default_rng(20260515)
     u = rng.standard_normal(int(pl.sum())).astype(np.float32)

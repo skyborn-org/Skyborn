@@ -233,7 +233,8 @@ def parse_cf_unit(unit_str: str, *, name: str = "input") -> Any:
     except Exception as exc:
         raise ValueError(
             f"Parameter '{name}' has unrecognized units '{unit_str}'. "
-            f"Please supply a valid CF or Pint unit string (e.g. 'Pa', 'hPa', 'K', 'degC', 'm', 'm/s')."
+            "Please supply a valid CF or Pint unit string "
+            "(e.g. 'Pa', 'hPa', 'K', 'degC', 'm', 'm/s')."
         ) from exc
 
 
@@ -255,7 +256,7 @@ def _unit_mismatch_error(
 
 
 def _is_geopotential_unit(unit_obj: Any, ureg: Any) -> bool:
-    """Return True if *unit_obj* has geopotential dimensionality [length]^2 / [time]^2."""
+    """Return True if *unit_obj* has geopotential dimensionality [L]^2 / [T]^2."""
     geopotential_dim = ureg.Unit("m**2 / s**2").dimensionality
     return bool(unit_obj.dimensionality == geopotential_dim)
 
@@ -276,7 +277,7 @@ def _convert_numeric_array(
     canonical_unit: str,
     allow_geopotential: bool = False,
 ) -> tuple[Any, bool]:
-    """Convert *raw_values* from *src_unit* to *tgt_unit*, preserving zero-copy when equal."""
+    """Convert *raw_values* from *src_unit* to *tgt_unit* (zero-copy when equal)."""
     ureg = get_unit_registry()
 
     # Exact unit match -> zero-copy fast path
@@ -315,7 +316,7 @@ def _replace_dataarray_data(
     *,
     canonical_unit: str | None = None,
 ) -> xr.DataArray:
-    """Return a DataArray with *new_data* while preserving dims, coords, name, and attrs."""
+    """Return a DataArray with *new_data*, preserving dims, coords, name, and attrs."""
     attrs = da.attrs.copy()
     if canonical_unit is not None:
         attrs["units"] = canonical_unit

@@ -143,7 +143,7 @@ class _SubpackageAliasLoader(Loader):
     def __init__(self, alias_name: str, target_name: str) -> None:
         self.alias_name = alias_name
         self.target_name = target_name
-        self._saved_attrs: dict[int, tuple[str, str | None, object]] = {}
+        self._saved_attrs: dict[int, tuple[str, str | None, ModuleSpec | None]] = {}
 
     def create_module(self, spec: ModuleSpec) -> ModuleType:
         module = importlib.import_module(self.target_name)
@@ -242,12 +242,11 @@ class _SubpackageAliasFinder(MetaPathFinder):
                     )
             return None
         loader = _SubpackageAliasLoader(fullname, target_name)
-        is_pkg = target_spec.submodule_search_locations is not None
+        search_locations = target_spec.submodule_search_locations
+        is_pkg = search_locations is not None
         spec = ModuleSpec(fullname, loader, is_package=is_pkg)
-        if is_pkg:
-            spec.submodule_search_locations = list(
-                target_spec.submodule_search_locations
-            )
+        if search_locations is not None:
+            spec.submodule_search_locations = list(search_locations)
         return spec
 
 

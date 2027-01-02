@@ -35,8 +35,8 @@ from .ventilation import (
     air_sea_disequilibrium,
     entropy_deficit,
     genesis_potential_index,
-    ventilation_components,
     ventilated_pi,
+    ventilation_components,
     ventilation_index,
     vertical_wind_shear,
 )

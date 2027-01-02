@@ -36,7 +36,10 @@ def _create_valid_docs_tree(root: Path) -> Path:
     (docs_dir / "index.html").write_text(
         "\n".join(
             [
-                '<!DOCTYPE html><html><head><link rel="stylesheet" href="styles.css?v=1"></head>',
+                (
+                    "<!DOCTYPE html><html><head>"
+                    '<link rel="stylesheet" href="styles.css?v=1"></head>'
+                ),
                 "<body>",
                 '<a href="#top">Top</a>',
                 '<a href="https://example.com/docs">External HTTPS</a>',

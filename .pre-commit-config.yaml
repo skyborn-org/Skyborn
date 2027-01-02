@@ -35,3 +35,35 @@ repos:
       - id: isort
         types: [python]
         exclude: ^docs/
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.8
+    hooks:
+      - id: ruff-check
+        args: [--no-cache]
+        files: ^(src|tests|tools)/
+
+  - repo: https://github.com/pre-commit/mirrors-mypy
+    rev: v2.5.0
+    hooks:
+      - id: mypy
+        args:
+          - --config-file=pyproject.toml
+          - --no-incremental
+          - --cache-dir=/dev/null
+          - src/skyborn
+          - tools
+        pass_filenames: false
+        files: ^(src/skyborn|tools)/
+        additional_dependencies:
+          - numpy
+          - xarray
+
+  - repo: local
+    hooks:
+      - id: check-ci-guardrails
+        name: Check CI guardrails
+        entry: python3 -B tools/check_ci_guardrails.py
+        language: system
+        pass_filenames: false
+        always_run: true

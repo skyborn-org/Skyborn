@@ -8,11 +8,14 @@ of loading ``xarray`` until a caller actually passes an ``xarray.DataArray``.
 from __future__ import annotations
 
 import sys
-from typing import Any
+from typing import TYPE_CHECKING, Any, TypeGuard
+
+if TYPE_CHECKING:
+    from xarray import DataArray
 
 
-def is_xarray_dataarray(obj: Any) -> bool:
-    """Return ``True`` if ``obj`` is an ``xarray.DataArray`` without importing xarray."""
+def is_xarray_dataarray(obj: Any) -> TypeGuard[DataArray]:
+    """Return ``True`` if ``obj`` is an ``xarray.DataArray`` without loading xarray."""
     xr_mod = sys.modules.get("xarray")
     if xr_mod is None:
         return False

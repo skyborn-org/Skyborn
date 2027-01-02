@@ -161,14 +161,14 @@ def calculate_storm_relative_helicity(
     Parameters
     ----------
     height : np.ndarray or xr.DataArray
-        Atmospheric height (assumed meters when unitless; km/m/Pint converted automatically).
-        Either 1D (level,) or 3D (level, lat, lon).
+        Atmospheric height (assumed meters when unitless; km/m/Pint
+        converted automatically). Either 1D (level,) or 3D (level, lat, lon).
     u : np.ndarray or xr.DataArray
-        U-component wind (assumed m/s when unitless; kt/m s-1/Pint converted automatically),
-        same shape as ``height``.
+        U-component wind (assumed m/s when unitless; kt/m s-1/Pint
+        converted automatically), same shape as ``height``.
     v : np.ndarray or xr.DataArray
-        V-component wind (assumed m/s when unitless; kt/m s-1/Pint converted automatically),
-        same shape as ``height``.
+        V-component wind (assumed m/s when unitless; kt/m s-1/Pint
+        converted automatically), same shape as ``height``.
     depth : float
         Depth of the layer (assumed meters when unitless; Pint quantities supported).
     bottom : float, optional

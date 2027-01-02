@@ -1,4 +1,5 @@
 """CAPE/CIN calculations for Skyborn."""
+
 from .core import (
     calculate_cape_cin,
     calculate_most_unstable_cape_cin,

@@ -43,7 +43,7 @@ def _resolve_xarray_axis(
         raise ValueError(
             f"{axis_name}={resolved} is out of bounds for field with {field.ndim} dimensions."
         )
-    return resolved % field.ndim
+    return int(resolved % field.ndim)
 
 
 def _resolve_xarray_coordinate(

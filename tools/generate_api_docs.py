@@ -1096,11 +1096,13 @@ def generate_api_html(manifest_path: pathlib.Path = DEFAULT_MANIFEST_PATH) -> st
         '        <div class="seg-group" role="group" aria-label="Language switcher">',
         (
             '          <button type="button" id="lang-en" '
-            'class="seg-btn hud-label is-active" data-lang="en">EN</button>'
+            'class="seg-btn hud-label is-active" data-lang="en" '
+            'lang="en" aria-pressed="true">EN</button>'
         ),
         (
             '          <button type="button" id="lang-zh" '
-            'class="seg-btn hud-label" data-lang="zh">中文</button>'
+            'class="seg-btn hud-label" data-lang="zh" '
+            'lang="zh-CN" aria-pressed="false">中文</button>'
         ),
         "        </div>",
         (

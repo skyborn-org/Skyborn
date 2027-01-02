@@ -13,10 +13,8 @@ import skyborn.spharm as spharm_pkg
 from skyborn.windspharm import standard
 from skyborn.windspharm.reduced import ReducedVectorWind
 from skyborn.windspharm.standard import VectorWind
-from skyborn.windspharm.xarray import (
-    ReducedVectorWind as XrReducedVectorWind,
-    VectorWind as XrVectorWind,
-)
+from skyborn.windspharm.xarray import ReducedVectorWind as XrReducedVectorWind
+from skyborn.windspharm.xarray import VectorWind as XrVectorWind
 
 
 def _sample_uv_regular(nlat: int = 13, nlon: int = 24) -> tuple[np.ndarray, np.ndarray]:
@@ -29,7 +27,9 @@ def _sample_uv_regular(nlat: int = 13, nlon: int = 24) -> tuple[np.ndarray, np.n
     return u, v
 
 
-def _sample_xr_uv_regular(nlat: int = 13, nlon: int = 24) -> tuple[xr.DataArray, xr.DataArray]:
+def _sample_xr_uv_regular(
+    nlat: int = 13, nlon: int = 24
+) -> tuple[xr.DataArray, xr.DataArray]:
     u, v = _sample_uv_regular(nlat, nlon)
     lat = np.linspace(90.0, -90.0, nlat)
     lon = np.linspace(0.0, 360.0, nlon, endpoint=False)
@@ -49,6 +49,7 @@ def test_py_typed_and_static_spharm_exports() -> None:
 
 def test_lazy_facades_expose_all_exports_under_type_checking() -> None:
     import ast
+
     import skyborn.calc as calc_pkg
     import skyborn.calc.filter as filter_pkg
 
@@ -81,7 +82,9 @@ def test_lazy_facades_expose_all_exports_under_type_checking() -> None:
                         for alias in inner.names:
                             tc_exports.add(alias.asname or alias.name)
         missing = expected_exports - tc_exports
-        assert not missing, f"{init_path} TYPE_CHECKING block missing exports: {sorted(missing)}"
+        assert (
+            not missing
+        ), f"{init_path} TYPE_CHECKING block missing exports: {sorted(missing)}"
 
 
 def test_standard_py_has_no_dead_spherepack_references() -> None:
@@ -111,7 +114,8 @@ def test_vectorwind_non_finite_rsphere_raises_value_error(bad_rsphere: float) ->
 def test_vectorwind_options_forwarding_and_defaults() -> None:
     u, v = _sample_uv_regular(nlat=12, nlon=24)
 
-    # Default behavior preserves finite validation on NaNs and configures Spharmt with "ignore"
+    # Default behavior preserves finite validation on NaNs and configures
+    # Spharmt with "ignore"
     u_nan = u.copy()
     u_nan[3, 4] = np.nan
     with pytest.raises(ValueError, match="missing values"):
@@ -193,9 +197,7 @@ def test_reduced_vectorwind_options_forwarding() -> None:
     # Xarray ReducedVectorWind forwarding
     ru_da = xr.DataArray(ru_nan, dims=("point",), coords={"point": np.arange(ru.size)})
     rv_da = xr.DataArray(rv, dims=("point",), coords={"point": np.arange(rv.size)})
-    xr_rvw = XrReducedVectorWind(
-        ru_da, rv_da, pl, max_ntrunc=3, missing_policy="fill"
-    )
+    xr_rvw = XrReducedVectorWind(ru_da, rv_da, pl, max_ntrunc=3, missing_policy="fill")
     assert xr_rvw.max_ntrunc == 3
     if hasattr(xr_rvw.s, "max_ntrunc"):
         assert xr_rvw.s.max_ntrunc == 3

@@ -10,7 +10,7 @@ if src_path not in sys.path:
 
 try:
     from skyborn.spharm import ReducedGaussianSpharmt, Spharmt
-    from skyborn.windspharm import ReducedVectorWind, VectorWind
+    from skyborn.windspharm import VectorWind
 
     AVAILABLE = True
 except Exception:

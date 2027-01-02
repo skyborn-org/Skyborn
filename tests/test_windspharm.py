@@ -1063,10 +1063,6 @@ class TestVectorWindUntestedMethods:
         # Get Helmholtz decomposition
         u_chi, v_chi, u_psi, v_psi = vw.helmholtz()
 
-        # Should reconstruct original field (approximately)
-        u_reconstructed = u_chi + u_psi
-        v_reconstructed = v_chi + v_psi
-
         # Check that components have expected shapes
         assert u_chi.shape == u.shape
         assert v_chi.shape == v.shape
@@ -1306,7 +1302,7 @@ class TestVectorWindUntestedMethods:
         assert np.all(np.isfinite(vort_truncated))
 
 
-class TestVectorWindAdvancedOperations:
+class TestVectorWindZeroAndEdgeCases:
     """Test advanced VectorWind operations and edge cases."""
 
     def test_vectorwind_with_zero_wind(self):

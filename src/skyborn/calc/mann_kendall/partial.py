@@ -175,12 +175,13 @@ def partial_mann_kendall_test(
     *,
     dim: str | None = None,
 ) -> Any:
-    """Perform the partial Mann-Kendall test for one response/covariate pair or xarray DataArrays."""
+    """Perform the partial Mann-Kendall test for NumPy or xarray inputs."""
     if any_xarray_dataarray(data, covariate):
         if not (is_xarray_dataarray(data) and is_xarray_dataarray(covariate)):
             raise TypeError(
                 "Mixed xarray.DataArray and NumPy inputs are not supported; "
-                "pass both data and covariate as xarray.DataArray or both as NumPy arrays."
+                "pass both data and covariate as xarray.DataArray or both as "
+                "NumPy arrays."
             )
         if dim is not None:
             target_dim = dim

@@ -16,6 +16,33 @@ import time
 import zlib
 from bisect import bisect_right
 from dataclasses import dataclass
+from typing import Any
+
+if sys.version_info >= (3, 11):
+    import tomllib
+
+    def _load_toml(text: str) -> dict[str, Any]:
+        return tomllib.loads(text)
+
+else:
+
+    def _load_toml(text: str) -> dict[str, Any]:  # pragma: no cover
+        try:
+            import tomli
+
+            return dict(tomli.loads(text))
+        except ModuleNotFoundError:
+            pass
+        try:
+            from pip._vendor import tomli as pip_tomli
+
+            return dict(pip_tomli.loads(text))
+        except ModuleNotFoundError:
+            pass
+        import toml
+
+        return dict(toml.loads(text))
+
 
 sys.dont_write_bytecode = True
 
@@ -83,6 +110,38 @@ CACHE_DIR_NAMES = frozenset(
     {"__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache"}
 )
 CACHE_FILE_SUFFIXES = frozenset({".pyc", ".pyo"})
+
+LOCKED_RUFF_RULES = frozenset({"E721", "E722", "E741", "F401", "F541", "F811", "F841"})
+WAIVER_GLOB_CHARS = frozenset({"*", "?", "["})
+ALLOWED_LEGACY_MYPY_MODULES = frozenset(
+    {
+        "skyborn.calc.GPI.core",
+        "skyborn.calc.GPI.xarray",
+        "skyborn.calc.calculations",
+        "skyborn.calc.emergent_constraints",
+        "skyborn.calc.cape.core",
+        "skyborn.calc.causality.core",
+        "skyborn.calc.dcape.core",
+        "skyborn.calc.srh.core",
+        "skyborn.calc.filter.lanczos",
+        "skyborn.calc.geostrophic.core",
+        "skyborn.calc.geostrophic.xarray",
+        "skyborn.calc.growth_rate.core",
+        "skyborn.calc.mann_kendall.bindings",
+        "skyborn.calc.mann_kendall.core",
+        "skyborn.calc.mann_kendall.partial",
+        "skyborn.calc.mann_kendall.regression",
+        "skyborn.calc.mann_kendall.variants",
+        "skyborn.calc.troposphere.core",
+        "skyborn.calc.troposphere.xarray",
+        "skyborn.calc.ventilation.ventilation",
+        "skyborn.interp.interpolation",
+        "skyborn.interp.rcm2points",
+        "skyborn.interp.rcm2rgrid",
+        "skyborn.interp.regridding",
+        "skyborn.interp.triple_to_grid",
+    }
+)
 
 JS_CMD_RE = re.compile(r"\bcmd\s*:\s*'((?:\\.|[^'\\])*)'")
 JS_CODE_ARRAY_RE = re.compile(r"\bcode\s*:\s*\[([\s\S]*?)\]\.join\(\s*'\\n'\s*\)")
@@ -769,6 +828,159 @@ def run_cpd(
     return True, []
 
 
+def _has_glob_char(pattern: str) -> bool:
+    return any(ch in pattern for ch in WAIVER_GLOB_CHARS)
+
+
+def _extract_ruff_per_file_ignores(
+    data: dict[str, Any],
+) -> dict[str, tuple[str, ...]]:
+    tool = data.get("tool")
+    if not isinstance(tool, dict):
+        return {}
+    ruff = tool.get("ruff")
+    if not isinstance(ruff, dict):
+        return {}
+    lint = ruff.get("lint")
+    if not isinstance(lint, dict):
+        return {}
+    per_file = lint.get("per-file-ignores")
+    if not isinstance(per_file, dict):
+        return {}
+    result: dict[str, tuple[str, ...]] = {}
+    for key, val in per_file.items():
+        if isinstance(key, str) and isinstance(val, list):
+            result[key] = tuple(str(item) for item in val)
+    return result
+
+
+def _extract_mypy_ignored_modules(data: dict[str, Any]) -> frozenset[str]:
+    tool = data.get("tool")
+    if not isinstance(tool, dict):
+        return frozenset()
+    mypy = tool.get("mypy")
+    if not isinstance(mypy, dict):
+        return frozenset()
+    overrides = mypy.get("overrides")
+    if not isinstance(overrides, list):
+        return frozenset()
+    modules: set[str] = set()
+    for entry in overrides:
+        if not isinstance(entry, dict) or entry.get("ignore_errors") is not True:
+            continue
+        raw_mod = entry.get("module")
+        if isinstance(raw_mod, str):
+            modules.add(raw_mod)
+        elif isinstance(raw_mod, list):
+            for item in raw_mod:
+                if isinstance(item, str):
+                    modules.add(item)
+    return frozenset(modules)
+
+
+def _is_covered_by_ruff_ignores(
+    path: str,
+    rule: str,
+    ignores: dict[str, tuple[str, ...]],
+) -> bool:
+    if rule in ignores.get(path, ()):
+        return True
+    pure = pathlib.PurePosixPath(path)
+    for pattern, rules in ignores.items():
+        if rule not in rules or not _has_glob_char(pattern):
+            continue
+        if pattern.endswith("/**"):
+            prefix = pattern[:-3].rstrip("/")
+            if path == prefix or path.startswith(prefix + "/"):
+                return True
+        if pure.match(pattern):
+            return True
+    return False
+
+
+def check_pyproject_waivers_text(
+    current_text: str,
+    base_text: str | None = None,
+    *,
+    base_label: str = "base",
+) -> list[str]:
+    """Validate Ruff per-file-ignores and Mypy overrides against waiver ratchets."""
+    errors: list[str] = []
+    current_data = _load_toml(current_text)
+    current_ruff = _extract_ruff_per_file_ignores(current_data)
+    current_mypy = _extract_mypy_ignored_modules(current_data)
+
+    for pattern, rules in sorted(current_ruff.items()):
+        if _has_glob_char(pattern):
+            errors.append(
+                "ruff waiver regression: directory-wide glob ignore is forbidden in "
+                f"[tool.ruff.lint.per-file-ignores]: {pattern!r}"
+            )
+        for rule in rules:
+            if rule in LOCKED_RUFF_RULES:
+                errors.append(
+                    f"ruff waiver regression: locked rule {rule} cannot be ignored in "
+                    f"[tool.ruff.lint.per-file-ignores] ({pattern})"
+                )
+
+    for module in sorted(current_mypy):
+        if _has_glob_char(module):
+            errors.append(
+                "mypy waiver regression: wildcard module override is forbidden in "
+                f"[[tool.mypy.overrides]]: {module!r}"
+            )
+        elif module not in ALLOWED_LEGACY_MYPY_MODULES:
+            errors.append(
+                "mypy waiver regression: new module added to [[tool.mypy.overrides]] "
+                f"ignore_errors: {module}"
+            )
+
+    if base_text is not None:
+        base_data = _load_toml(base_text)
+        base_mypy = _extract_mypy_ignored_modules(base_data)
+        for module in sorted(current_mypy - base_mypy):
+            errors.append(
+                "mypy waiver ratchet regression: module added to "
+                f"[[tool.mypy.overrides]] compared to {base_label}: {module}"
+            )
+        base_ruff = _extract_ruff_per_file_ignores(base_data)
+        for pattern, rules in sorted(current_ruff.items()):
+            if _has_glob_char(pattern):
+                continue
+            for rule in rules:
+                if not _is_covered_by_ruff_ignores(pattern, rule, base_ruff):
+                    errors.append(
+                        "ruff waiver ratchet regression: new per-file ignore added "
+                        f"compared to {base_label}: {pattern} ({rule})"
+                    )
+
+    return errors
+
+
+def scan_pyproject_waivers(
+    root: pathlib.Path, base_ref: str | None = None
+) -> list[str]:
+    """Fail if pyproject.toml expands Mypy overrides or Ruff glob ignores."""
+    pyproject_path = root / "pyproject.toml"
+    if not pyproject_path.is_file():
+        return []
+    current_text = pyproject_path.read_text(encoding="utf-8")
+    base_text: str | None = None
+    if base_ref:
+        base_proc = subprocess.run(
+            ["git", "show", f"{base_ref}:pyproject.toml"],
+            cwd=root,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        if base_proc.returncode == 0:
+            base_text = base_proc.stdout
+    return check_pyproject_waivers_text(
+        current_text, base_text, base_label=base_ref or "base"
+    )
+
+
 def _decode_js_string(raw: str) -> str:
     """Decode common escape sequences inside a single-quoted JS string literal."""
     return re.sub(
@@ -1207,6 +1419,7 @@ def run_all(root: pathlib.Path, base_ref: str | None = None) -> list[str]:
     errors.extend(scan_lazy_imports(root))
     errors.extend(scan_test_filename_issue_suffixes(root))
     errors.extend(scan_roadmap_stage_filenames(root))
+    errors.extend(scan_pyproject_waivers(root, base_ref=base_ref))
     errors.extend(scan_docs_guardrails(root))
     errors.extend(scan_workflow_job_timeouts(root))
     if base_ref:

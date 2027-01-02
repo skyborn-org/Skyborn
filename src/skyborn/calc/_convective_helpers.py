@@ -1,4 +1,4 @@
-"""Shared private grid-preparation and xarray-wrapping helpers for convective modules."""
+"""Shared private grid-prep and xarray-wrapping helpers for convective modules."""
 
 from __future__ import annotations
 
@@ -73,7 +73,9 @@ def _wrap_xarray_result(
         values,
         dims=dims or ["y", "x"],
         coords=coords,
-        attrs=dict(attrs)
-        if attrs is not None
-        else {"units": units, "long_name": long_name},
+        attrs=(
+            dict(attrs)
+            if attrs is not None
+            else {"units": units, "long_name": long_name}
+        ),
     )

@@ -5,7 +5,6 @@ This script runs all interpolation and regridding tests to validate
 code coverage and ensure all functionality is properly tested.
 """
 
-import os
 import subprocess
 import sys
 from pathlib import Path
@@ -84,7 +83,7 @@ def run_test_suite():
             total_failed += 1
 
     print("\n" + "=" * 50)
-    print(f"Test Suite Summary:")
+    print("Test Suite Summary:")
     print(f"✅ Total Passed: {total_passed}")
     print(f"❌ Total Failed: {total_failed}")
 

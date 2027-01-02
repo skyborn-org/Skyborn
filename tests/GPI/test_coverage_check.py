@@ -19,9 +19,7 @@ def main():
     from skyborn.calc.GPI.core import (
         _ensure_pressure_ordering,
         _postprocess_results,
-        _validate_dimensions,
         _validate_input_arrays,
-        potential_intensity,
     )
 
     arr = np.array([1, 2, 3])
@@ -36,12 +34,7 @@ def main():
     try:
         import xarray as xr
 
-        from skyborn.calc.GPI.xarray import (
-            _check_units,
-            _create_output_dataset,
-            _detect_atmospheric_dimensions,
-            potential_intensity,
-        )
+        from skyborn.calc.GPI.xarray import _check_units, _detect_atmospheric_dimensions
 
         da = xr.DataArray(25.0, attrs={"units": "K"})
         _check_units(da, "temperature", "K")

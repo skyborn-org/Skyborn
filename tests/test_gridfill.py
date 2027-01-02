@@ -1067,7 +1067,7 @@ class TestGridfillXArray:
 
         # Use strict tolerance and low iteration limit
         with pytest.warns(UserWarning, match="gridfill did not converge"):
-            filled = xr_fill(da, eps=1e-10, itermax=5)
+            xr_fill(da, eps=1e-10, itermax=5)
 
     def test_xarray_history_preservation(self, sample_data):
         """Test that processing history is added to attributes."""
@@ -1300,24 +1300,23 @@ class TestGridfillXArray:
 
 
 class TestGridfillUnifiedFacade:
-    """Tests for the unified skyborn.gridfill facade over skybornspharm and backend plans."""
+    """Tests for the unified skyborn.gridfill facade over backend plans."""
 
     def test_facade_exports_and_all(self):
-        """All unified symbols are importable from skyborn.gridfill and listed in __all__."""
-        import skyborn.gridfill as gf
-        import skyborn.spharm as sp
+        """All unified symbols are importable and listed in __all__."""
         import skybornbackend.gridfill._gridfill as backend_gf
         import skybornspharm
 
+        import skyborn.gridfill as gf
+        import skyborn.spharm as sp
         from skyborn.gridfill import (
             GridFillInfo,
             GridFillPlan,
             ReducedPlan,
             SphericalPlan,
-            fill as facade_fill,
-            gridfill,
-            gridfill_vector,
         )
+        from skyborn.gridfill import fill as facade_fill
+        from skyborn.gridfill import gridfill, gridfill_vector
 
         expected = {
             "fill",
@@ -1345,7 +1344,7 @@ class TestGridfillUnifiedFacade:
         assert sp.GridFillInfo is GridFillInfo
 
     def test_submodule_import_does_not_shadow_gridfill_function(self):
-        """Importing skyborn.gridfill.gridfill must not shadow skyborn.gridfill.gridfill callable."""
+        """Importing skyborn.gridfill.gridfill must not shadow the callable."""
         import skyborn.gridfill as gf
 
         submod = importlib.import_module("skyborn.gridfill.gridfill")
@@ -1354,7 +1353,7 @@ class TestGridfillUnifiedFacade:
         assert gf.gridfill is not submod
 
     def test_spherical_scalar_gridfill_and_plan_reuse(self):
-        """Execute spherical scalar gridfill and reusable GridFillPlan via Rust backend."""
+        """Execute spherical scalar gridfill and reusable GridFillPlan."""
         from skyborn.gridfill import GridFillInfo, GridFillPlan, gridfill
 
         lats = np.linspace(90.0, -90.0, 19)
@@ -1386,7 +1385,7 @@ class TestGridfillUnifiedFacade:
         assert np.allclose(filled_3d[1, ~mask], 2.0 * truth[~mask])
 
     def test_spherical_vector_gridfill(self):
-        """Execute spherical vector wind gap filling via skyborn.gridfill.gridfill_vector."""
+        """Execute spherical vector wind gap filling via gridfill_vector."""
         from skyborn.gridfill import GridFillInfo, gridfill_vector
 
         lats = np.linspace(90.0, -90.0, 19)
@@ -1413,9 +1412,10 @@ class TestGridfillUnifiedFacade:
         assert np.allclose(v_filled[~mask], v_true[~mask])
 
     def test_low_level_spherical_and_reduced_plans(self):
-        """Execute low-level Rust SphericalPlan and ReducedPlan directly from skyborn.gridfill."""
-        from skyborn.gridfill import ReducedPlan, SphericalPlan
+        """Execute low-level Rust SphericalPlan and ReducedPlan directly."""
         from skybornspharm import gaussian_lats_wts
+
+        from skyborn.gridfill import ReducedPlan, SphericalPlan
 
         lats = np.linspace(90.0, -90.0, 19)
         colat_rad = np.radians(90.0 - lats)
@@ -1458,7 +1458,7 @@ class TestGridfillXarraySpherical:
     """Tests for skyborn.gridfill.xarray.gridfill and gridfill_vector helpers."""
 
     def test_xarray_gridfill_3d_time_lat_lon_preserves_metadata(self):
-        """Fill missing values in a (time, lat, lon) DataArray while preserving coords and attrs."""
+        """Fill missing values in a 3D DataArray while preserving metadata."""
         from skyborn.gridfill import GridFillInfo
         from skyborn.gridfill.xarray import gridfill as xr_gridfill
 
@@ -1507,7 +1507,7 @@ class TestGridfillXarraySpherical:
         assert np.all(np.isfinite(filled_t.values))
 
     def test_xarray_gridfill_vector_3d_preserves_metadata(self):
-        """Fill paired (u, v) wind DataArrays on the sphere preserving coordinates and attrs."""
+        """Fill paired (u, v) wind DataArrays while preserving metadata."""
         from skyborn.gridfill import GridFillInfo
         from skyborn.gridfill.xarray import gridfill_vector as xr_gridfill_vector
 
@@ -1565,10 +1565,8 @@ class TestGridfillXarraySpherical:
 
     def test_xarray_gridfill_input_validation(self):
         """Non-DataArray inputs raise TypeError."""
-        from skyborn.gridfill.xarray import (
-            gridfill as xr_gridfill,
-            gridfill_vector as xr_gridfill_vector,
-        )
+        from skyborn.gridfill.xarray import gridfill as xr_gridfill
+        from skyborn.gridfill.xarray import gridfill_vector as xr_gridfill_vector
 
         with pytest.raises(TypeError, match="xarray.DataArray"):
             xr_gridfill(np.zeros((5, 5)))

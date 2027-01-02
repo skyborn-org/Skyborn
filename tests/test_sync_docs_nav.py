@@ -1,4 +1,4 @@
-"""Tests for tools/sync_docs_nav.py navigation manifest synchronization and validation."""
+"""Tests for tools/sync_docs_nav.py navigation manifest sync and validation."""
 
 from __future__ import annotations
 
@@ -54,11 +54,17 @@ def test_check_fails_when_topbar_order_drifts(tmp_path: pathlib.Path):
     docs_dir = _copy_docs_fixture(tmp_path)
     api_html = docs_dir / "api.html"
     text = api_html.read_text(encoding="utf-8")
+    api_link = (
+        '<a href="api.html" class="nav-link hud-label is-active" '
+        'aria-current="page" data-i18n="nav.api">API REFERENCE</a>'
+    )
+    tut_link = (
+        '<a href="tutorials.html" class="nav-link hud-label" '
+        'data-i18n="nav.tutorials">TUTORIALS</a>'
+    )
     drifted = text.replace(
-        '<a href="api.html" class="nav-link hud-label is-active" aria-current="page" data-i18n="nav.api">API REFERENCE</a>\n'
-        '          <a href="tutorials.html" class="nav-link hud-label" data-i18n="nav.tutorials">TUTORIALS</a>',
-        '<a href="tutorials.html" class="nav-link hud-label" data-i18n="nav.tutorials">TUTORIALS</a>\n'
-        '          <a href="api.html" class="nav-link hud-label is-active" aria-current="page" data-i18n="nav.api">API REFERENCE</a>',
+        f"{api_link}\n          {tut_link}",
+        f"{tut_link}\n          {api_link}",
     )
     assert drifted != text
     api_html.write_text(drifted, encoding="utf-8")

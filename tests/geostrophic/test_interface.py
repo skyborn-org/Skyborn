@@ -449,7 +449,7 @@ class TestGeostrophicWindClass:
             mock_vg = np.random.randn(self.nlat, self.nlon) * 10
             mock_func.return_value = (mock_ug, mock_vg)
 
-            gw = GeostrophicWind(self.z, self.lon, self.lat, "yx", missing_value=-888.0)
+            GeostrophicWind(self.z, self.lon, self.lat, "yx", missing_value=-888.0)
 
             # Check that custom missing value was passed
             mock_func.assert_called_once_with(

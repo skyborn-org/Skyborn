@@ -6,8 +6,6 @@ and specific code paths that may not be covered by the existing test suite.
 Focuses on improving code coverage for the interpolation functionality.
 """
 
-import warnings
-
 import numpy as np
 import pytest
 import xarray as xr
@@ -15,7 +13,6 @@ from numpy.testing import assert_allclose, assert_array_almost_equal, assert_arr
 
 import skyborn.interp.interpolation as interpolation_mod
 from skyborn.interp.interpolation import (
-    __pres_lev_mandatory__,
     _align_hybrid_level_dimension,
     _geopotential_height_hybrid_corder,
     _pressure_from_hybrid,
@@ -3810,7 +3807,7 @@ class TestIsentropicInterpolation:
     def test_infers_vertical_dimension(self):
         """Vertical dimension inference should work when lev_dim is omitted."""
 
-        data = xr.DataArray(np.ones((2,)), dims=("lev",))
+        xr.DataArray(np.ones((2,)), dims=("lev",))
         temperature = xr.DataArray(np.ones((2,)), dims=("lev",))
         pressure = xr.DataArray(np.ones((2,)), dims=("lev",))
 

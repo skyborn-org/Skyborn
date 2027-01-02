@@ -124,7 +124,8 @@ class VectorWind:
         lat, lat_dim = _find_latitude_coordinate(u)
         lon, lon_dim = _find_longitude_coordinate(u)
 
-        # Ensure north-to-south latitude ordering unless caller explicitly configures lat_order
+        # Ensure north-to-south latitude ordering unless caller explicitly
+        # configures lat_order
         if lat.size >= 2:
             lat_ascending = bool(lat.values[0] < lat.values[1])
             if lat_order == "auto" and lat_ascending:
@@ -133,11 +134,13 @@ class VectorWind:
                 lat, lat_dim = _find_latitude_coordinate(u)
             elif lat_order in ("north_to_south", "N2S") and lat_ascending:
                 raise ValueError(
-                    f"lat_order={lat_order!r} does not match ascending (south-to-north) latitude coordinate"
+                    f"lat_order={lat_order!r} does not match ascending "
+                    "(south-to-north) latitude coordinate"
                 )
             elif lat_order in ("south_to_north", "S2N") and not lat_ascending:
                 raise ValueError(
-                    f"lat_order={lat_order!r} does not match descending (north-to-south) latitude coordinate"
+                    f"lat_order={lat_order!r} does not match descending "
+                    "(north-to-south) latitude coordinate"
                 )
 
         # Determine grid type, unless the caller needs to override detection for

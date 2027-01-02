@@ -1,4 +1,4 @@
-"""Tests for unified type-aware xarray auto-dispatch across core Skyborn entry points."""
+"""Tests for unified type-aware xarray auto-dispatch across core entry points."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from skyborn._xarray_dispatch import any_xarray_dataarray, is_xarray_dataarray
 
 
 class TestLazyImportAndDispatchHelper:
-    """Ensure top-level import stays lightweight and dispatch helpers work accurately."""
+    """Ensure top-level import stays lightweight and dispatch helpers work."""
 
     def test_import_skyborn_does_not_import_xarray_in_fresh_subprocess(self):
         proc = subprocess.run(
@@ -25,8 +25,10 @@ class TestLazyImportAndDispatchHelper:
                 "-c",
                 (
                     "import sys, skyborn; "
-                    "assert 'xarray' not in sys.modules, 'xarray was eagerly imported'; "
-                    "from skyborn._xarray_dispatch import is_xarray_dataarray, any_xarray_dataarray; "
+                    "assert 'xarray' not in sys.modules, "
+                    "'xarray was eagerly imported'; "
+                    "from skyborn._xarray_dispatch import "
+                    "is_xarray_dataarray, any_xarray_dataarray; "
                     "assert not is_xarray_dataarray([1, 2, 3]); "
                     "assert not any_xarray_dataarray(1, 'a'); "
                     "assert 'xarray' not in sys.modules"
@@ -348,7 +350,7 @@ class TestCalculationsCoordinatePreservation:
 
 
 class TestGradientsXarraySupport:
-    """Verify all four gradient functions preserve xarray metadata and auto-resolve coords."""
+    """Verify gradient functions preserve xarray metadata and resolve coords."""
 
     def test_all_four_gradient_functions_xarray_and_numpy(self):
         plev = np.array([100000.0, 85000.0, 50000.0, 20000.0])
@@ -419,7 +421,7 @@ class TestGradientsXarraySupport:
 
 
 class TestMannKendallAutoDispatch:
-    """Verify mann_kendall_test and partial_mann_kendall_test auto-dispatch xarray inputs."""
+    """Verify Mann-Kendall entry points auto-dispatch xarray inputs."""
 
     def test_mann_kendall_test_auto_dispatch_and_alias(self):
         t = np.arange(25, dtype=float)

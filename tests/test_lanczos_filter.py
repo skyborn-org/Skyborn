@@ -785,11 +785,10 @@ These tests cover edge cases and error paths that are difficult to trigger in no
 import sys
 from unittest import mock
 
-import numpy as np
 import pytest
 
 
-class TestXarrayImportError:
+class TestXarrayImportErrorCoverage:
     """Test coverage for xarray import error handling (lines 19-21)."""
 
     def test_module_works_without_xarray(self):
@@ -811,7 +810,6 @@ class TestXarrayImportError:
             # Mock xarray import to raise ImportError
             with mock.patch.dict("sys.modules", {"xarray": None}):
                 # This should trigger the ImportError branch
-                import importlib
 
                 # Temporarily add the src directory to path
                 import os
@@ -911,8 +909,6 @@ class TestDimConversionPath:
 
             def __iter__(self):
                 return iter([self.value])
-
-        dim_obj = DimWrapper(0)
 
         # This should trigger line 338 (elif branch) then line 342 which expects integers
         # Actually, line 338 will convert it to a list, then line 342 expects the elements to be integers

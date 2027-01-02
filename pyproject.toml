@@ -183,32 +183,69 @@ select = ["E", "F", "W"]
 ignore = []
 
 [tool.ruff.lint.per-file-ignores]
-"src/**" = [
-    "E402",
-    "E501",
-    "E712",
-    "E721",
-    "E722",
-    "E741",
-    "F403",
-    "F405",
-    "F541",
-    "F811",
-]
-"tests/**" = [
-    "E402",
-    "E501",
-    "E712",
-    "E721",
-    "E722",
-    "E741",
-    "F401",
-    "F403",
-    "F405",
-    "F541",
-    "F811",
-    "F841",
-]
+"src/skyborn/ROF/__init__.py" = ["F403"]
+"src/skyborn/ROF/model.py" = ["E501"]
+"src/skyborn/ROF/preprocess.py" = ["E501"]
+"src/skyborn/ROF/trend.py" = ["E501"]
+"src/skyborn/ROF/utils.py" = ["E501"]
+"src/skyborn/_package_alias.py" = ["E501"]
+"src/skyborn/calc/GPI/__init__.py" = ["E501"]
+"src/skyborn/calc/GPI/core.py" = ["E501"]
+"src/skyborn/calc/GPI/xarray.py" = ["E501"]
+"src/skyborn/calc/calculations.py" = ["E501"]
+"src/skyborn/calc/cape/core.py" = ["E501"]
+"src/skyborn/calc/causality/core.py" = ["E501"]
+"src/skyborn/calc/filter/lanczos.py" = ["E501"]
+"src/skyborn/calc/geostrophic/core.py" = ["E501"]
+"src/skyborn/calc/geostrophic/xarray.py" = ["E501"]
+"src/skyborn/calc/growth_rate/core.py" = ["E501"]
+"src/skyborn/calc/mann_kendall/core.py" = ["E501"]
+"src/skyborn/calc/mann_kendall/variants.py" = ["E501"]
+"src/skyborn/calc/troposphere/core.py" = ["E501"]
+"src/skyborn/calc/troposphere/xarray.py" = ["E501"]
+"src/skyborn/causality.py" = ["F403"]
+"src/skyborn/gradients.py" = ["E501"]
+"src/skyborn/gridfill/gridfill.py" = ["E501"]
+"src/skyborn/gridfill/xarray.py" = ["E501"]
+"src/skyborn/interp/interpolation.py" = ["E501"]
+"src/skyborn/interp/missing_values.py" = ["E501"]
+"src/skyborn/interp/rcm2points.py" = ["E501"]
+"src/skyborn/interp/rcm2rgrid.py" = ["E501"]
+"src/skyborn/interp/regridding.py" = ["E501"]
+"src/skyborn/interp/triple_to_grid.py" = ["E402", "E501"]
+"src/skyborn/windspharm/__init__.py" = ["E501"]
+"src/skyborn/windspharm/_common.py" = ["E501"]
+"src/skyborn/windspharm/standard.py" = ["E501"]
+"tests/GPI/run_comprehensive_tests.py" = ["E501", "E712"]
+"tests/GPI/test_coverage_check.py" = ["E501"]
+"tests/GPI/test_interface.py" = ["E501", "E712"]
+"tests/GPI/test_xarray_additional_coverage.py" = ["E501", "E712"]
+"tests/GPI/test_xarray_comprehensive.py" = ["E712"]
+"tests/benchmark/benchmark_plot_vector_heads.py" = ["E501"]
+"tests/geostrophic/test_geostrophic_xarray.py" = ["E402", "E501"]
+"tests/geostrophic/test_interface.py" = ["E402", "E712"]
+"tests/test_calc_calculations.py" = ["E501"]
+"tests/test_calc_cape.py" = ["E501"]
+"tests/test_calc_growth_rate.py" = ["E501"]
+"tests/test_calc_mann_kendall.py" = ["E501", "E712"]
+"tests/test_calc_ventilation.py" = ["E501"]
+"tests/test_gradients.py" = ["E501"]
+"tests/test_gridfill.py" = ["E712"]
+"tests/test_interp_interpolation.py" = ["E501"]
+"tests/test_interp_interpolation_enhanced.py" = ["E501"]
+"tests/test_interp_pressure_1d.py" = ["E501"]
+"tests/test_interp_rcm2points.py" = ["E501"]
+"tests/test_interp_regridding.py" = ["E501"]
+"tests/test_interp_triple_to_grid.py" = ["E501"]
+"tests/test_lanczos_filter.py" = ["E402", "E501"]
+"tests/test_plot_curly_vector.py" = ["E501"]
+"tests/test_plot_helper_coverage.py" = ["E501"]
+"tests/test_plot_shadow_contour_coverage.py" = ["E402", "E501"]
+"tests/test_plot_vector_plot.py" = ["E501", "E712"]
+"tests/test_spharm.py" = ["E501"]
+"tests/test_windspharm.py" = ["E501"]
+"tests/troposphere/test_tropopause.py" = ["E501", "E712"]
+"tests/troposphere/test_tropopause_xarray.py" = ["E501"]
 
 [tool.mypy]
 python_version = "3.10"              # Updated minimum version
@@ -233,12 +270,6 @@ show_error_codes = true
 # so that clean entrypoints, new modules, and tooling remain strictly type-checked.
 [[tool.mypy.overrides]]
 module = [
-    "skyborn._package_alias",
-    "skyborn.gradients",
-    "skyborn.ROF.model",
-    "skyborn.ROF.preprocess",
-    "skyborn.ROF.trend",
-    "skyborn.ROF.utils",
     "skyborn.calc.GPI.core",
     "skyborn.calc.GPI.xarray",
     "skyborn.calc.calculations",
@@ -259,8 +290,6 @@ module = [
     "skyborn.calc.troposphere.core",
     "skyborn.calc.troposphere.xarray",
     "skyborn.calc.ventilation.ventilation",
-    "skyborn.gridfill.gridfill",
-    "skyborn.gridfill.xarray",
     "skyborn.interp.interpolation",
     "skyborn.interp.rcm2points",
     "skyborn.interp.rcm2rgrid",

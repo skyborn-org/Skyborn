@@ -198,8 +198,8 @@ def _woodbury_posterior_cov(
             z = linalg.solve_triangular(
                 chol_lower, cov, lower=True, overwrite_b=False, check_finite=False
             )
-            return cov - z.T @ z
-    return cov - cov @ _solve_factored(total_factored, cov)
+            return np.asarray(cov - z.T @ z)
+    return np.asarray(cov - cov @ _solve_factored(total_factored, cov))
 
 
 def _quadratic_form(
@@ -369,8 +369,8 @@ class AttributionModel:
         Cy_star_hat = _woodbury_posterior_cov(Cy, c_tot_factor, symmetric=cy_sym)
 
         # calculates variance for Xi_star_hat using Woodbury identity: Cxi[i] - Cxi[i] (Cy + Cx)^-1 Cxi[i]
-        Cxi_star_hat = np.zeros(Cxi.shape)
-        for i in range(Cxi_star_hat.shape[0]):
+        Cxi_star_hat = np.zeros_like(Cxi, dtype=float)
+        for i in range(Cxi.shape[0]):
             Cxi_star_hat[i] = _woodbury_posterior_cov(
                 Cxi[i], c_tot_factor, symmetric=cxi_sym[i]
             )

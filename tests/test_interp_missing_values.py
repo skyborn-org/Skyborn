@@ -48,7 +48,7 @@ class TestMissingValueConstants:
     def test_msg_dtype_values_are_correct_type(self):
         """Test msg_dtype values match their key types."""
         for dtype, value in msg_dtype.items():
-            if dtype == str:
+            if dtype is str:
                 assert isinstance(value, str)
             else:
                 assert isinstance(value, dtype)
