@@ -182,3 +182,54 @@ def test_workflow_action_pins_rejects_mutable_tags_branches_and_unpinned_docker(
 def test_repo_workflows_pass_action_pin_guardrail():
     repo_root = pathlib.Path(__file__).resolve().parents[1]
     assert _GUARDRAILS.scan_workflow_action_pins(repo_root) == []
+
+
+def test_workflow_supply_chain_guard_accepts_pinned_workflows(tmp_path: pathlib.Path):
+    wf_dir = tmp_path / ".github" / "workflows"
+    wf_dir.mkdir(parents=True)
+    (wf_dir / "pinned.yml").write_text(
+        "name: Pinned\n"
+        "jobs:\n"
+        "  build:\n"
+        "    runs-on: ubuntu-latest\n"
+        "    timeout-minutes: 10\n"
+        "    steps:\n"
+        "      - run: |\n"
+        "          IMAGE=quay.io/pypa/manylinux_2_28_x86_64@sha256:8b07e7e2\n"
+        "          curl --proto '=https' --tlsv1.2 -sSfL -o /tmp/a.tgz "
+        "https://example.com/a.tgz\n"
+        "          printf '%s  %s\\n' \"$SHA\" /tmp/a.tgz | sha256sum -c -\n"
+        "          gh release download v1.7.12 --repo rhysd/actionlint "
+        "--pattern '*.tar.gz'\n",
+        encoding="utf-8",
+    )
+    assert _GUARDRAILS.scan_workflow_supply_chain(tmp_path) == []
+
+
+def test_workflow_supply_chain_guard_rejects_unpinned_and_piped_downloads(
+    tmp_path: pathlib.Path,
+):
+    wf_dir = tmp_path / ".github" / "workflows"
+    wf_dir.mkdir(parents=True)
+    (wf_dir / "unsafe.yml").write_text(
+        "name: Unsafe\n"
+        "jobs:\n"
+        "  build:\n"
+        "    runs-on: ubuntu-24.04\n"
+        "    timeout-minutes: 10\n"
+        "    steps:\n"
+        "      - run: |\n"
+        "          docker pull quay.io/pypa/manylinux_2_28_x86_64:latest\n"
+        "          curl --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y\n"
+        "          wget -qO- https://example.com/install.sh \\\n"
+        "            | bash\n"
+        "          gh release download --repo rhysd/actionlint "
+        "--pattern '*_linux_amd64.tar.gz'\n",
+        encoding="utf-8",
+    )
+    errors = _GUARDRAILS.scan_workflow_supply_chain(tmp_path)
+    assert len(errors) == 4, errors
+    assert any(":8:" in err and ":latest" in err for err in errors)
+    assert any(":9:" in err and "curl/wget" in err for err in errors)
+    assert any(":10:" in err and "curl/wget" in err for err in errors)
+    assert any(":12:" in err and "gh release download" in err for err in errors)
