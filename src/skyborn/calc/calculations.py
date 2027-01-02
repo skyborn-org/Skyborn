@@ -108,6 +108,89 @@ def _wrap_reduced_xarray_pair(
     )
 
 
+def _prepare_predictor_valid(
+    predictor: np.ndarray,
+) -> tuple[np.ndarray | None, np.ndarray, np.ndarray, float] | None:
+    """Filter NaN timestamps from a 1D predictor and return centered moments."""
+    nan_mask_predictor = np.isnan(predictor)
+    if bool(np.any(nan_mask_predictor)):
+        valid_pred_mask: np.ndarray | None = ~nan_mask_predictor
+        pred_valid = np.asarray(predictor[valid_pred_mask], dtype=np.float64)
+    else:
+        valid_pred_mask = None
+        pred_valid = np.asarray(predictor, dtype=np.float64)
+
+    if pred_valid.shape[0] < 3:
+        return None
+
+    dx_full = pred_valid - np.mean(pred_valid)
+    ss_x_full = float(np.dot(dx_full, dx_full))
+    if ss_x_full == 0.0:
+        return None
+
+    return valid_pred_mask, pred_valid, dx_full, ss_x_full
+
+
+def _compute_chunk_moments(
+    chunk: np.ndarray,
+    data: np.ndarray,
+    pred_valid: np.ndarray,
+    dx_full: np.ndarray,
+    ss_x_full: float,
+    can_have_nan: bool,
+) -> tuple[np.ndarray, np.ndarray | float, np.ndarray, np.ndarray | None]:
+    """Compute centered cross-moment and sums of squares for one spatial chunk."""
+    nan_mask = np.isnan(chunk) if can_have_nan else None
+    if nan_mask is not None and np.any(nan_mask):
+        valid_mask = ~nan_mask
+        del nan_mask
+        valid_counts = np.count_nonzero(valid_mask, axis=0)
+        if not np.any(valid_counts >= 3):
+            empty = np.empty(0, dtype=np.float64)
+            return empty, empty, empty, valid_counts
+
+        if chunk.dtype == np.float64 and not np.shares_memory(chunk, data):
+            chunk_work = chunk
+        else:
+            chunk_work = np.array(chunk, dtype=np.float64, copy=True)
+        chunk_work[~valid_mask] = 0.0
+
+        k = chunk.shape[1]
+        x_sum = np.einsum("i,ij->j", pred_valid, valid_mask)
+        y_sum = np.sum(chunk_work, axis=0)
+
+        x_mean = np.divide(
+            x_sum,
+            valid_counts,
+            out=np.zeros(k, dtype=np.float64),
+            where=valid_counts > 0,
+        )
+        y_mean = np.divide(
+            y_sum,
+            valid_counts,
+            out=np.zeros(k, dtype=np.float64),
+            where=valid_counts > 0,
+        )
+
+        chunk_work -= y_mean
+        chunk_work *= valid_mask
+
+        dx = pred_valid[:, np.newaxis] - x_mean
+        dx *= valid_mask
+
+        cov_xy = np.einsum("ij,ij->j", dx, chunk_work)
+        ss_x = np.einsum("ij,ij->j", dx, dx)
+        ss_y = np.einsum("ij,ij->j", chunk_work, chunk_work)
+        return cov_xy, ss_x, ss_y, valid_counts
+
+    del nan_mask
+    chunk_f64 = np.asarray(chunk, dtype=np.float64)
+    dy = chunk_f64 - np.mean(chunk_f64, axis=0)
+    cov_xy = dx_full @ dy
+    ss_y = np.einsum("ij,ij->j", dy, dy)
+    return cov_xy, ss_x_full, ss_y, None
+
+
 def _linear_regression_numpy(
     data_arr: np.ndarray, predictor_arr: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray]:
@@ -129,109 +212,58 @@ def _linear_regression_numpy(
     if n_pts == 0:
         return slopes.reshape((dim1, dim2)), p_values.reshape((dim1, dim2))
 
-    # Filter invalid predictor timestamps once before scanning spatial cells
-    nan_mask_predictor = np.isnan(predictor_arr)
-    if bool(np.any(nan_mask_predictor)):
-        valid_pred_mask: np.ndarray | None = ~nan_mask_predictor
-        pred_valid = np.asarray(predictor_arr[valid_pred_mask], dtype=np.float64)
-    else:
-        valid_pred_mask = None
-        pred_valid = np.asarray(predictor_arr, dtype=np.float64)
-
-    n_t = pred_valid.shape[0]
-    if n_t < 3:
+    prep = _prepare_predictor_valid(predictor_arr)
+    if prep is None:
         return slopes.reshape((dim1, dim2)), p_values.reshape((dim1, dim2))
-
-    dx_full = pred_valid - np.mean(pred_valid)
-    ss_x_full = float(np.dot(dx_full, dx_full))
-    if ss_x_full == 0.0:
-        return slopes.reshape((dim1, dim2)), p_values.reshape((dim1, dim2))
+    valid_pred_mask, pred_valid, dx_full, ss_x_full = prep
 
     from scipy.special import betainc
 
     can_have_nan = np.issubdtype(data_arr.dtype, np.floating)
-    half_df_full = 0.5 * (n_t - 2)
+    half_df_full = 0.5 * (pred_valid.shape[0] - 2)
 
     for start, end, chunk in _iter_spatial_chunks(
         data_arr, valid_pred_mask, _SPATIAL_CORR_CHUNK_SIZE
     ):
-        nan_mask = np.isnan(chunk) if can_have_nan else None
-        if nan_mask is not None and np.any(nan_mask):
-            valid_mask = ~nan_mask
-            del nan_mask
-            valid_counts = np.count_nonzero(valid_mask, axis=0)
-            sufficient = valid_counts >= 3
-            if not np.any(sufficient):
+        cov_xy, ss_x, ss_y, valid_counts = _compute_chunk_moments(
+            chunk, data_arr, pred_valid, dx_full, ss_x_full, can_have_nan
+        )
+        if valid_counts is not None:
+            if cov_xy.size == 0:
+                continue
+            assert isinstance(ss_x, np.ndarray)
+            valid_reg = (valid_counts >= 3) & (ss_x > 0.0) & (ss_y > 0.0)
+            valid_pos = (valid_counts >= 3) & (ss_x > 0.0)
+            if not np.any(valid_pos):
                 continue
 
-            if chunk.dtype == np.float64 and not np.shares_memory(chunk, data_arr):
-                chunk_work = chunk
-            else:
-                chunk_work = np.array(chunk, dtype=np.float64, copy=True)
-            chunk_work[~valid_mask] = 0.0
+            ss_x_nz = ss_x[valid_pos]
+            ss_y_nz = ss_y[valid_pos]
+            cov_nz = cov_xy[valid_pos]
 
             k = end - start
-            x_sum = np.einsum("i,ij->j", pred_valid, valid_mask)
-            y_sum = np.sum(chunk_work, axis=0)
+            slopes_chunk = np.full(k, np.nan, dtype=np.float64)
+            p_chunk = np.full(k, np.nan, dtype=np.float64)
 
-            x_mean = np.divide(
-                x_sum,
-                valid_counts,
-                out=np.zeros(k, dtype=np.float64),
-                where=valid_counts > 0,
+            slopes_chunk[valid_pos] = cov_nz / ss_x_nz
+
+            r2 = np.zeros(ss_x_nz.shape, dtype=np.float64)
+            nonzero_y = valid_reg[valid_pos]
+            r2[nonzero_y] = np.clip(
+                (cov_nz[nonzero_y] ** 2) / (ss_x_nz[nonzero_y] * ss_y_nz[nonzero_y]),
+                0.0,
+                1.0,
             )
-            y_mean = np.divide(
-                y_sum,
-                valid_counts,
-                out=np.zeros(k, dtype=np.float64),
-                where=valid_counts > 0,
+            p_chunk[valid_pos] = betainc(
+                0.5 * (valid_counts[valid_pos].astype(np.float64) - 2.0),
+                0.5,
+                1.0 - r2,
             )
 
-            chunk_work -= y_mean
-            chunk_work *= valid_mask
-
-            dx = pred_valid[:, np.newaxis] - x_mean
-            dx *= valid_mask
-
-            cov_xy = np.einsum("ij,ij->j", dx, chunk_work)
-            ss_x = np.einsum("ij,ij->j", dx, dx)
-            ss_y = np.einsum("ij,ij->j", chunk_work, chunk_work)
-
-            valid_reg = sufficient & (ss_x > 0.0)
-            if np.any(valid_reg):
-                ss_x_nz = ss_x[valid_reg]
-                ss_y_nz = ss_y[valid_reg]
-                cov_nz = cov_xy[valid_reg]
-
-                slopes_chunk = np.full(k, np.nan, dtype=np.float64)
-                p_chunk = np.full(k, np.nan, dtype=np.float64)
-
-                slopes_chunk[valid_reg] = cov_nz / ss_x_nz
-
-                r2 = np.zeros(ss_x_nz.shape, dtype=np.float64)
-                nonzero_y = ss_y_nz > 0.0
-                r2[nonzero_y] = np.clip(
-                    (cov_nz[nonzero_y] ** 2)
-                    / (ss_x_nz[nonzero_y] * ss_y_nz[nonzero_y]),
-                    0.0,
-                    1.0,
-                )
-                p_chunk[valid_reg] = betainc(
-                    0.5 * (valid_counts[valid_reg].astype(np.float64) - 2.0),
-                    0.5,
-                    1.0 - r2,
-                )
-
-                slopes[start:end] = slopes_chunk
-                p_values[start:end] = p_chunk
+            slopes[start:end] = slopes_chunk
+            p_values[start:end] = p_chunk
         else:
-            del nan_mask
-            chunk_f64 = np.asarray(chunk, dtype=np.float64)
-            dy = chunk_f64 - np.mean(chunk_f64, axis=0)
-            cov_xy = dx_full @ dy
             slopes_chunk = cov_xy / ss_x_full
-            ss_y = np.einsum("ij,ij->j", dy, dy)
-
             r2 = np.zeros(end - start, dtype=np.float64)
             nonzero_y = ss_y > 0.0
             r2[nonzero_y] = np.clip(
@@ -328,101 +360,36 @@ def _spatial_correlation_numpy(
             p_values.reshape((n_lat, n_lon)),
         )
 
-    # Filter invalid predictor timestamps once before scanning spatial cells
-    pred_nan_mask = np.isnan(predictor)
-    has_pred_nan = bool(np.any(pred_nan_mask))
-
-    if has_pred_nan:
-        valid_pred_mask: np.ndarray | None = ~pred_nan_mask
-        if int(np.count_nonzero(valid_pred_mask)) < 3:
-            return (
-                correlation_coef.reshape((n_lat, n_lon)),
-                p_values.reshape((n_lat, n_lon)),
-            )
-        pred_valid = np.asarray(predictor[valid_pred_mask], dtype=np.float64)
-    else:
-        valid_pred_mask = None
-        if n_time < 3:
-            return (
-                correlation_coef.reshape((n_lat, n_lon)),
-                p_values.reshape((n_lat, n_lon)),
-            )
-        pred_valid = np.asarray(predictor, dtype=np.float64)
-
-    n_t = pred_valid.shape[0]
-    if n_t == 0:
+    prep = _prepare_predictor_valid(predictor)
+    if prep is None:
         return (
             correlation_coef.reshape((n_lat, n_lon)),
             p_values.reshape((n_lat, n_lon)),
         )
+    valid_pred_mask, pred_valid, pred_centered_full, pred_ss_full = prep
 
-    pred_centered_full = pred_valid - np.mean(pred_valid)
-    pred_ss_full = float(np.dot(pred_centered_full, pred_centered_full))
-    if pred_ss_full == 0.0:
-        return (
-            correlation_coef.reshape((n_lat, n_lon)),
-            p_values.reshape((n_lat, n_lon)),
-        )
-
-    counts = np.full(n_pts, n_t, dtype=np.intp)
+    can_have_nan = np.issubdtype(data.dtype, np.floating)
+    counts = np.full(n_pts, pred_valid.shape[0], dtype=np.intp)
 
     for start, end, chunk in _iter_spatial_chunks(
         data, valid_pred_mask, _SPATIAL_CORR_CHUNK_SIZE
     ):
-        nan_mask = np.isnan(chunk)
-        if np.any(nan_mask):
-            valid_mask = ~nan_mask
-            del nan_mask
-            valid_counts = np.count_nonzero(valid_mask, axis=0)
+        numerator, pred_ss, data_ss, valid_counts = _compute_chunk_moments(
+            chunk, data, pred_valid, pred_centered_full, pred_ss_full, can_have_nan
+        )
+        if valid_counts is not None:
             counts[start:end] = valid_counts
-
-            if chunk.dtype == np.float64 and not np.shares_memory(chunk, data):
-                chunk_work = chunk
-            else:
-                chunk_work = np.array(chunk, dtype=np.float64, copy=True)
-            chunk_work[~valid_mask] = 0.0
-
-            k = end - start
-            pred_sum = np.einsum("i,ij->j", pred_valid, valid_mask)
-            data_sum = np.sum(chunk_work, axis=0)
-
-            pred_means = np.divide(
-                pred_sum,
-                valid_counts,
-                out=np.zeros(k, dtype=np.float64),
-                where=valid_counts > 0,
-            )
-            data_means = np.divide(
-                data_sum,
-                valid_counts,
-                out=np.zeros(k, dtype=np.float64),
-                where=valid_counts > 0,
-            )
-
-            chunk_work -= data_means
-            chunk_work *= valid_mask
-
-            pred_centered = pred_valid[:, np.newaxis] - pred_means
-            pred_centered *= valid_mask
-
-            numerator = np.einsum("ij,ij->j", pred_centered, chunk_work)
-            pred_ss = np.einsum("ij,ij->j", pred_centered, pred_centered)
-            data_ss = np.einsum("ij,ij->j", chunk_work, chunk_work)
-
+            if numerator.size == 0:
+                continue
+            assert isinstance(pred_ss, np.ndarray)
             valid_var = (valid_counts >= 3) & (pred_ss > 0.0) & (data_ss > 0.0)
             if np.any(valid_var):
-                r_chunk = np.full(k, np.nan, dtype=np.float64)
+                r_chunk = np.full(end - start, np.nan, dtype=np.float64)
                 r_chunk[valid_var] = numerator[valid_var] / np.sqrt(
                     pred_ss[valid_var] * data_ss[valid_var]
                 )
                 correlation_coef[start:end] = r_chunk
         else:
-            del nan_mask
-            chunk_f64 = np.asarray(chunk, dtype=np.float64)
-            chunk_centered = chunk_f64 - np.mean(chunk_f64, axis=0)
-            numerator = pred_centered_full @ chunk_centered
-            data_ss = np.einsum("ij,ij->j", chunk_centered, chunk_centered)
-
             valid_var = data_ss > 0.0
             if np.any(valid_var):
                 r_chunk = np.full(end - start, np.nan, dtype=np.float64)
