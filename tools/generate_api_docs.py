@@ -49,6 +49,7 @@ def _render_shared_nav() -> tuple[str, str]:
     footer_html: str = mod.render_footer_links(manifest, "api.html", "          ")
     return topbar_html, footer_html
 
+
 # Single-pass inline rST / Sphinx markup tokenizer:
 #   1. Sphinx role: :func:`...`, :py:class:`...`, :meth:`label <target>`, etc.
 #   2. Double-backtick inline literal: ``...``
@@ -820,10 +821,7 @@ def _get_effective_docstring(obj: Any) -> ParsedDocstring:
         init_parsed = parse_docstring(init_doc)
         if not parsed.params and init_parsed.params:
             summary = init_parsed.summary or parsed.summary
-            if (
-                summary.lower().startswith("initialize self")
-                and parsed.summary
-            ):
+            if summary.lower().startswith("initialize self") and parsed.summary:
                 summary = parsed.summary
             return ParsedDocstring(
                 summary=summary,
@@ -978,14 +976,10 @@ def _render_section_html(section: dict[str, Any]) -> str:
 
     cards_html: list[str] = []
     for card in section["cards"]:
-        card_id_attr = (
-            f' id="{html.escape(str(card["id"]))}"' if card.get("id") else ""
-        )
+        card_id_attr = f' id="{html.escape(str(card["id"]))}"' if card.get("id") else ""
         title = html.escape(str(card["title"]))
         badge = html.escape(str(card["badge"]))
-        entries_html = "\n".join(
-            _render_entry_html(entry) for entry in card["entries"]
-        )
+        entries_html = "\n".join(_render_entry_html(entry) for entry in card["entries"])
         cards_html.append(
             f'          <div class="api-card"{card_id_attr}>\n'
             '            <div class="api-card__head">\n'
@@ -1165,16 +1159,45 @@ def generate_api_html(manifest_path: pathlib.Path = DEFAULT_MANIFEST_PATH) -> st
         "            </div>",
         '            <div class="api-controls">',
         (
-            '              <input id="api-filter" class="api-search" type="search" '
+            '              <search class="api-search-group" role="search" '
+            'aria-labelledby="api-filter-label">'
+        ),
+        (
+            '                <label id="api-filter-label" '
+            'class="api-search__label hud-label" for="api-filter" '
+            'data-i18n="api.filterLabel">FILTER API</label>'
+        ),
+        (
+            '                <input id="api-filter" class="api-search" type="search" '
             'placeholder="Filter symbols or parameters '
             '(e.g. curly, ref_length_px, CAPE)..." '
-            'aria-label="Filter API symbols" />'
+            'data-i18n-placeholder="api.filterPlaceholder" />'
         ),
+        "              </search>",
         (
             '              <button type="button" id="api-expand-toggle" '
             'class="api-toggle-btn hud-label">EXPAND ALL</button>'
         ),
         "            </div>",
+        "          </div>",
+        (
+            '          <div id="api-empty-state" class="api-card api-empty-state" '
+            'role="status" aria-live="polite" hidden>'
+        ),
+        (
+            '            <p class="api-empty-state__title" '
+            'data-i18n="api.emptyTitle">No matching API symbols</p>'
+        ),
+        (
+            '            <p class="api-empty-state__hint" '
+            'data-i18n="api.emptyHint">Try a module name, function name, or '
+            "parameter keyword, or clear the filter to restore all symbols.</p>"
+        ),
+        (
+            '            <button type="button" id="api-clear-filter" '
+            'class="api-toggle-btn hud-label" '
+            'data-i18n="api.clearFilter">CLEAR FILTER</button>'
+        ),
         "          </div>",
         "        </div>",
         "      </div>",

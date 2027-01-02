@@ -116,6 +116,11 @@
       'api.eyeMeta': '9 SUBMODULES · PURE-PYTHON + RUST',
       'api.title': 'Complete <span class="accent">API surface.</span>',
       'api.lead': 'Authoritative reference for every public namespace in skyborn 0.5.4.',
+      'api.filterLabel': 'FILTER API',
+      'api.filterPlaceholder': 'Filter symbols or parameters (e.g. curly, ref_length_px, CAPE)...',
+      'api.emptyTitle': 'No matching API symbols',
+      'api.emptyHint': 'Try a module name, function name, or parameter keyword, or clear the filter to restore all symbols.',
+      'api.clearFilter': 'CLEAR FILTER',
       'tutpage.eye': 'TUTORIALS & GALLERY',
       'tutpage.eyeMeta': 'SKYBORN-TUTORIALS · ERA5 · GPCP',
       'tutpage.title': 'Applied <span class="accent">climate workflows.</span>',
@@ -244,6 +249,11 @@
       'api.eyeMeta': '9 大核心模块 · PURE-PYTHON + RUST',
       'api.title': '完整 <span class="accent">API 参考。</span>',
       'api.lead': 'Skyborn 0.5.4 全部公开模块、类与函数签名速查。',
+      'api.filterLabel': '筛选 API',
+      'api.filterPlaceholder': '按符号或参数筛选（如 curly、ref_length_px、CAPE）...',
+      'api.emptyTitle': '未找到匹配的 API 符号',
+      'api.emptyHint': '请尝试输入模块名、函数名或参数关键字，或清除筛选以恢复全部符号。',
+      'api.clearFilter': '清除筛选',
       'tutpage.eye': '科研教程与绘图示例',
       'tutpage.eyeMeta': 'SKYBORN-TUTORIALS · ERA5 · GPCP',
       'tutpage.title': '实战 <span class="accent">气候分析工作流。</span>',
@@ -807,6 +817,11 @@
       for (var b = 0; b < nbCopyBtns.length; b++) {
         setDynamicLang(nbCopyBtns[b], 'zh-CN');
       }
+
+      var apiLocalizedContainers = document.querySelectorAll('main .api-search-group, main #api-empty-state');
+      for (var a = 0; a < apiLocalizedContainers.length; a++) {
+        setDynamicLang(apiLocalizedContainers[a], 'zh-CN');
+      }
     } else if (isZhPage) {
       var englishContainers = document.querySelectorAll(
         'main pre:not(.stage-out), #install-cmd, main .data-table tbody, main .spec-list, main .cell-link:not([data-i18n]):not([data-zh]), header.topbar .github-cta:not([data-i18n]):not([data-zh]), footer.site-footer a:not([data-i18n]):not([data-zh])'
@@ -905,6 +920,14 @@
       zhNodes[j].innerHTML = state.lang === 'zh'
         ? zhNodes[j].getAttribute('data-zh')
         : zhNodes[j].getAttribute('data-en');
+    }
+
+    var placeholderNodes = document.querySelectorAll('[data-i18n-placeholder]');
+    for (var p = 0; p < placeholderNodes.length; p++) {
+      var placeholderKey = placeholderNodes[p].getAttribute('data-i18n-placeholder');
+      if (dict[placeholderKey] !== undefined) {
+        placeholderNodes[p].setAttribute('placeholder', dict[placeholderKey]);
+      }
     }
 
     renderMarquee();
@@ -1390,14 +1413,22 @@
     if (!input) {
       return;
     }
-    input.addEventListener('input', function () {
+    var emptyState = document.getElementById('api-empty-state');
+    var clearBtn = document.getElementById('api-clear-filter');
+
+    function applyFilter() {
       var q = input.value.trim().toLowerCase();
-      var cards = document.querySelectorAll('.api-card');
+      var cards = document.querySelectorAll('.api-card:not(#api-empty-state)');
+      var visibleCards = 0;
       for (var i = 0; i < cards.length; i++) {
         var cardEntries = cards[i].querySelectorAll('.api-entry');
         if (cardEntries.length === 0) {
           var cardText = cards[i].textContent.toLowerCase();
-          cards[i].classList.toggle('is-hidden', q !== '' && cardText.indexOf(q) === -1);
+          var cardVisible = q === '' || cardText.indexOf(q) !== -1;
+          cards[i].classList.toggle('is-hidden', !cardVisible);
+          if (cardVisible) {
+            visibleCards++;
+          }
           continue;
         }
         var anyVisible = false;
@@ -1417,10 +1448,27 @@
           }
         }
         cards[i].classList.toggle('is-hidden', !anyVisible);
+        if (anyVisible) {
+          visibleCards++;
+        }
+      }
+      if (emptyState) {
+        emptyState.hidden = !(q !== '' && visibleCards === 0);
       }
       updateSectionMarks();
       updateRuler();
-    });
+    }
+
+    input.addEventListener('input', applyFilter);
+    input.addEventListener('search', applyFilter);
+
+    if (clearBtn) {
+      clearBtn.addEventListener('click', function () {
+        input.value = '';
+        applyFilter();
+        input.focus();
+      });
+    }
   }
 
   function initNavMenu() {

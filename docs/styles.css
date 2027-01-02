@@ -1354,6 +1354,53 @@ pre {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  flex: 1 1 22rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.api-search-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex: 1 1 18rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.api-search__label {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.api-empty-state {
+  margin-top: 0;
+  margin-bottom: 24px;
+  padding: 24px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.api-empty-state[hidden] {
+  display: none;
+}
+
+.api-empty-state__title {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--ink-strong);
+}
+
+.api-empty-state__hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+  max-width: 60ch;
 }
 
 .api-toggle-btn {
@@ -2310,6 +2357,18 @@ html[data-ruler-scrub="on"] {
 
   .api-controls {
     width: 100%;
+  }
+
+  .api-search-group {
+    flex: 1 1 100%;
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .api-search {
+    width: 100%;
+    flex: 1 1 auto;
   }
 
   .install-box {
