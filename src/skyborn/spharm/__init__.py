@@ -3,33 +3,45 @@
 from __future__ import annotations
 
 import importlib
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import skybornspharm as _skybornspharm
-from skybornspharm import (
-    GridFillInfo,
-    GridFillPlan,
-    ReducedGaussianSpharmt,
-    ReducedGaussianTransform,
-    SpherepackError,
-    Spharmt,
-    SpharmTransform,
-    ValidationError,
-    gaussian_lats_wts,
-    getgeodesicpts,
-    getspecindx,
-    gridfill,
-    gridfill_vector,
-    invlap,
-    lap,
-    legendre,
-    regrid,
-    specintrp,
+from .._package_alias import import_companion_module, register_subpackage_alias
+
+if TYPE_CHECKING:
+    from skybornspharm import (
+        GridFillInfo,
+        GridFillPlan,
+        ReducedGaussianSpharmt,
+        ReducedGaussianTransform,
+        SpherepackError,
+        Spharmt,
+        SpharmTransform,
+        ValidationError,
+        gaussian_lats_wts,
+        getgeodesicpts,
+        getspecindx,
+        gridfill,
+        gridfill_vector,
+        invlap,
+        lap,
+        legendre,
+        regrid,
+        specintrp,
+    )
+
+register_subpackage_alias(
+    "skyborn.spharm",
+    "skybornspharm",
+    distribution="skyborn-spharm",
+    install_hint="pip install skyborn-spharm",
 )
 
-from .._package_alias import register_subpackage_alias
-
-register_subpackage_alias("skyborn.spharm", "skybornspharm")
+_skybornspharm = import_companion_module(
+    "skybornspharm",
+    alias_name="skyborn.spharm",
+    distribution="skyborn-spharm",
+    install_hint="pip install skyborn-spharm",
+)
 
 __author__ = getattr(_skybornspharm, "__author__", "Qianye Su")
 __license__ = getattr(_skybornspharm, "__license__", "BSD-3-Clause")
@@ -53,6 +65,9 @@ __all__ = [
     "GridFillPlan",
     "GridFillInfo",
 ]
+
+for _name in __all__:
+    globals()[_name] = getattr(_skybornspharm, _name)
 
 
 def __getattr__(name: str) -> Any:
