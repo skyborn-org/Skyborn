@@ -867,16 +867,18 @@ class TestLongitudeConversion:
         """Test longitude wrapping on boundary values 0, 180, -180, 359, and 360."""
         lat = np.array([0.0])
 
-        # Boundary values in [0, 360] wrapped to [-180, 180)
-        lon_360 = np.array([0, 180, 359, 360])
-        data_360 = np.array([[10.0, 20.0, 30.0, 40.0]])
+        # Boundary values including -180, 0, 180, 359, 360 wrapped to [-180, 180)
+        lon_360 = np.array([-180, 0, 180, 359, 360])
+        data_360 = np.array([[5.0, 10.0, 20.0, 30.0, 40.0]])
         da_360 = xr.DataArray(
             data_360, coords={"lat": lat, "lon": lon_360}, dims=["lat", "lon"]
         )
         wrapped_180 = convert_longitude_range(da_360, center_on_180=True)
-        assert_array_almost_equal(wrapped_180.lon.values, np.array([-180, -1, 0, 0]))
         assert_array_almost_equal(
-            wrapped_180.values, np.array([[20.0, 30.0, 10.0, 40.0]])
+            wrapped_180.lon.values, np.array([-180, -180, -1, 0, 0])
+        )
+        assert_array_almost_equal(
+            wrapped_180.values, np.array([[5.0, 20.0, 30.0, 10.0, 40.0]])
         )
 
         # Boundary values including -180, 0, 180, 359, 360 wrapped to [0, 360)
@@ -1161,6 +1163,25 @@ class TestCorrelationFunctions:
         """Raise ValueError when flattened input lengths differ."""
         with pytest.raises(ValueError, match="same number of elements"):
             func([1.0, 2.0, 3.0], [1.0, 2.0])
+
+    @pytest.mark.parametrize(
+        "func",
+        [pearson_correlation, spearman_correlation, kendall_correlation],
+    )
+    def test_correlation_functions_complex_inputs_raise(self, func):
+        """Reject complex inputs instead of silently discarding imaginary parts."""
+        x_complex = np.array([1.0 + 1.0j, 2.0 - 1.0j, 3.0 + 2.0j])
+        y_real = np.array([1.0, 2.0, 3.0])
+
+        with pytest.raises(TypeError, match="real-valued"):
+            func(x_complex, y_real)
+        with pytest.raises(TypeError, match="real-valued"):
+            func(y_real, x_complex)
+        with pytest.raises(TypeError, match="real-valued"):
+            func(
+                xr.DataArray(x_complex, dims=["time"]),
+                xr.DataArray(y_real, dims=["time"]),
+            )
 
 
 class TestPotentialTemperature:

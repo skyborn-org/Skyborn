@@ -545,9 +545,14 @@ def convert_longitude_range(
 def _prepare_correlation_inputs(
     x: ArrayLike | xr.DataArray, y: ArrayLike | xr.DataArray
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Flatten array-like correlation inputs to 1D float arrays and drop NaN pairs."""
-    x_arr = np.asarray(getattr(x, "values", x), dtype=float).ravel()
-    y_arr = np.asarray(getattr(y, "values", y), dtype=float).ravel()
+    """Flatten real array-like correlation inputs to 1D float arrays and drop NaN pairs."""
+    x_raw = np.asarray(getattr(x, "values", x))
+    y_raw = np.asarray(getattr(y, "values", y))
+    if np.iscomplexobj(x_raw) or np.iscomplexobj(y_raw):
+        raise TypeError("Correlation inputs must be real-valued, not complex")
+
+    x_arr = x_raw.astype(float, copy=False).ravel()
+    y_arr = y_raw.astype(float, copy=False).ravel()
 
     if x_arr.size != y_arr.size:
         raise ValueError(
