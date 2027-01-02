@@ -13,8 +13,9 @@ For xarray interface:
 """
 
 from ..._package_alias import register_module_alias
-from . import xarray
-from .core import trop_wmo, trop_wmo_profile, tropopause_height
+from . import xarray as xarray
+from .core import trop_wmo, trop_wmo_profile
+from .core import tropopause_height as tropopause_height
 
 register_module_alias(
     "skyborn.calc.troposphere.tropopause_height",

@@ -144,7 +144,7 @@ if TYPE_CHECKING:
     )
     from skyborn.gridfill.gridfill import (
         fill as fill,
-        fill as gridfill_fill,
+        fill as gridfill_fill,  # noqa: F401
     )
 
 

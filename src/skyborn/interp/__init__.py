@@ -10,7 +10,7 @@ This module provides various interpolation methods including:
 - Grid to/from triple format conversion
 """
 
-from skybornbackend.interp import regrid
+from skybornbackend.interp import regrid as regrid
 
 from .._package_alias import register_module_alias, register_subpackage_alias
 from .interpolation import (
