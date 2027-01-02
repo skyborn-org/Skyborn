@@ -836,13 +836,13 @@ class TestLongitudeConversion:
         # Convert to -180..179 range
         result = convert_longitude_range(da, center_on_180=True)
 
-        # Check that longitudes are converted correctly
-        # Should remain as 0-359
-        expected_lon = np.array([0, 90, 180, 270, 359])
+        # Check that longitudes are wrapped to [-180, 180) and sorted ascending
+        expected_lon = np.array([-180, -90, -1, 0, 90])
         assert_array_almost_equal(result.lon.values, expected_lon)
 
-        # Check that data is preserved
+        # Check that data values stay aligned with reordered longitudes
         assert result.shape == da.shape
+        assert_array_almost_equal(result.values, data[:, [2, 3, 4, 0, 1]])
 
     def test_convert_longitude_range_center_on_0(self):
         """Test converting longitude range to center on 0."""
@@ -856,18 +856,22 @@ class TestLongitudeConversion:
         # Convert to 0..359 range
         result = convert_longitude_range(da, center_on_180=False)
 
-        # Check that longitudes are sorted
-        assert np.all(result.lon.values[:-1] <= result.lon.values[1:])
+        # Check that longitudes are wrapped to [0, 360) and sorted ascending
+        expected_lon = np.array([0, 90, 179, 180, 270])
+        assert_array_almost_equal(result.lon.values, expected_lon)
+        assert_array_almost_equal(result.values, data[:, [2, 3, 4, 0, 1]])
 
     def test_convert_longitude_range_with_dataset(self):
         """Test longitude conversion with xarray Dataset."""
         lon = np.array([0, 90, 180, 270])
         lat = np.array([0, 45])
+        temp = np.random.rand(2, 4)
+        precip = np.random.rand(2, 4)
 
         ds = xr.Dataset(
             {
-                "temp": (["lat", "lon"], np.random.rand(2, 4)),
-                "precip": (["lat", "lon"], np.random.rand(2, 4)),
+                "temp": (["lat", "lon"], temp),
+                "precip": (["lat", "lon"], precip),
             },
             coords={"lat": lat, "lon": lon},
         )
@@ -877,6 +881,10 @@ class TestLongitudeConversion:
         assert isinstance(result, xr.Dataset)
         assert "temp" in result.data_vars
         assert "precip" in result.data_vars
+        assert_array_almost_equal(result.lon.values, np.array([-180, -90, 0, 90]))
+        assert np.all((result.lon.values >= -180) & (result.lon.values < 180))
+        assert_array_almost_equal(result["temp"].values, temp[:, [2, 3, 0, 1]])
+        assert_array_almost_equal(result["precip"].values, precip[:, [2, 3, 0, 1]])
 
     def test_convert_longitude_range_custom_coordinate_name(self):
         """Test longitude conversion with custom coordinate name."""
@@ -890,6 +898,44 @@ class TestLongitudeConversion:
 
         result = convert_longitude_range(da, lon="longitude", center_on_180=True)
         assert "longitude" in result.coords
+        assert_array_almost_equal(result.longitude.values, np.array([-180, -90, 0]))
+        assert np.all(
+            (result.longitude.values >= -180) & (result.longitude.values < 180)
+        )
+        assert_array_almost_equal(result.values, data[:, [1, 2, 0]])
+
+    @pytest.mark.parametrize(
+        ("center_on_180", "input_lon", "expected_lon"),
+        [
+            (True, -180, -180),
+            (True, 0, 0),
+            (True, 180, -180),
+            (True, 359, -1),
+            (True, 360, 0),
+            (False, -180, 180),
+            (False, 0, 0),
+            (False, 180, 180),
+            (False, 359, 359),
+            (False, 360, 0),
+        ],
+    )
+    def test_convert_longitude_range_boundary_values(
+        self, center_on_180, input_lon, expected_lon
+    ):
+        """Test boundary longitudes wrap consistently into [-180, 180) or [0, 360)."""
+        da = xr.DataArray(
+            np.array([1.0]),
+            coords={"lon": np.array([input_lon])},
+            dims=["lon"],
+        )
+
+        result = convert_longitude_range(da, center_on_180=center_on_180)
+
+        assert_array_almost_equal(result.lon.values, np.array([expected_lon]))
+        if center_on_180:
+            assert -180 <= result.lon.values[0] < 180
+        else:
+            assert 0 <= result.lon.values[0] < 360
 
 
 class TestCorrelationFunctions:
@@ -1190,15 +1236,16 @@ class TestCalculationsIntegration:
         da = xr.DataArray(data, coords={"lat": lat, "lon": lon}, dims=["lat", "lon"])
 
         # Convert to -180..179 and back to 0..359
-        converted1 = convert_longitude_range(da, center_on_180=False)
-        converted2 = convert_longitude_range(converted1, center_on_180=True)
+        converted1 = convert_longitude_range(da, center_on_180=True)
+        assert_array_almost_equal(converted1.lon.values, np.array([-160, -60, 30, 120]))
+        assert_array_almost_equal(converted1.values, data[:, [2, 3, 0, 1]])
 
-        # Data values should be preserved
-        # (coordinates might be reordered, so we check data integrity differently)
+        converted2 = convert_longitude_range(converted1, center_on_180=False)
+
+        # Coordinates and data values should be restored at every longitude point
         assert converted2.shape == da.shape
-        assert np.allclose(
-            np.sort(converted2.values.flatten()), np.sort(da.values.flatten())
-        )
+        assert_array_almost_equal(converted2.lon.values, lon)
+        assert_array_almost_equal(converted2.values, da.values)
 
     def test_potential_temperature_with_realistic_sounding(self):
         """Test potential temperature with realistic atmospheric sounding."""

@@ -534,9 +534,7 @@ def convert_longitude_range(
         **{
             lon: (
                 lambda x: (
-                    ((x[lon] + 180) % 360 - 180)
-                    if not center_on_180
-                    else (x[lon] % 360)
+                    ((x[lon] + 180) % 360 - 180) if center_on_180 else (x[lon] % 360)
                 )
             )
         }
