@@ -466,6 +466,26 @@ class TestZonalGradient:
             assert np.all(np.isfinite(gz_xr.values[1:-1, :]))
             np.testing.assert_allclose(gz_xr.values, gz_np, equal_nan=True)
 
+    @pytest.mark.parametrize(
+        "lons",
+        [
+            np.arange(0.0, 360.51, 0.5),
+            np.array([0.0, 5.0, 90.0, 180.0, 270.0, 355.0, 360.2]),
+        ],
+    )
+    def test_zonal_gradient_longitude_overshoot_guard(self, lons):
+        """Longitudes overshooting 360 deg must stay non-cyclic and reject cyclic=True."""
+        lats = np.array([0.0, 45.0])
+        field = np.cos(np.radians(lons))[None, :] * np.cos(np.radians(lats))[:, None]
+
+        gz_auto = calculate_zonal_gradient(field, lons, lats)
+        gz_noncyclic = calculate_zonal_gradient(field, lons, lats, cyclic=False)
+        assert np.all(np.isfinite(gz_auto))
+        assert_array_almost_equal(gz_auto, gz_noncyclic)
+
+        with pytest.raises(ValueError, match="cyclic boundary wrapping"):
+            calculate_zonal_gradient(field, lons, lats, cyclic=True)
+
 
 class TestVerticalGradient:
     """Test vertical (pressure level) gradient calculation."""

@@ -97,14 +97,19 @@ def _is_longitude_cyclic(longitudes: np.ndarray, tolerance: float = 1.0) -> bool
         return False
 
     lon_range = float(longitudes[-1] - longitudes[0])
+    if lon_range <= 0.0 or lon_range > 360.0 + 1e-6:
+        return False
+
     dlon = float(np.mean(np.diff(longitudes)))
 
     expected_range = lon_range + dlon
-    is_cyclic_360 = abs(expected_range - 360.0) < tolerance
+    is_already_360 = abs(lon_range - 360.0) <= 1e-6
+    is_cyclic_360 = (lon_range < 360.0 - 1e-6) and (
+        abs(expected_range - 360.0) < tolerance
+    )
     if is_cyclic_360 and abs(dlon) <= 1.0 and tolerance < abs(dlon):
         is_cyclic_360 = False
 
-    is_already_360 = abs(lon_range - 360.0) < tolerance
     return bool(is_cyclic_360 or is_already_360)
 
 
@@ -218,6 +223,13 @@ def _calculate_gradient_numpy(
                 h_right,
             )
         else:
+            if scaled_period is not None and (
+                seam_dx * dx[0] <= 0.0 or seam_dx * dx[-1] <= 0.0
+            ):
+                raise ValueError(
+                    "Cannot apply cyclic boundary wrapping when the coordinate span "
+                    "exceeds or conflicts with the period"
+                )
             gradient[tuple(sl_0)] = _centered_3pt_gradient(
                 field[tuple(sl_m1)],
                 field[tuple(sl_0)],
