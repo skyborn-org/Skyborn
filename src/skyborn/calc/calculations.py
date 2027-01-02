@@ -1,28 +1,27 @@
 import numpy as np
 import xarray as xr
 
+from skyborn._optional import import_optional_dependency
+
 # Lazy imports to avoid loading heavy dependencies at startup
 
 
 def _get_metpy_calc():
     """Lazy import of metpy.calc to avoid startup overhead"""
-    import metpy.calc as mpcalc
-
-    return mpcalc
+    return import_optional_dependency(
+        "metpy.calc",
+        extra="meteo",
+        feature="calculate_theta_se",
+    )
 
 
 def _get_metpy_units():
     """Lazy import of metpy.units to avoid startup overhead"""
-    from metpy.units import units
-
-    return units
-
-
-def _get_f_regression():
-    """Lazy import of sklearn.feature_selection.f_regression"""
-    from sklearn.feature_selection import f_regression
-
-    return f_regression
+    return import_optional_dependency(
+        "metpy.units",
+        extra="meteo",
+        feature="calculate_theta_se",
+    ).units
 
 
 def _get_pearsonr():

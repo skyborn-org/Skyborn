@@ -53,11 +53,11 @@ Flexible dimension specification with xarray:
 import warnings
 from typing import Any, Union
 
-import dask.array as da
 import numpy as np
 import scipy.stats as stats
 import xarray as xr
-from dask.diagnostics import ProgressBar
+
+from skyborn._optional import import_optional_dependency
 
 from . import bindings as _bindings
 from ._compiled import (
@@ -1515,6 +1515,17 @@ def _dask_mann_kendall(
     lag: int | None = None,
 ):  # -> Dict[str, np.ndarray]
     """Use dask map_blocks for Mann-Kendall computation."""
+    da = import_optional_dependency(
+        "dask.array",
+        extra="dask",
+        feature="dask-chunked mann_kendall_xarray",
+    )
+    progress_bar_cls = import_optional_dependency(
+        "dask.diagnostics",
+        extra="dask",
+        feature="dask-chunked mann_kendall_xarray",
+    ).ProgressBar
+
     if _normalize_test_name(test) in _GROUPED_TESTS:
         raise ValueError(
             "Grouped Mann-Kendall tests are currently dispatched through the NumPy "
@@ -1580,7 +1591,7 @@ def _dask_mann_kendall(
     output_chunks[time_axis] = (6,)  # Replace time with 6 output variables
 
     # Apply Mann-Kendall analysis using map_blocks
-    with ProgressBar():
+    with progress_bar_cls():
         result_array = da.map_blocks(
             mk_block_processor,
             dask_data,

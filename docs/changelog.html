@@ -71,6 +71,17 @@
           <div class="changelog-list">
             <article class="changelog-item">
               <div class="changelog-item__head">
+                <span class="changelog-item__ver">Unreleased</span>
+                <span class="cell-badge">LIGHTWEIGHT CORE &amp; OPTIONAL EXTRAS</span>
+              </div>
+              <ul>
+                <li><strong>Lightweight Core Dependencies</strong>: Trimmed mandatory runtime dependencies in <code>pyproject.toml</code> and <code>recipe/meta.yaml</code> to 7 core packages (<code>numpy</code>, <code>pandas</code>, <code>xarray</code>, <code>scipy</code>, <code>skyborn-plot&gt;=0.2.7</code>, <code>skyborn-spharm&gt;=0.2.2</code>, <code>skyborn-backend&gt;=0.2.4</code>), removing unused <code>matplotlib</code>, <code>netCDF4</code>, and <code>tqdm</code> declarations.</li>
+                <li><strong>Optional Feature Extras &amp; Migration</strong>: Moved <code>metpy</code>, <code>statsmodels</code>, <code>dask</code>, and <code>scikit-learn</code> into focused optional extras (<code>meteo</code>, <code>causality</code>, <code>dask</code>, <code>regrid</code>) plus <code>all</code>. Calling niche features without their extra now raises an actionable <code>ImportError</code> with the exact install command. To restore the previous full install, run <code>pip install &quot;skyborn[all]&quot;</code>, or install individual extras such as <code>pip install &quot;skyborn[meteo]&quot;</code>, <code>pip install &quot;skyborn[causality]&quot;</code>, <code>pip install &quot;skyborn[dask]&quot;</code>, or <code>pip install &quot;skyborn[regrid]&quot;</code>.</li>
+              </ul>
+            </article>
+
+            <article class="changelog-item">
+              <div class="changelog-item__head">
                 <span class="changelog-item__ver">Version 0.5.4</span>
                 <span class="cell-badge">CURRENT · SKYBORN-PLOT &gt;= 0.2.7</span>
               </div>

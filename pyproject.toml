@@ -39,20 +39,31 @@ dependencies = [
     "numpy",
     "pandas",
     "xarray",
-    "matplotlib",
-    "netCDF4",
-    "metpy",
-    "tqdm",
-    "statsmodels",
     "scipy",
-    "scikit-learn",
-    "dask",
     "skyborn-plot>=0.2.7",
     "skyborn-spharm>=0.2.2",
     "skyborn-backend>=0.2.4",
 ]
 
 [project.optional-dependencies]
+meteo = [
+    "metpy",
+]
+causality = [
+    "statsmodels",
+]
+dask = [
+    "dask",
+]
+regrid = [
+    "scikit-learn",
+]
+all = [
+    "metpy",
+    "statsmodels",
+    "dask",
+    "scikit-learn",
+]
 cdo = [
     'skyborn-cdo>=2.6.0.3; (platform_system == "Windows" and platform_machine == "AMD64") or (platform_system == "Linux" and platform_machine == "x86_64") or (platform_system == "Darwin" and platform_machine == "arm64")',
 ]
@@ -61,6 +72,10 @@ grib = [
     "eccodes",
 ]
 dev = [
+    "metpy",
+    "statsmodels",
+    "dask",
+    "scikit-learn",
     "pytest>=7.4.4",
     "pytest-cov>=4.1.0",
     "black>=22.12.0",
