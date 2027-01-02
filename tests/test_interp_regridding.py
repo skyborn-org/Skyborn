@@ -1644,6 +1644,257 @@ class TestRegridPerformance:
         assert np.all(np.isfinite(result2))
 
 
+class TestDescendingLatitudeAndValidation:
+    """Regression tests for descending-latitude normalization and coordinate validation."""
+
+    @staticmethod
+    def _make_lat_lon_field(
+        lon_rad: np.ndarray, lat_rad: np.ndarray, shape_prefix: tuple[int, ...] = ()
+    ) -> np.ndarray:
+        lon_2d, lat_2d = np.meshgrid(lon_rad, lat_rad, indexing="ij")
+        base = np.sin(2.0 * lon_2d) + 1.5 * np.cos(3.0 * lat_2d) + 0.4 * lat_2d
+        if not shape_prefix:
+            return base
+        count = int(np.prod(shape_prefix))
+        return np.stack([base + 0.25 * i for i in range(count)], axis=0).reshape(
+            shape_prefix + base.shape
+        )
+
+    def test_monotonic_direction_1d_classification(self):
+        """Strict monotonicity helper should classify ascending, descending, and invalid arrays."""
+        classify = regridding_module._monotonic_direction_1d
+        assert classify(np.array([])) == 1
+        assert classify(np.array([0.0])) == 1
+        assert classify(np.array([-60.0, 0.0, 60.0])) == 1
+        assert classify(np.array([60.0, 0.0, -60.0])) == -1
+        assert classify(np.array([-60.0, 0.0, 0.0, 60.0])) == 0
+        assert classify(np.array([60.0, -30.0, 30.0])) == 0
+        assert classify(np.array([-60.0, np.nan, 60.0])) == 0
+
+    @pytest.mark.parametrize("regridder_cls", [BilinearRegridder, ConservativeRegridder])
+    @pytest.mark.parametrize("shape_prefix", [(), (2, 3)])
+    @pytest.mark.parametrize("src_desc", [False, True])
+    @pytest.mark.parametrize("tgt_desc", [False, True])
+    @pytest.mark.parametrize("use_native", [True, False])
+    def test_regrid_array_matches_ascending_reference_all_orientations(
+        self,
+        monkeypatch,
+        regridder_cls,
+        shape_prefix,
+        src_desc,
+        tgt_desc,
+        use_native,
+    ):
+        """Bilinear and conservative regridders match ascending reference across all lat orientations."""
+        if not use_native:
+            monkeypatch.setattr(regridding_module, "_native_bilinear_regrid", None)
+            monkeypatch.setattr(regridding_module, "_native_bilinear_regrid_nd", None)
+            monkeypatch.setattr(
+                regridding_module, "_native_conservative_latitude_weights", None
+            )
+            monkeypatch.setattr(regridding_module, "_native_conservative_regrid", None)
+
+        src_lon = np.linspace(0.0, 360.0, 12, endpoint=False)
+        src_lat_asc = np.linspace(-75.0, 75.0, 11)
+        tgt_lon = np.linspace(0.0, 360.0, 8, endpoint=False)
+        tgt_lat_asc = np.linspace(-50.0, 50.0, 7)
+
+        asc_src_grid = Grid.from_degrees(src_lon, src_lat_asc)
+        asc_tgt_grid = Grid.from_degrees(tgt_lon, tgt_lat_asc)
+        asc_field = self._make_lat_lon_field(
+            asc_src_grid.lon, asc_src_grid.lat, shape_prefix=shape_prefix
+        )
+        expected = regridder_cls(asc_src_grid, asc_tgt_grid).regrid_array(asc_field)
+        if tgt_desc:
+            expected = expected[..., ::-1]
+
+        src_lat = src_lat_asc[::-1] if src_desc else src_lat_asc
+        tgt_lat = tgt_lat_asc[::-1] if tgt_desc else tgt_lat_asc
+        src_grid = Grid.from_degrees(src_lon, src_lat)
+        tgt_grid = Grid.from_degrees(tgt_lon, tgt_lat)
+        src_lat_orig = src_grid.lat.copy()
+        tgt_lat_orig = tgt_grid.lat.copy()
+
+        field = asc_field[..., ::-1] if src_desc else asc_field
+        result = regridder_cls(src_grid, tgt_grid).regrid_array(field)
+
+        assert_array_almost_equal(result, expected, decimal=12)
+        # Grid coordinates must remain unchanged
+        assert_array_equal(src_grid.lat, src_lat_orig)
+        assert_array_equal(tgt_grid.lat, tgt_lat_orig)
+
+    @pytest.mark.parametrize("shape_prefix", [(), (2,)])
+    def test_descending_bilinear_invokes_native_kernel(
+        self, monkeypatch, shape_prefix
+    ):
+        """Descending-latitude BilinearRegridder calls native 2D/ND kernels with ascending lat."""
+        src_grid = Grid.from_degrees(
+            np.linspace(0.0, 360.0, 9, endpoint=False), np.linspace(60.0, -60.0, 7)
+        )
+        tgt_grid = Grid.from_degrees(
+            np.linspace(0.0, 360.0, 5, endpoint=False), np.linspace(30.0, -30.0, 4)
+        )
+
+        hook_name = (
+            "_native_bilinear_regrid_nd" if shape_prefix else "_native_bilinear_regrid"
+        )
+        orig_native = getattr(regridding_module, hook_name)
+        calls = []
+
+        def spy_native(field, src_lon, src_lat, tgt_lon, tgt_lat):
+            calls.append((src_lat.copy(), tgt_lat.copy()))
+            return orig_native(field, src_lon, src_lat, tgt_lon, tgt_lat)
+
+        monkeypatch.setattr(regridding_module, hook_name, spy_native)
+
+        field = self._make_lat_lon_field(
+            src_grid.lon, src_grid.lat, shape_prefix=shape_prefix
+        )
+        result = BilinearRegridder(src_grid, tgt_grid).regrid_array(field)
+
+        assert len(calls) == 1
+        assert np.all(np.diff(calls[0][0]) > 0)
+        assert np.all(np.diff(calls[0][1]) > 0)
+        assert result.shape == shape_prefix + tgt_grid.shape
+
+    def test_descending_conservative_invokes_native_lat_weights_kernel(
+        self, monkeypatch
+    ):
+        """Descending-latitude ConservativeRegridder calls native latitude weight kernel."""
+        src_grid = Grid.from_degrees(
+            np.linspace(0.0, 360.0, 9, endpoint=False), np.linspace(60.0, -60.0, 7)
+        )
+        tgt_grid = Grid.from_degrees(
+            np.linspace(0.0, 360.0, 5, endpoint=False), np.linspace(30.0, -30.0, 4)
+        )
+
+        orig_native_weights = regridding_module._native_conservative_latitude_weights
+        calls = []
+
+        def spy_weights(src_lat, tgt_lat):
+            calls.append((src_lat.copy(), tgt_lat.copy()))
+            return orig_native_weights(src_lat, tgt_lat)
+
+        monkeypatch.setattr(
+            regridding_module, "_native_conservative_latitude_weights", spy_weights
+        )
+
+        regridder = ConservativeRegridder(src_grid, tgt_grid)
+        weights = regridder.lat_weights
+        field = self._make_lat_lon_field(src_grid.lon, src_grid.lat)
+        result = regridder.regrid_array(field)
+
+        assert len(calls) == 1
+        assert np.all(np.diff(calls[0][0]) > 0)
+        assert np.all(np.diff(calls[0][1]) > 0)
+        assert_array_almost_equal(
+            weights.sum(axis=1), np.ones(len(tgt_grid.lat)), decimal=12
+        )
+        assert result.shape == tgt_grid.shape
+
+    @pytest.mark.parametrize("method", ["nearest", "bilinear", "conservative"])
+    @pytest.mark.parametrize("src_desc", [False, True])
+    @pytest.mark.parametrize("tgt_desc", [False, True])
+    def test_regrid_dataset_all_latitude_orientations(
+        self, method, src_desc, tgt_desc
+    ):
+        """regrid_dataset preserves target lat order and matches ascending reference."""
+        lon_vals = np.linspace(0.0, 360.0, 10, endpoint=False)
+        lat_vals_asc = np.linspace(-60.0, 60.0, 9)
+        lon_2d, lat_2d = np.meshgrid(
+            np.deg2rad(lon_vals), np.deg2rad(lat_vals_asc), indexing="xy"
+        )
+        values = np.stack(
+            [np.sin(lon_2d) + np.cos(lat_2d) + 0.3 * t for t in range(2)], axis=0
+        )
+
+        ds_asc = xr.Dataset(
+            {"temp": (["time", "lat", "lon"], values)},
+            coords={"time": [0, 1], "lat": lat_vals_asc, "lon": lon_vals},
+        )
+        ds_in = ds_asc.isel(lat=slice(None, None, -1)) if src_desc else ds_asc
+
+        tgt_lon = np.linspace(0.0, 360.0, 6, endpoint=False)
+        tgt_lat_asc = np.linspace(-40.0, 40.0, 5)
+        tgt_grid_asc = Grid.from_degrees(tgt_lon, tgt_lat_asc)
+        tgt_grid = Grid.from_degrees(
+            tgt_lon, tgt_lat_asc[::-1] if tgt_desc else tgt_lat_asc
+        )
+
+        expected = regrid_dataset(ds_asc, tgt_grid_asc, method=method)
+        expected_vals = (
+            expected["temp"].values[:, ::-1, :]
+            if tgt_desc
+            else expected["temp"].values
+        )
+
+        result = regrid_dataset(ds_in, tgt_grid, method=method)
+
+        assert_array_almost_equal(
+            result["lat"].values, np.rad2deg(tgt_grid.lat), decimal=12
+        )
+        assert_array_almost_equal(result["temp"].values, expected_vals, decimal=12)
+
+    @pytest.mark.parametrize("regridder_cls", [BilinearRegridder, ConservativeRegridder])
+    @pytest.mark.parametrize(
+        "axis_label,src_lon,src_lat,tgt_lon,tgt_lat",
+        [
+            (
+                "source latitude",
+                [0.0, 90.0, 180.0],
+                [-60.0, 30.0, 0.0, 60.0],
+                [0.0, 180.0],
+                [-30.0, 30.0],
+            ),
+            (
+                "source latitude",
+                [0.0, 90.0, 180.0],
+                [60.0, 0.0, 0.0, -60.0],
+                [0.0, 180.0],
+                [-30.0, 30.0],
+            ),
+            (
+                "target latitude",
+                [0.0, 90.0, 180.0],
+                [-60.0, 0.0, 60.0],
+                [0.0, 180.0],
+                [-30.0, 30.0, 0.0],
+            ),
+            (
+                "source longitude",
+                [0.0, 180.0, 90.0],
+                [-60.0, 0.0, 60.0],
+                [0.0, 180.0],
+                [-30.0, 30.0],
+            ),
+            (
+                "target longitude",
+                [0.0, 90.0, 180.0],
+                [-60.0, 0.0, 60.0],
+                [0.0, 180.0, 90.0],
+                [-30.0, 30.0],
+            ),
+        ],
+    )
+    def test_nonmonotonic_coordinates_raise_degree_context_error(
+        self, regridder_cls, axis_label, src_lon, src_lat, tgt_lon, tgt_lat
+    ):
+        """Non-monotonic or duplicate coordinates fail fast with degree-space axis context."""
+        src_grid = Grid.from_degrees(src_lon, src_lat)
+        tgt_grid = Grid.from_degrees(tgt_lon, tgt_lat)
+        regridder = regridder_cls(src_grid, tgt_grid)
+        field = np.ones(src_grid.shape, dtype=np.float64)
+
+        with pytest.raises(ValueError) as exc_info:
+            regridder.regrid_array(field)
+
+        message = str(exc_info.value)
+        assert axis_label in message
+        assert "deg" in message
+        # Ensure we do not dump raw radian array literals like "[-1.04719755"
+        assert "[" not in message
+
+
 if __name__ == "__main__":
     # Quick test runner for development
     pytest.main([__file__, "-v"])
