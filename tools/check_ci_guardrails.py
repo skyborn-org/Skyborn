@@ -1438,6 +1438,167 @@ def scan_workflow_job_timeouts(root: pathlib.Path) -> list[str]:
     return errors
 
 
+def check_workflow_checkout_persist_credentials_source(
+    source: str, label: str
+) -> list[str]:
+    """Require every actions/checkout step to set persist-credentials: false."""
+    errors: list[str] = []
+    block_indent: int | None = None
+    in_steps = False
+    steps_indent: int | None = None
+    step_item_indent: int | None = None
+    step_prop_indent: int | None = None
+    in_with = False
+    with_indent: int | None = None
+    with_key_indent: int | None = None
+
+    cur_uses: tuple[int, str] | None = None
+    cur_persist_credentials: tuple[int, str] | None = None
+
+    def _flush_step() -> None:
+        nonlocal cur_uses, cur_persist_credentials
+        if cur_uses is not None:
+            uses_line, ref = cur_uses
+            action_name = ref.split("@", 1)[0].lower()
+            if action_name == "actions/checkout":
+                if cur_persist_credentials is None:
+                    errors.append(
+                        f"{label}:{uses_line}: actions/checkout step must set "
+                        "'persist-credentials: false' under 'with:'"
+                    )
+                else:
+                    pc_line, pc_val = cur_persist_credentials
+                    if _unquote_yaml_scalar(pc_val).lower() != "false":
+                        errors.append(
+                            f"{label}:{pc_line}: actions/checkout step has "
+                            f"persist-credentials={pc_val!r} (expected 'false')"
+                        )
+        cur_uses = None
+        cur_persist_credentials = None
+
+    def _reset_step_state() -> None:
+        nonlocal step_prop_indent, in_with, with_indent, with_key_indent
+        step_prop_indent = None
+        in_with = False
+        with_indent = None
+        with_key_indent = None
+
+    def _handle_step_property(lineno: int, prop_indent: int, text: str) -> None:
+        nonlocal block_indent, cur_uses, in_with, with_indent, with_key_indent
+        match = _YAML_KEY_RE.match(text)
+        if not match:
+            return
+        key = match.group(1) or match.group(2) or match.group(3)
+        raw_val = _strip_yaml_inline_comment(match.group(4) or "")
+        if _YAML_BLOCK_SCALAR_RE.fullmatch(raw_val):
+            block_indent = prop_indent
+            return
+        if key == "uses":
+            cur_uses = (lineno, _unquote_yaml_scalar(raw_val))
+        elif key == "with":
+            in_with = True
+            with_indent = prop_indent
+            with_key_indent = None
+
+    for lineno, line in enumerate(source.splitlines(), 1):
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+        if block_indent is not None:
+            if indent > block_indent:
+                continue
+            block_indent = None
+
+        is_list_item = stripped.startswith("- ") or stripped == "-"
+
+        if in_steps and steps_indent is not None:
+            if indent < steps_indent or (indent == steps_indent and not is_list_item):
+                _flush_step()
+                _reset_step_state()
+                in_steps = False
+                steps_indent = None
+                step_item_indent = None
+
+        if not in_steps:
+            item = stripped[2:].lstrip(" ") if stripped.startswith("- ") else stripped
+            match = _YAML_KEY_RE.match(item)
+            if not match:
+                continue
+            key = match.group(1) or match.group(2) or match.group(3)
+            raw_val = _strip_yaml_inline_comment(match.group(4) or "")
+            if _YAML_BLOCK_SCALAR_RE.fullmatch(raw_val):
+                block_indent = indent
+                continue
+            if key == "steps" and not raw_val:
+                in_steps = True
+                steps_indent = indent
+                step_item_indent = None
+            continue
+
+        if step_item_indent is None:
+            if is_list_item:
+                step_item_indent = indent
+            else:
+                continue
+
+        if indent == step_item_indent and is_list_item:
+            _flush_step()
+            _reset_step_state()
+            if stripped.startswith("- "):
+                item_text = stripped[2:].lstrip(" ")
+                item_indent = indent + len(stripped) - len(item_text)
+                step_prop_indent = item_indent
+                _handle_step_property(lineno, item_indent, item_text)
+            continue
+
+        if indent <= step_item_indent:
+            continue
+
+        if in_with and with_indent is not None:
+            if indent <= with_indent:
+                in_with = False
+                with_indent = None
+                with_key_indent = None
+            else:
+                if with_key_indent is None:
+                    with_key_indent = indent
+                if indent == with_key_indent:
+                    match = _YAML_KEY_RE.match(stripped)
+                    if match:
+                        key = match.group(1) or match.group(2) or match.group(3)
+                        raw_val = _strip_yaml_inline_comment(match.group(4) or "")
+                        if _YAML_BLOCK_SCALAR_RE.fullmatch(raw_val):
+                            block_indent = indent
+                        elif key == "persist-credentials":
+                            cur_persist_credentials = (lineno, raw_val)
+                continue
+
+        if step_prop_indent is None:
+            step_prop_indent = indent
+        if indent == step_prop_indent:
+            _handle_step_property(lineno, indent, stripped)
+
+    if in_steps:
+        _flush_step()
+    return errors
+
+
+def scan_workflow_checkout_persist_credentials(root: pathlib.Path) -> list[str]:
+    """Fail if any workflow actions/checkout step omits persist-credentials: false."""
+    workflows_dir = root / ".github" / "workflows"
+    if not workflows_dir.is_dir():
+        return []
+    errors: list[str] = []
+    for path in _iter_tracked_files(root, (".github/workflows",)):
+        if path.parent != workflows_dir or path.suffix.lower() not in {".yml", ".yaml"}:
+            continue
+        rel = path.relative_to(root).as_posix()
+        text = path.read_text(encoding="utf-8", errors="ignore")
+        errors.extend(check_workflow_checkout_persist_credentials_source(text, rel))
+    return errors
+
+
 def _unquote_yaml_scalar(value: str) -> str:
     """Strip matching surrounding single or double quotes from a YAML scalar."""
     if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:
@@ -1607,6 +1768,7 @@ def run_all(root: pathlib.Path, base_ref: str | None = None) -> list[str]:
     errors.extend(scan_pyproject_waivers(root, base_ref=base_ref))
     errors.extend(scan_docs_guardrails(root))
     errors.extend(scan_workflow_job_timeouts(root))
+    errors.extend(scan_workflow_checkout_persist_credentials(root))
     errors.extend(scan_workflow_action_pins(root))
     errors.extend(scan_workflow_supply_chain(root))
     if base_ref:
