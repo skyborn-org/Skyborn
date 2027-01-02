@@ -986,3 +986,269 @@ class TestUnknownBoundaryMode:
             _apply_1d_filter(
                 data, weights, axis=0, boundary="invalid_mode", fill_value=0.0
             )
+
+
+class TestSkipnaAndMinPeriods:
+    """Test opt-in skipna and min_periods support for Lanczos filtering."""
+
+    def test_skipna_interior_nan_constant_and_renormalization(self):
+        """Interior NaNs should be excluded and remaining weights renormalized."""
+        from skyborn.calc.filter.lanczos import _apply_1d_filter
+
+        # Exact manual check with simple weights
+        weights = np.array([0.25, 0.5, 0.25], dtype=np.float64)
+        data = np.array([10.0, np.nan, 30.0, 40.0, np.nan, np.nan], dtype=np.float64)
+        out = _apply_1d_filter(
+            data, weights, axis=0, boundary="constant", fill_value=np.nan, skipna=True
+        )
+        np.testing.assert_allclose(
+            out[:5], [10.0, 20.0, 25.0 / 0.75, 27.5 / 0.75, 40.0], atol=1e-14
+        )
+        assert np.isnan(out[5])
+
+        # Constant signal with interior NaN should stay constant with skipna=True
+        const = np.full(100, 7.5, dtype=np.float64)
+        const[50] = np.nan
+        filtered = lanczos_lowpass(const, cutoff_freq=0.1, window=21, skipna=True)
+        assert np.all(np.isfinite(filtered))
+        np.testing.assert_allclose(filtered, 7.5, rtol=1e-12, atol=1e-12)
+
+        # Default skipna=False remains unchanged and propagates NaN across the window
+        default_filtered = lanczos_lowpass(const, cutoff_freq=0.1, window=21)
+        assert np.all(np.isnan(default_filtered[40:61]))
+
+    def test_skipna_min_periods_threshold_and_validation(self):
+        """min_periods controls the minimum valid observations per window."""
+        from skyborn.calc.filter.lanczos import _apply_1d_filter
+
+        weights = np.array([0.25, 0.5, 0.25], dtype=np.float64)
+        data = np.array([10.0, np.nan, 30.0, 40.0, np.nan, np.nan], dtype=np.float64)
+        out = _apply_1d_filter(
+            data,
+            weights,
+            axis=0,
+            boundary="constant",
+            fill_value=np.nan,
+            skipna=True,
+            min_periods=2,
+        )
+        assert np.isnan(out[0])
+        np.testing.assert_allclose(
+            out[1:4], [20.0, 25.0 / 0.75, 27.5 / 0.75], atol=1e-14
+        )
+        assert np.all(np.isnan(out[4:]))
+
+        # Block of NaNs larger than window - min_periods produces NaNs
+        series = np.ones(60, dtype=np.float64)
+        series[25:35] = np.nan
+        filtered = lanczos_lowpass(
+            series, cutoff_freq=0.1, window=11, skipna=True, min_periods=6
+        )
+        assert np.isnan(filtered[30])
+        assert np.all(np.isfinite(filtered[:20]))
+
+        # Validation errors
+        with pytest.raises(ValueError, match="min_periods must be between 1"):
+            lanczos_lowpass(series, cutoff_freq=0.1, window=11, skipna=True, min_periods=0)
+        with pytest.raises(ValueError, match="min_periods must be between 1"):
+            lanczos_lowpass(
+                series, cutoff_freq=0.1, window=11, skipna=True, min_periods=12
+            )
+        with pytest.raises(ValueError, match="min_periods must be an integer"):
+            lanczos_lowpass(
+                series, cutoff_freq=0.1, window=11, skipna=True, min_periods=True
+            )
+        with pytest.raises(ValueError, match="min_periods must be a single int"):
+            lanczos_lowpass(
+                series,
+                cutoff_freq=0.1,
+                window=11,
+                skipna=True,
+                min_periods={"time": 3},
+            )
+
+    def test_skipna_boundary_modes_and_constant_nan_fill(self):
+        """skipna=True handles constant (NaN and finite fill), reflect, and periodic."""
+        rng = np.random.default_rng(77)
+        data = rng.standard_normal(80)
+        window = 15
+
+        # Parity with skipna=False on finite data for reflect and periodic
+        for boundary in ("reflect", "periodic"):
+            f_false = lanczos_lowpass(
+                data, cutoff_freq=0.15, window=window, boundary=boundary, skipna=False
+            )
+            f_true = lanczos_lowpass(
+                data, cutoff_freq=0.15, window=window, boundary=boundary, skipna=True
+            )
+            np.testing.assert_allclose(f_true, f_false, rtol=1e-13, atol=1e-13)
+
+        # Constant boundary with fill_value=np.nan renormalizes edge windows when skipna=True
+        const = np.full(60, 4.0, dtype=np.float64)
+        f_const_nan = lanczos_lowpass(
+            const,
+            cutoff_freq=0.15,
+            window=window,
+            boundary="constant",
+            fill_value=np.nan,
+            skipna=True,
+        )
+        assert np.all(np.isfinite(f_const_nan))
+        np.testing.assert_allclose(f_const_nan, 4.0, rtol=1e-12, atol=1e-12)
+
+        # With min_periods=window, constant NaN edges have < window valid samples -> NaN
+        half = window // 2
+        f_const_strict = lanczos_lowpass(
+            const,
+            cutoff_freq=0.15,
+            window=window,
+            boundary="constant",
+            fill_value=np.nan,
+            skipna=True,
+            min_periods=window,
+        )
+        assert np.all(np.isnan(f_const_strict[:half]))
+        assert np.all(np.isnan(f_const_strict[-half:]))
+        np.testing.assert_allclose(
+            f_const_strict[half:-half], 4.0, rtol=1e-12, atol=1e-12
+        )
+
+        # Constant boundary with finite fill_value matches skipna=False on finite data
+        f_const_zero_false = lanczos_lowpass(
+            data,
+            cutoff_freq=0.15,
+            window=window,
+            boundary="constant",
+            fill_value=0.0,
+            skipna=False,
+        )
+        f_const_zero_true = lanczos_lowpass(
+            data,
+            cutoff_freq=0.15,
+            window=window,
+            boundary="constant",
+            fill_value=0.0,
+            skipna=True,
+        )
+        np.testing.assert_allclose(
+            f_const_zero_true, f_const_zero_false, rtol=1e-12, atol=1e-12
+        )
+
+    def test_skipna_highpass_and_bandpass(self):
+        """High-pass with skipna=True uses data - lowpass_skipna(data) and preserves input NaNs."""
+        rng = np.random.default_rng(101)
+        data = rng.standard_normal(120) + 5.0
+
+        # Parity with skipna=False on finite data (1D and 2D)
+        hp_false = lanczos_highpass(data, cutoff_freq=0.1, window=21, skipna=False)
+        hp_true = lanczos_highpass(data, cutoff_freq=0.1, window=21, skipna=True)
+        np.testing.assert_allclose(hp_true, hp_false, rtol=1e-12, atol=1e-12)
+
+        field = rng.standard_normal((32, 40)) + 2.0
+        hp2d_false = lanczos_highpass(
+            field, cutoff_freq=0.15, window=11, dim=(0, 1), skipna=False
+        )
+        hp2d_true = lanczos_highpass(
+            field, cutoff_freq=0.15, window=11, dim=(0, 1), skipna=True
+        )
+        np.testing.assert_allclose(hp2d_true, hp2d_false, rtol=1e-12, atol=1e-12)
+
+        # Constant signal with interior NaN: 0.0 at finite positions, NaN at input NaN
+        const = np.full(80, 3.5, dtype=np.float64)
+        const[40] = np.nan
+        hp_const = lanczos_highpass(const, cutoff_freq=0.1, window=21, skipna=True)
+        assert np.isnan(hp_const[40])
+        finite_mask = np.ones(80, dtype=bool)
+        finite_mask[40] = False
+        np.testing.assert_allclose(hp_const[finite_mask], 0.0, atol=1e-12)
+
+        # Bandpass with skipna=True and interior NaN
+        t = np.linspace(0, 20 * np.pi, 300)
+        sig = np.sin(t) + 2.0 * np.sin(10 * t) + 0.5 * np.sin(40 * t)
+        sig_nan = sig.copy()
+        sig_nan[150] = np.nan
+        bp = lanczos_bandpass(
+            sig_nan, freq_low=0.05, freq_high=0.2, window=41, skipna=True, min_periods=10
+        )
+        assert np.all(np.isfinite(bp))
+
+    def test_skipna_2d_numpy_and_xarray(self):
+        """Test skipna and min_periods on 2D numpy arrays and xarray DataArrays."""
+        from skyborn.calc.filter.lanczos import _apply_2d_filter
+
+        field = np.full((30, 40), 6.0, dtype=np.float64)
+        field[15, 20] = np.nan
+
+        # Default skipna=False turns a window x window block into NaN
+        default_2d = lanczos_lowpass(field, cutoff_freq=0.15, window=11, dim=(0, 1))
+        assert np.all(np.isnan(default_2d[10:21, 15:26]))
+
+        # skipna=True recovers constant field everywhere
+        skipna_2d = lanczos_lowpass(
+            field, cutoff_freq=0.15, window=11, dim=(0, 1), skipna=True, min_periods=5
+        )
+        assert np.all(np.isfinite(skipna_2d))
+        np.testing.assert_allclose(skipna_2d, 6.0, rtol=1e-12, atol=1e-12)
+
+        # Direct _apply_2d_filter with skipna=True and tuple min_periods
+        w = lanczos_weights(0.15, 11, "low")
+        direct_2d = _apply_2d_filter(
+            field, w, w, axes=(0, 1), boundary="reflect", skipna=True, min_periods=(5, 5)
+        )
+        np.testing.assert_allclose(direct_2d, 6.0, rtol=1e-12, atol=1e-12)
+
+        if HAS_XARRAY:
+            da = xr.DataArray(
+                field,
+                coords={"y": np.arange(30), "x": np.arange(40)},
+                dims=["y", "x"],
+                attrs={"units": "K"},
+            )
+            da_filtered = lanczos_lowpass(
+                da,
+                cutoff_freq={"y": 0.15, "x": 0.2},
+                window={"y": 11, "x": 9},
+                dim=["y", "x"],
+                skipna=True,
+                min_periods={"y": 5, "x": 4},
+            )
+            assert isinstance(da_filtered, xr.DataArray)
+            assert da_filtered.dims == da.dims
+            assert da_filtered.attrs["units"] == "K"
+            np.testing.assert_allclose(da_filtered.values, 6.0, rtol=1e-12, atol=1e-12)
+
+            # High-pass xarray with skipna=True preserves NaN at input NaN
+            da_hp = lanczos_highpass(
+                da, cutoff_freq=0.15, window=11, dim=["y", "x"], skipna=True
+            )
+            assert np.isnan(da_hp.values[15, 20])
+            mask = np.ones(da.shape, dtype=bool)
+            mask[15, 20] = False
+            np.testing.assert_allclose(da_hp.values[mask], 0.0, atol=1e-12)
+
+            # Missing dim in min_periods dict raises ValueError
+            with pytest.raises(ValueError, match="Dimension 'x' not found in min_periods"):
+                lanczos_lowpass(
+                    da,
+                    cutoff_freq=0.15,
+                    window=11,
+                    dim=["y", "x"],
+                    skipna=True,
+                    min_periods={"y": 3},
+                )
+
+    def test_skipna_all_nan_and_near_zero_weight_sum(self):
+        """All-NaN windows and near-zero valid weight sums return NaN."""
+        from skyborn.calc.filter.lanczos import _apply_1d_filter
+
+        all_nan = np.full(30, np.nan, dtype=np.float64)
+        out_nan = lanczos_lowpass(all_nan, cutoff_freq=0.15, window=11, skipna=True)
+        assert np.all(np.isnan(out_nan))
+
+        # Near-zero valid weight sum should yield NaN instead of huge value / inf
+        weights = np.array([-0.5, 1.0, 0.5], dtype=np.float64)
+        data = np.array([2.0, np.nan, 4.0], dtype=np.float64)
+        out = _apply_1d_filter(
+            data, weights, axis=0, boundary="constant", fill_value=np.nan, skipna=True
+        )
+        assert np.isnan(out[1])
