@@ -471,50 +471,30 @@ def interp_pressure_1d(
 
     Notes
     -----
-    The legacy keyword aliases ``values``, ``x``, ``p_in``, and ``p_out`` are
-    still accepted for backward compatibility, but the preferred public
-    parameter names are now ``data``, ``source_pressure``, and
-    ``target_pressure``.
+    Compatibility: the legacy keyword aliases ``values`` and ``x`` (for
+    ``data``), ``p_in`` (for ``source_pressure``), and ``p_out`` (for
+    ``target_pressure``) are deprecated and scheduled for removal in Skyborn
+    1.0.
     """
 
-    legacy_name_map = {
-        "values": "data",
-        "x": "data",
-        "p_in": "source_pressure",
-        "p_out": "target_pressure",
-    }
-    for legacy_name, canonical_name in legacy_name_map.items():
-        if legacy_name not in legacy_kwargs:
-            continue
-
-        legacy_value = legacy_kwargs.pop(legacy_name)
-        if canonical_name == "data":
-            if data is not None:
-                raise TypeError(
-                    "interp_pressure_1d() received both `data` and legacy "
-                    f"`{legacy_name}`"
-                )
-            data = legacy_value
-        elif canonical_name == "source_pressure":
-            if source_pressure is not None:
-                raise TypeError(
-                    "interp_pressure_1d() received both `source_pressure` and "
-                    f"legacy `{legacy_name}`"
-                )
-            source_pressure = legacy_value
-        else:
-            if target_pressure is not None:
-                raise TypeError(
-                    "interp_pressure_1d() received both `target_pressure` and "
-                    f"legacy `{legacy_name}`"
-                )
-            target_pressure = legacy_value
-
-    if legacy_kwargs:
-        unexpected = ", ".join(f"`{name}`" for name in sorted(legacy_kwargs))
-        raise TypeError(
-            "interp_pressure_1d() got unexpected keyword argument(s): " f"{unexpected}"
-        )
+    resolved = resolve_deprecated_kwargs(
+        "interp_pressure_1d",
+        {
+            "data": data,
+            "source_pressure": source_pressure,
+            "target_pressure": target_pressure,
+        },
+        {
+            "values": "data",
+            "x": "data",
+            "p_in": "source_pressure",
+            "p_out": "target_pressure",
+        },
+        legacy_kwargs,
+    )
+    data = resolved["data"]
+    source_pressure = resolved["source_pressure"]
+    target_pressure = resolved["target_pressure"]
 
     missing_arguments = []
     if data is None:

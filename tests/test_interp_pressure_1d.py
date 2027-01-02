@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import pytest
 import xarray as xr
@@ -65,6 +67,110 @@ class TestInterpPressure1D:
         )
 
         assert_allclose(result, np.array([15.0, 30.0]), rtol=0.0, atol=1e-12)
+
+    def test_legacy_keyword_aliases_emit_deprecation_warnings(self):
+        """Each legacy alias should warn at the caller naming its replacement."""
+
+        data = np.array([10.0, 20.0, 40.0])
+        p_in = np.array([1000.0, 850.0, 700.0])
+        p_out = np.array([925.0, 775.0])
+        cases = [
+            ({"values": data, "p_in": p_in, "p_out": p_out}, "values", "data"),
+            ({"x": data, "p_in": p_in, "p_out": p_out}, "x", "data"),
+            (
+                {"data": data, "p_in": p_in, "p_out": p_out},
+                "p_in",
+                "source_pressure",
+            ),
+            (
+                {"data": data, "source_pressure": p_in, "p_out": p_out},
+                "p_out",
+                "target_pressure",
+            ),
+        ]
+
+        for kwargs, legacy, canonical in cases:
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                result = interp_pressure_1d(**kwargs, method="linear")
+
+            assert_allclose(result, np.array([15.0, 30.0]), rtol=0.0, atol=1e-12)
+            matched = [
+                warning
+                for warning in caught
+                if issubclass(warning.category, DeprecationWarning)
+                and legacy in str(warning.message)
+                and canonical in str(warning.message)
+            ]
+            assert matched, (
+                f"Expected DeprecationWarning for {legacy} -> {canonical}, "
+                f"got {[str(w.message) for w in caught]}"
+            )
+            assert any(warning.filename == __file__ for warning in matched)
+
+    @pytest.mark.parametrize(
+        ("canonical_name", "legacy_name"),
+        [
+            ("data", "values"),
+            ("data", "x"),
+            ("source_pressure", "p_in"),
+            ("target_pressure", "p_out"),
+        ],
+    )
+    def test_legacy_keyword_conflicts_with_canonical_parameter(
+        self, canonical_name, legacy_name
+    ):
+        """Passing an alias with its canonical parameter should raise TypeError."""
+
+        values = {
+            "data": np.array([10.0, 20.0, 40.0]),
+            "source_pressure": np.array([1000.0, 850.0, 700.0]),
+            "target_pressure": np.array([925.0, 775.0]),
+        }
+        kwargs = dict(values)
+        kwargs[legacy_name] = values[canonical_name]
+
+        with pytest.raises(
+            TypeError,
+            match=f"conflicting arguments `{canonical_name}` and `{legacy_name}`",
+        ):
+            interp_pressure_1d(**kwargs, method="linear")
+
+    def test_legacy_aliases_match_canonical_output_bit_identically(self):
+        """Legacy aliases should produce exactly the canonical numerical output."""
+
+        data = np.array([35.0, -9999.0, 20.0, 14.0, 10.0])
+        p_in = np.array([700.0, 775.0, 850.0, 925.0, 1000.0])
+        p_out = np.array([650.0, 700.0, 900.0, 1025.0])
+        kwargs = {
+            "method": "log",
+            "extrapolate": True,
+            "missing_value": -9999.0,
+        }
+
+        canonical = interp_pressure_1d(
+            data=data,
+            source_pressure=p_in,
+            target_pressure=p_out,
+            **kwargs,
+        )
+        with pytest.warns(DeprecationWarning):
+            values_alias = interp_pressure_1d(
+                values=data,
+                source_pressure=p_in,
+                target_pressure=p_out,
+                **kwargs,
+            )
+        with pytest.warns(DeprecationWarning):
+            x_alias = interp_pressure_1d(
+                x=data,
+                p_in=p_in,
+                p_out=p_out,
+                **kwargs,
+            )
+
+        assert_array_equal(values_alias, canonical)
+        assert_array_equal(x_alias, canonical)
 
     def test_linear_interpolation_matches_hand_calculation(self):
         """Linear-in-pressure mode should match a small hand-computed example."""
