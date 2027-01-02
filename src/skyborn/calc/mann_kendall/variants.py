@@ -3,7 +3,12 @@
 import numpy as np
 import scipy.stats as stats
 
-from .bindings import _grouped_correlated_stats_batch, _score_variance_batch
+from . import bindings as _bindings
+from .bindings import (
+    _grouped_correlated_stats_batch,
+    _grouped_sen_slope_batch,
+    _score_variance_batch,
+)
 
 
 def _variance_without_ties(sample_size: int) -> float:
@@ -263,32 +268,62 @@ def _seasonal_score_variance_batch(
     return s_values, var_values, denom
 
 
+def _grouped_sens_slope_numpy(matrix_2d: np.ndarray) -> float:
+    """Compute grouped/seasonal Theil-Sen slope using vectorized NumPy."""
+    n_cycles, n_groups = matrix_2d.shape
+    if n_cycles < 2 or n_groups == 0:
+        return np.nan
+
+    slope_chunks: list[np.ndarray] = []
+    for group in range(n_groups):
+        group_values = matrix_2d[:, group]
+        valid_mask = np.isfinite(group_values)
+        t_valid = np.flatnonzero(valid_mask).astype(np.float64)
+        if t_valid.size < 2:
+            continue
+        y_valid = group_values[valid_mask]
+        ii, jj = np.triu_indices(t_valid.size, k=1)
+        slope_chunks.append((y_valid[jj] - y_valid[ii]) / (t_valid[jj] - t_valid[ii]))
+
+    if not slope_chunks:
+        return np.nan
+    all_slopes = (
+        slope_chunks[0] if len(slope_chunks) == 1 else np.concatenate(slope_chunks)
+    )
+    return float(np.nanmedian(all_slopes))
+
+
 def _seasonal_sens_slope_scalar(
     values_1d: np.ndarray, period: int
 ) -> tuple[float, float]:
     """Return the seasonal Sen slope and intercept for one 1D series."""
-    matrix = _reshape_seasonal_1d(values_1d, period)
-    slopes = []
-
-    for season in range(matrix.shape[1]):
-        season_values = matrix[:, season]
-        n = season_values.size
-        for i in range(n - 1):
-            if not np.isfinite(season_values[i]):
-                continue
-            for j in range(i + 1, n):
-                if not np.isfinite(season_values[j]):
-                    continue
-                slopes.append((season_values[j] - season_values[i]) / (j - i))
-
-    if slopes:
-        slope = float(np.nanmedian(np.asarray(slopes, dtype=np.float64)))
-    else:
-        slope = np.nan
-
     values = np.asarray(values_1d, dtype=np.float64)
+    if values.ndim != 1:
+        raise ValueError("Seasonal helpers expect a 1D array.")
+    if period <= 0:
+        raise ValueError("period must be a positive integer.")
+
+    if values.size <= period:
+        slope = np.nan
+    elif _bindings._grouped_sen_slope_kernel is not None and bool(
+        np.all(np.isfinite(values))
+    ):
+        slope = float(
+            _grouped_sen_slope_batch(
+                np.ascontiguousarray(values).reshape(-1, 1), period
+            )[0]
+        )
+    else:
+        matrix = _reshape_seasonal_1d(values, period)
+        slope = _grouped_sens_slope_numpy(matrix)
+
     finite_index = np.arange(values.size, dtype=np.float64)[np.isfinite(values)]
-    intercept = float(np.nanmedian(values) - np.median(finite_index) / period * slope)
+    if finite_index.size == 0:
+        intercept = np.nan
+    else:
+        intercept = float(
+            np.nanmedian(values) - np.median(finite_index) / period * slope
+        )
     return slope, intercept
 
 
@@ -358,28 +393,28 @@ def _multivariate_sens_slope_scalar(matrix_2d: np.ndarray) -> tuple[float, float
     if matrix.ndim != 2:
         raise ValueError("Expected a 1D or 2D array for multivariate slope.")
 
-    slopes = []
-    for group in range(matrix.shape[1]):
-        group_values = matrix[:, group]
-        n = group_values.size
-        for i in range(n - 1):
-            if not np.isfinite(group_values[i]):
-                continue
-            for j in range(i + 1, n):
-                if not np.isfinite(group_values[j]):
-                    continue
-                slopes.append((group_values[j] - group_values[i]) / (j - i))
+    n_steps, n_groups = matrix.shape
+    if n_groups == 0:
+        return np.nan, np.nan
 
-    if slopes:
-        slope = float(np.nanmedian(np.asarray(slopes, dtype=np.float64)))
-    else:
+    if n_steps < 2:
         slope = np.nan
+    elif _bindings._grouped_sen_slope_kernel is not None and bool(
+        np.all(np.isfinite(matrix))
+    ):
+        flat_clean = np.ascontiguousarray(matrix).reshape(-1, 1)
+        slope = float(_grouped_sen_slope_batch(flat_clean, n_groups)[0])
+    else:
+        slope = _grouped_sens_slope_numpy(matrix)
 
     flattened = matrix.reshape(-1)
     finite_index = np.arange(flattened.size, dtype=np.float64)[np.isfinite(flattened)]
-    intercept = float(
-        np.nanmedian(flattened) - np.median(finite_index) / matrix.shape[1] * slope
-    )
+    if finite_index.size == 0:
+        intercept = np.nan
+    else:
+        intercept = float(
+            np.nanmedian(flattened) - np.median(finite_index) / n_groups * slope
+        )
     return slope, intercept
 
 
