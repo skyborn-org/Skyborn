@@ -23,7 +23,8 @@ Low-level Fortran Functions:
 High-level Python Interface:
 - geostrophic_wind: Main interface function with automatic dimension handling
 - GeostrophicWind: Class-based interface with derived quantities
-- geostrophic_uv, geostrophic_speed, geostrophic_direction: Convenience functions
+- geostrophic_uv, geostrophic_speed: Convenience functions
+- xarray: Xarray DataArray interface submodule
 
 Physical Equations:
 - Geostrophic balance: f * Vg = -∇(Z) x k
@@ -50,20 +51,44 @@ Examples
 >>> speed = gw.speed()
 """
 
+from importlib import import_module
+from typing import TYPE_CHECKING, Any
+
 # Import high-level Python core interface (user-facing API)
 from ..._package_alias import register_module_alias
-from . import xarray as xarray
 from .core import GeostrophicWind, geostrophic_speed, geostrophic_uv, geostrophic_wind
+
+if TYPE_CHECKING:
+    from . import xarray as xarray
 
 register_module_alias(
     "skyborn.calc.geostrophic.geostrophicwind",
     "skybornbackend.calc.geostrophic.geostrophicwind",
+    distribution="skyborn-backend",
+    install_hint="pip install skyborn-backend",
 )
 
-# Define public API - only high-level functions for users
+# Define public API - only high-level functions and submodules for users
 __all__ = [
     "geostrophic_wind",
     "GeostrophicWind",
     "geostrophic_uv",
     "geostrophic_speed",
+    "xarray",
 ]
+
+
+def __getattr__(name: str) -> Any:
+    """Resolve optional submodules lazily on first access."""
+
+    if name == "xarray":
+        module = import_module(f"{__name__}.xarray")
+        globals()[name] = module
+        return module
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__() -> list[str]:
+    """Include lazy submodule exports in interactive introspection."""
+
+    return sorted(set(globals()) | set(__all__))

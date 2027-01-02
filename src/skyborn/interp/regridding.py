@@ -18,6 +18,8 @@ import numpy as np
 import xarray
 from skybornbackend.interp import regrid as _native_regrid
 
+from skyborn._optional import import_optional_dependency
+
 _native_nearest_neighbor_indices = _native_regrid.nearest_neighbor_indices
 _native_nearest_regrid_apply = _native_regrid.nearest_regrid_apply
 _native_bilinear_regrid = _native_regrid.bilinear_regrid
@@ -318,7 +320,12 @@ def nearest_neighbor_indices(source_grid: Grid, target_grid: Grid) -> np.ndarray
     if _ENABLE_NATIVE_NEAREST and _native_nearest_neighbor_indices is not None:
         return _native_nearest_neighbor_indices(src_lon, src_lat, tgt_lon, tgt_lat)
 
-    from sklearn.neighbors import BallTree
+    BallTree = import_optional_dependency(
+        "sklearn.neighbors",
+        extra="regrid",
+        feature="nearest_neighbor_indices",
+        package_name="scikit-learn",
+    ).BallTree
 
     # Build (N, 2) [lat, lon] arrays directly without intermediate 2D meshgrids.
     index_coords = np.empty((src_lon.size, src_lat.size, 2), dtype=np.float64)

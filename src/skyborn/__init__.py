@@ -18,6 +18,9 @@ __version__ = "0.5.4"
 _SUBMODULE_EXPORTS = {
     "ROF",
     "calc",
+    "causality",
+    "cdo",
+    "gradients",
     "gridfill",
     "interp",
     "plot",
@@ -96,6 +99,9 @@ if TYPE_CHECKING:
     from skyborn import (
         ROF as ROF,
         calc as calc,
+        causality as causality,
+        cdo as cdo,
+        gradients as gradients,
         gridfill as gridfill,
         interp as interp,
         plot as plot,
@@ -112,6 +118,7 @@ if TYPE_CHECKING:
         kendall_correlation as kendall_correlation,
         linear_regression as linear_regression,
         pearson_correlation as pearson_correlation,
+        spatial_correlation as spatial_correlation,
         spearman_correlation as spearman_correlation,
     )
     from skyborn.calc.causality import (

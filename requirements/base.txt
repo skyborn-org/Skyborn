@@ -1,14 +1,7 @@
 numpy
 pandas
 xarray
-matplotlib
-netCDF4
-metpy
-tqdm
-statsmodels
 scipy
-scikit-learn
-dask
 skyborn-plot>=0.2.7
 skyborn-spharm>=0.2.2
 skyborn-backend>=0.2.4

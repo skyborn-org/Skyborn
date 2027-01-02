@@ -35,10 +35,20 @@
 
 ## Installation
 
-Install `skyborn` and its Pure-Rust backends via `pip`:
+Install `skyborn` and its Pure-Rust backends via `pip` (lightweight core install with 7 runtime dependencies):
 
 ```bash
 pip install skyborn
+```
+
+Install optional feature extras only when needed, or install all optional analytical extras together:
+
+```bash
+pip install "skyborn[meteo]"      # MetPy support (calculate_theta_se, absolute_vorticity_850, Pint unit conversion)
+pip install "skyborn[causality]"  # statsmodels support (granger_causality, ar1_fit_evenly, sm_ar1_sim)
+pip install "skyborn[dask]"       # Dask-chunked mann_kendall_xarray and triple_to_grid
+pip install "skyborn[regrid]"     # scikit-learn BallTree nearest-neighbor regridding
+pip install "skyborn[all]"        # All optional analytical extras (meteo, causality, dask, regrid)
 ```
 
 To also install the optional bundled CDO binary (`skyborn-cdo`, supported on Linux `x86_64`, macOS `arm64`, and Windows `AMD64`):
