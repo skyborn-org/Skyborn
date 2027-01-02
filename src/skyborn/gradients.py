@@ -91,11 +91,61 @@ def _wrap_xarray_like(field: Any, values: np.ndarray) -> Any:
     )
 
 
+def _is_longitude_cyclic(longitudes: np.ndarray, tolerance: float = 1.0) -> bool:
+    """Detect whether a 1D longitude array spans a full 360-degree cyclic domain."""
+    if longitudes.size < 3:
+        return False
+
+    lon_range = float(longitudes[-1] - longitudes[0])
+    dlon = float(np.mean(np.diff(longitudes)))
+
+    expected_range = lon_range + dlon
+    is_cyclic_360 = abs(expected_range - 360.0) < tolerance
+    if is_cyclic_360 and abs(dlon) <= 1.0 and tolerance < abs(dlon):
+        is_cyclic_360 = False
+
+    is_already_360 = abs(lon_range - 360.0) < tolerance
+    return bool(is_cyclic_360 or is_already_360)
+
+
+def _centered_3pt_gradient(
+    f_prev: Any,
+    f_curr: Any,
+    f_next: Any,
+    h1: float | np.ndarray,
+    h2: float | np.ndarray,
+) -> Any:
+    """Compute second-order 3-point centered difference for uniform or non-uniform steps."""
+    if np.allclose(h1, h2):
+        return (f_next - f_prev) / (2.0 * h1)
+    h_sum = h1 + h2
+    return (
+        (-h2 / (h1 * h_sum)) * f_prev
+        + ((h2 - h1) / (h1 * h2)) * f_curr
+        + (h1 / (h2 * h_sum)) * f_next
+    )
+
+
+def _scale_zonal_gradient_by_cos_lat(
+    grad_lon: np.ndarray, lat_arr: np.ndarray, lat_axis: int
+) -> np.ndarray:
+    """Scale longitudinal gradient in-place by 1 / cos(lat), masking poles with NaN."""
+    cos_lat = np.cos(np.radians(lat_arr))
+    inv_cos = np.full(cos_lat.shape, np.nan, dtype=float)
+    np.divide(1.0, cos_lat, out=inv_cos, where=np.abs(cos_lat) > 1e-12)
+    bshape = [1] * grad_lon.ndim
+    bshape[lat_axis] = lat_arr.size
+    grad_lon *= inv_cos.reshape(bshape)
+    return grad_lon
+
+
 def _calculate_gradient_numpy(
     field: np.ndarray,
     coordinates: np.ndarray,
     axis: int = -1,
     radius: float | None = None,
+    cyclic: bool = False,
+    period: float | None = None,
 ) -> np.ndarray:
     """Core NumPy implementation of finite-difference gradient calculation."""
     field = np.asarray(field)
@@ -111,9 +161,12 @@ def _calculate_gradient_numpy(
 
     # If radius is provided, treat coordinates as degrees and convert to meters
     if radius is not None:
-        distances = coordinates * (np.pi / 180.0 * radius)
+        scale = np.pi / 180.0 * radius
+        distances = coordinates * scale
+        scaled_period = float(period) * scale if period is not None else None
     else:
         distances = coordinates
+        scaled_period = float(period) if period is not None else None
 
     # Handle edge case: single point or empty axis (no gradient can be computed)
     n = field.shape[axis]
@@ -124,27 +177,73 @@ def _calculate_gradient_numpy(
     gradient = np.empty_like(field, dtype=float)
 
     ndim = field.ndim
+    dx = np.diff(distances)
 
-    # Forward difference for left boundary (dimension-preserving slices stay views in 1D)
+    # Dimension-preserving boundary slices keep 1D views non-scalar
     sl_0: list[Any] = [slice(None)] * ndim
     sl_0[axis] = slice(0, 1)
     sl_1: list[Any] = [slice(None)] * ndim
     sl_1[axis] = slice(1, 2)
-    out_0 = gradient[tuple(sl_0)]
-    np.subtract(field[tuple(sl_1)], field[tuple(sl_0)], out=out_0)
-    out_0 /= distances[1] - distances[0]
-
-    # Backward difference for right boundary
     sl_m1: list[Any] = [slice(None)] * ndim
     sl_m1[axis] = slice(-1, None)
     sl_m2: list[Any] = [slice(None)] * ndim
     sl_m2[axis] = slice(-2, -1)
-    out_m1 = gradient[tuple(sl_m1)]
-    np.subtract(field[tuple(sl_m1)], field[tuple(sl_m2)], out=out_m1)
-    out_m1 /= distances[-1] - distances[-2]
+
+    if cyclic and n >= 3:
+        span = float(distances[-1] - distances[0])
+        if scaled_period is not None:
+            signed_period = scaled_period if span >= 0 else -scaled_period
+            seam_dx = signed_period - span
+            is_duplicate_endpoint = abs(seam_dx) <= 1e-9 * abs(signed_period)
+        else:
+            seam_dx = float(dx[0]) if np.allclose(dx, dx[0]) else float(np.mean(dx))
+            is_duplicate_endpoint = False
+
+        if is_duplicate_endpoint:
+            # Duplicate-endpoint grid (e.g. 0..360): use neighbors -2 and 1 across seam.
+            h_left = float(dx[-1])
+            h_right = float(dx[0])
+            gradient[tuple(sl_0)] = _centered_3pt_gradient(
+                field[tuple(sl_m2)],
+                field[tuple(sl_0)],
+                field[tuple(sl_1)],
+                h_left,
+                h_right,
+            )
+            gradient[tuple(sl_m1)] = _centered_3pt_gradient(
+                field[tuple(sl_m2)],
+                field[tuple(sl_m1)],
+                field[tuple(sl_1)],
+                h_left,
+                h_right,
+            )
+        else:
+            gradient[tuple(sl_0)] = _centered_3pt_gradient(
+                field[tuple(sl_m1)],
+                field[tuple(sl_0)],
+                field[tuple(sl_1)],
+                seam_dx,
+                float(dx[0]),
+            )
+            gradient[tuple(sl_m1)] = _centered_3pt_gradient(
+                field[tuple(sl_m2)],
+                field[tuple(sl_m1)],
+                field[tuple(sl_0)],
+                float(dx[-1]),
+                seam_dx,
+            )
+    else:
+        # Forward difference for left boundary
+        out_0 = gradient[tuple(sl_0)]
+        np.subtract(field[tuple(sl_1)], field[tuple(sl_0)], out=out_0)
+        out_0 /= dx[0]
+
+        # Backward difference for right boundary
+        out_m1 = gradient[tuple(sl_m1)]
+        np.subtract(field[tuple(sl_m1)], field[tuple(sl_m2)], out=out_m1)
+        out_m1 /= dx[-1]
 
     if n > 2:
-        dx = np.diff(distances)
         if np.allclose(dx, dx[0]):
             sl_prev: list[Any] = [slice(None)] * ndim
             sl_prev[axis] = slice(0, n - 2)
@@ -361,6 +460,7 @@ def calculate_zonal_gradient(
     lon_axis: int | str | None = None,
     lat_axis: int | str | None = None,
     radius: float = 6371000.0,
+    cyclic: bool | None = None,
 ) -> Any:
     """Calculate zonal gradient (gradient along longitude direction)
 
@@ -377,9 +477,13 @@ def calculate_zonal_gradient(
             for latitude. Defaults to CF-detected latitude axis for ``xarray.DataArray``
             and ``-2`` for NumPy arrays.
         radius: Earth radius, default is 6371000.0 meters
+        cyclic: Whether to wrap longitude boundaries using second-order centered
+            differences across the 360-degree seam. If ``None`` (default), automatically
+            enabled when ``longitudes`` spans a full 360-degree global domain.
 
     Returns:
-        Zonal gradient field (``xarray.DataArray`` if ``field`` is an ``xarray.DataArray``)
+        Zonal gradient field (``xarray.DataArray`` if ``field`` is an ``xarray.DataArray``).
+        Polar latitudes where ``|cos(lat)| <= 1e-12`` are masked with ``np.nan``.
     """
     if is_xarray_dataarray(field):
         from skyborn.calc._xarray_coords import detect_axis_indices
@@ -410,15 +514,18 @@ def calculate_zonal_gradient(
                 f"Latitude array size ({lat_arr.size}) does not match field size "
                 f"({field.shape[lat_idx]}) on the specified axis"
             )
+        is_cyclic = _is_longitude_cyclic(lon_arr) if cyclic is None else bool(cyclic)
         grad_lon = _calculate_gradient_numpy(
-            field.values, lon_arr, axis=lon_idx, radius=radius
+            field.values,
+            lon_arr,
+            axis=lon_idx,
+            radius=radius,
+            cyclic=is_cyclic,
+            period=360.0,
         )
-        cos_lat = np.cos(np.radians(lat_arr))
-        inv_cos = np.where(np.abs(cos_lat) > 1e-12, 1.0 / cos_lat, 0.0)
-        bshape = [1] * field.ndim
-        bshape[lat_idx] = lat_arr.size
-        grad_lon *= inv_cos.reshape(bshape)
-        return _wrap_xarray_like(field, grad_lon)
+        return _wrap_xarray_like(
+            field, _scale_zonal_gradient_by_cos_lat(grad_lon, lat_arr, lat_idx)
+        )
 
     resolved_lon_axis = -1 if lon_axis is None else lon_axis
     resolved_lat_axis = -2 if lat_axis is None else lat_axis
@@ -432,20 +539,22 @@ def calculate_zonal_gradient(
     field_arr = np.asarray(field)
     lon_arr = np.asarray(longitudes, dtype=float)
     lat_arr = np.asarray(latitudes, dtype=float)
+    lon_idx = int(resolved_lon_axis)
+    lat_idx = int(resolved_lat_axis)
 
-    if lat_arr.size != field_arr.shape[int(resolved_lat_axis)]:
+    if lat_arr.size != field_arr.shape[lat_idx]:
         raise ValueError(
-            f"Latitude array size ({lat_arr.size}) does not match field size ({field_arr.shape[int(resolved_lat_axis)]}) on the specified axis"
+            f"Latitude array size ({lat_arr.size}) does not match field size ({field_arr.shape[lat_idx]}) on the specified axis"
         )
 
+    is_cyclic = _is_longitude_cyclic(lon_arr) if cyclic is None else bool(cyclic)
     grad_lon = _calculate_gradient_numpy(
-        field_arr, lon_arr, axis=int(resolved_lon_axis), radius=radius
+        field_arr,
+        lon_arr,
+        axis=lon_idx,
+        radius=radius,
+        cyclic=is_cyclic,
+        period=360.0,
     )
 
-    cos_lat = np.cos(np.radians(lat_arr))
-    # Guard geographic poles (|cos(lat)| ~ 0) so finite noisy grids stay finite.
-    inv_cos = np.where(np.abs(cos_lat) > 1e-12, 1.0 / cos_lat, 0.0)
-    bshape = [1] * field_arr.ndim
-    bshape[int(resolved_lat_axis)] = lat_arr.size
-    grad_lon *= inv_cos.reshape(bshape)
-    return grad_lon
+    return _scale_zonal_gradient_by_cos_lat(grad_lon, lat_arr, lat_idx)
