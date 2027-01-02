@@ -4442,6 +4442,283 @@ class TestMannKendallComprehensive:
             )
 
 
+class TestGroupedSenSlopeDispatchAndFallback:
+    """Verify compiled kernel dispatch and vectorized NumPy fallback for grouped Sen slopes."""
+
+    @staticmethod
+    def _reference_grouped_slope(matrix_2d: np.ndarray) -> float:
+        slopes = []
+        for col in range(matrix_2d.shape[1]):
+            vals = matrix_2d[:, col]
+            n = vals.size
+            for i in range(n - 1):
+                if not np.isfinite(vals[i]):
+                    continue
+                for j in range(i + 1, n):
+                    if not np.isfinite(vals[j]):
+                        continue
+                    slopes.append((vals[j] - vals[i]) / (j - i))
+        if not slopes:
+            return np.nan
+        return float(np.nanmedian(np.asarray(slopes, dtype=np.float64)))
+
+    @staticmethod
+    def _reference_intercept(
+        values_1d: np.ndarray, slope: float, divisor: int
+    ) -> float:
+        finite_index = np.arange(values_1d.size, dtype=np.float64)[
+            np.isfinite(values_1d)
+        ]
+        if finite_index.size == 0:
+            return np.nan
+        return float(
+            np.nanmedian(values_1d) - np.median(finite_index) / divisor * slope
+        )
+
+    def test_clean_scalar_dispatch_hits_compiled_kernel(self, monkeypatch):
+        """All-finite seasonal and multivariate scalar calls should use _grouped_sen_slope_batch."""
+        assert bindings_module._grouped_sen_slope_kernel is not None
+        calls = []
+        real_batch = variants_module._grouped_sen_slope_batch
+
+        def _spy(data_2d, period):
+            calls.append((data_2d.shape, data_2d.flags.c_contiguous, period))
+            return real_batch(data_2d, period)
+
+        monkeypatch.setattr(variants_module, "_grouped_sen_slope_batch", _spy)
+
+        rng = np.random.default_rng(101)
+        seasonal_series = rng.normal(size=37) + np.linspace(0.0, 2.0, 37)
+        s_slope, s_intercept = variants_module._seasonal_sens_slope_scalar(
+            seasonal_series, period=12
+        )
+        assert calls == [((37, 1), True, 12)]
+        assert np.isfinite(s_slope) and np.isfinite(s_intercept)
+
+        calls.clear()
+        mv_matrix = np.asfortranarray(rng.normal(size=(10, 4)))
+        m_slope, m_intercept = variants_module._multivariate_sens_slope_scalar(
+            mv_matrix
+        )
+        assert calls == [((40, 1), True, 4)]
+        assert np.isfinite(m_slope) and np.isfinite(m_intercept)
+
+        for test_name in ("seasonal", "correlated_seasonal"):
+            calls.clear()
+            res = mann_kendall_test(seasonal_series, test=test_name, period=12)
+            assert len(calls) == 1
+            assert np.isfinite(res["trend"])
+
+        for test_name in ("multivariate", "regional", "correlated_multivariate"):
+            calls.clear()
+            res = mann_kendall_test(mv_matrix, test=test_name)
+            assert len(calls) == 1
+            assert np.isfinite(res["trend"])
+
+    def test_nonfinite_and_missing_kernel_use_numpy_fallback(self, monkeypatch):
+        """Partial-NaN, Inf, and kernel-unavailable calls must bypass _grouped_sen_slope_batch."""
+        rng = np.random.default_rng(202)
+        clean_seasonal = rng.normal(size=50) + np.linspace(0.0, 3.0, 50)
+        clean_mv = rng.normal(size=(15, 4)) + np.linspace(0.0, 2.0, 15)[:, None]
+
+        expected_s = variants_module._seasonal_sens_slope_scalar(
+            clean_seasonal, period=12
+        )
+        expected_m = variants_module._multivariate_sens_slope_scalar(clean_mv)
+
+        def _forbid(*_args, **_kwargs):
+            raise AssertionError("_grouped_sen_slope_batch must not be called")
+
+        monkeypatch.setattr(variants_module, "_grouped_sen_slope_batch", _forbid)
+
+        # Partial NaN inputs
+        nan_seasonal = clean_seasonal.copy()
+        nan_seasonal[[3, 17, 29]] = np.nan
+        s_slope, s_intercept = variants_module._seasonal_sens_slope_scalar(
+            nan_seasonal, period=12
+        )
+        ref_s_slope = self._reference_grouped_slope(
+            variants_module._reshape_seasonal_1d(nan_seasonal, 12)
+        )
+        ref_s_intercept = self._reference_intercept(nan_seasonal, ref_s_slope, 12)
+        np.testing.assert_allclose(s_slope, ref_s_slope, rtol=0.0, atol=1e-12)
+        np.testing.assert_allclose(s_intercept, ref_s_intercept, rtol=0.0, atol=1e-12)
+
+        nan_mv = clean_mv.copy()
+        nan_mv[4, 1] = np.nan
+        nan_mv[10, 3] = np.nan
+        m_slope, m_intercept = variants_module._multivariate_sens_slope_scalar(nan_mv)
+        ref_m_slope = self._reference_grouped_slope(nan_mv)
+        ref_m_intercept = self._reference_intercept(
+            nan_mv.reshape(-1), ref_m_slope, nan_mv.shape[1]
+        )
+        np.testing.assert_allclose(m_slope, ref_m_slope, rtol=0.0, atol=1e-12)
+        np.testing.assert_allclose(m_intercept, ref_m_intercept, rtol=0.0, atol=1e-12)
+
+        # Non-finite Inf inputs
+        inf_seasonal = clean_seasonal.copy()
+        inf_seasonal[5] = np.inf
+        inf_seasonal[20] = -np.inf
+        inf_s_slope, _ = variants_module._seasonal_sens_slope_scalar(
+            inf_seasonal, period=12
+        )
+        ref_inf_s = self._reference_grouped_slope(
+            variants_module._reshape_seasonal_1d(inf_seasonal, 12)
+        )
+        np.testing.assert_allclose(inf_s_slope, ref_inf_s, rtol=0.0, atol=1e-12)
+
+        inf_mv = clean_mv.copy()
+        inf_mv[2, 0] = np.inf
+        inf_mv[7, 2] = -np.inf
+        inf_m_slope, _ = variants_module._multivariate_sens_slope_scalar(inf_mv)
+        ref_inf_m = self._reference_grouped_slope(inf_mv)
+        np.testing.assert_allclose(inf_m_slope, ref_inf_m, rtol=0.0, atol=1e-12)
+
+        # Kernel unavailable on all-finite inputs
+        monkeypatch.setattr(bindings_module, "_grouped_sen_slope_kernel", None)
+        fallback_s = variants_module._seasonal_sens_slope_scalar(
+            clean_seasonal, period=12
+        )
+        fallback_m = variants_module._multivariate_sens_slope_scalar(clean_mv)
+        np.testing.assert_allclose(fallback_s, expected_s, rtol=0.0, atol=1e-12)
+        np.testing.assert_allclose(fallback_m, expected_m, rtol=0.0, atol=1e-12)
+
+    def test_numerical_parity_across_edge_cases(self, monkeypatch):
+        """Verify exact parity for clean, 5% NaN, incomplete cycles, pair parity, constant, and degenerate cases."""
+        rng = np.random.default_rng(303)
+
+        # Interior missing value must preserve exact cycle-gap denominator (t_j - t_i = 2, not 1)
+        gapped = np.array([1.0, np.nan, 5.0], dtype=np.float64)
+        slope_gap, _ = variants_module._seasonal_sens_slope_scalar(gapped, period=1)
+        assert slope_gap == pytest.approx(2.0, abs=0.0)
+        slope_gap_mv, _ = variants_module._multivariate_sens_slope_scalar(
+            gapped.reshape(-1, 1)
+        )
+        assert slope_gap_mv == pytest.approx(2.0, abs=0.0)
+
+        # Trailing incomplete cycles, single-pair (odd) and even-pair counts, clean and 5% NaN
+        seasonal_cases = [
+            (rng.normal(size=13), 12),  # 1 pair (odd)
+            (rng.normal(size=14), 12),  # 2 pairs (even)
+            (rng.normal(size=25), 12),  # trailing incomplete cycle
+            (rng.normal(size=50), 7),  # non-12 period with incomplete tail
+            (np.full(36, 4.25), 12),  # constant series
+        ]
+        s_nan_case = rng.normal(size=240) + np.linspace(0.0, 5.0, 240)
+        s_nan_case[rng.random(240) < 0.05] = np.nan
+        seasonal_cases.append((s_nan_case, 12))
+
+        for arr, period in seasonal_cases:
+            ref_slope = self._reference_grouped_slope(
+                variants_module._reshape_seasonal_1d(arr, period)
+            )
+            ref_intercept = self._reference_intercept(arr, ref_slope, period)
+            got_slope, got_intercept = variants_module._seasonal_sens_slope_scalar(
+                arr, period
+            )
+            np.testing.assert_allclose(got_slope, ref_slope, rtol=0.0, atol=1e-12)
+            np.testing.assert_allclose(
+                got_intercept, ref_intercept, rtol=0.0, atol=1e-12
+            )
+
+        mv_cases = [
+            rng.normal(size=(2, 1)),  # 1 pair (odd)
+            rng.normal(size=(2, 2)),  # 2 pairs (even)
+            rng.normal(size=(20, 6)),  # clean general
+            np.full((12, 4), -3.5),  # constant
+        ]
+        mv_nan_case = rng.normal(size=(40, 6)) + np.linspace(0.0, 4.0, 40)[:, None]
+        mv_nan_case[rng.random((40, 6)) < 0.05] = np.nan
+        mv_cases.append(mv_nan_case)
+
+        for mat in mv_cases:
+            ref_slope = self._reference_grouped_slope(mat)
+            ref_intercept = self._reference_intercept(
+                mat.reshape(-1), ref_slope, mat.shape[1]
+            )
+            got_slope, got_intercept = variants_module._multivariate_sens_slope_scalar(
+                mat
+            )
+            np.testing.assert_allclose(got_slope, ref_slope, rtol=0.0, atol=1e-12)
+            np.testing.assert_allclose(
+                got_intercept, ref_intercept, rtol=0.0, atol=1e-12
+            )
+
+        # Degenerate inputs must return NaN without raising IndexError or ZeroDivisionError
+        for deg_arr, period in [
+            (np.array([], dtype=np.float64), 12),
+            (np.array([1.0], dtype=np.float64), 1),
+            (np.arange(12, dtype=np.float64), 12),  # n == period -> 0 pairs
+            (np.full(24, np.nan), 12),
+            (np.array([1.0, np.nan, np.nan, 2.0]), 2),  # 1 finite per season -> 0 pairs
+        ]:
+            slope, intercept = variants_module._seasonal_sens_slope_scalar(
+                deg_arr, period
+            )
+            assert np.isnan(slope)
+            assert np.isnan(intercept)
+
+        for deg_mat in [
+            np.empty((0, 3), dtype=np.float64),
+            np.empty((3, 0), dtype=np.float64),
+            np.array([[1.0, 2.0]], dtype=np.float64),
+            np.full((4, 3), np.nan),
+            np.array([[1.0, np.nan], [np.nan, 2.0]], dtype=np.float64),
+        ]:
+            slope, intercept = variants_module._multivariate_sens_slope_scalar(deg_mat)
+            assert np.isnan(slope)
+            assert np.isnan(intercept)
+
+        with pytest.raises(ValueError, match="1D array"):
+            variants_module._seasonal_sens_slope_scalar(np.ones((2, 2)), period=2)
+        with pytest.raises(ValueError, match="positive integer"):
+            variants_module._seasonal_sens_slope_scalar(np.ones(4), period=0)
+
+    def test_performance_regression_clean_and_partial_nan(self, monkeypatch):
+        """Clean calls must hit compiled kernel and partial-NaN calls must stay fast."""
+        import time
+
+        assert bindings_module._grouped_sen_slope_kernel is not None
+        rng = np.random.default_rng(404)
+        s_clean = rng.normal(size=3600) + np.linspace(0.0, 10.0, 3600)
+        s_nan = s_clean.copy()
+        s_nan[rng.random(3600) < 0.05] = np.nan
+
+        m_clean = rng.normal(size=(300, 12)) + np.linspace(0.0, 10.0, 300)[:, None]
+        m_nan = m_clean.copy()
+        m_nan[rng.random((300, 12)) < 0.05] = np.nan
+
+        kernel_hits = 0
+        real_batch = variants_module._grouped_sen_slope_batch
+
+        def _counting_batch(data_2d, period):
+            nonlocal kernel_hits
+            kernel_hits += 1
+            return real_batch(data_2d, period)
+
+        monkeypatch.setattr(
+            variants_module, "_grouped_sen_slope_batch", _counting_batch
+        )
+
+        t0 = time.perf_counter()
+        s_clean_res = variants_module._seasonal_sens_slope_scalar(s_clean, period=12)
+        m_clean_res = variants_module._multivariate_sens_slope_scalar(m_clean)
+        clean_elapsed = time.perf_counter() - t0
+
+        assert kernel_hits == 2
+        assert np.isfinite(s_clean_res[0]) and np.isfinite(m_clean_res[0])
+        assert clean_elapsed < 0.5
+
+        t1 = time.perf_counter()
+        s_nan_res = variants_module._seasonal_sens_slope_scalar(s_nan, period=12)
+        m_nan_res = variants_module._multivariate_sens_slope_scalar(m_nan)
+        nan_elapsed = time.perf_counter() - t1
+
+        assert kernel_hits == 2
+        assert np.isfinite(s_nan_res[0]) and np.isfinite(m_nan_res[0])
+        assert nan_elapsed < 0.5
+
+
 if __name__ == "__main__":
     import sys
 

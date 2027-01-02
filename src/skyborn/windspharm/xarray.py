@@ -26,8 +26,8 @@ Example:
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from typing import Any, Literal
+from collections.abc import Callable, Mapping
+from typing import Any, Literal, cast
 
 import numpy as np
 import xarray as xr
@@ -105,6 +105,10 @@ class VectorWind:
         legfunc: LegFunc = "stored",
         gridtype: str | None = None,
         precision: Literal["auto", "single", "double"] = "auto",
+        missing_policy: standard.MissingPolicy | None = None,
+        gridfill_kwargs: Mapping[str, Any] | None = None,
+        lat_order: standard.LatOrderMode = "auto",
+        max_ntrunc: int | None = None,
     ) -> None:
         """Initialize VectorWind instance with comprehensive validation."""
         # Validate input types
@@ -120,22 +124,36 @@ class VectorWind:
         lat, lat_dim = _find_latitude_coordinate(u)
         lon, lon_dim = _find_longitude_coordinate(u)
 
-        # Ensure north-to-south latitude ordering
-        if lat.values[0] < lat.values[1]:
-            u = _reverse(u, lat_dim)
-            v = _reverse(v, lat_dim)
-            lat, lat_dim = _find_latitude_coordinate(u)
+        # Ensure north-to-south latitude ordering unless caller explicitly
+        # configures lat_order
+        if lat.size >= 2:
+            lat_ascending = bool(lat.values[0] < lat.values[1])
+            if lat_order == "auto" and lat_ascending:
+                u = _reverse(u, lat_dim)
+                v = _reverse(v, lat_dim)
+                lat, lat_dim = _find_latitude_coordinate(u)
+            elif lat_order in ("north_to_south", "N2S") and lat_ascending:
+                raise ValueError(
+                    f"lat_order={lat_order!r} does not match ascending "
+                    "(south-to-north) latitude coordinate"
+                )
+            elif lat_order in ("south_to_north", "S2N") and not lat_ascending:
+                raise ValueError(
+                    f"lat_order={lat_order!r} does not match descending "
+                    "(north-to-south) latitude coordinate"
+                )
 
         # Determine grid type, unless the caller needs to override detection for
         # known global grids with latitude conventions outside our strict checks.
         if gridtype is None:
-            gridtype = inspect_gridtype(lat.values)
+            resolved_gridtype: standard.GridType = inspect_gridtype(lat.values)
         else:
-            gridtype = gridtype.lower()
-            if gridtype not in ("regular", "gaussian"):
+            gridtype_lower = gridtype.lower()
+            if gridtype_lower not in ("regular", "gaussian"):
                 raise ValueError(
                     f"Invalid grid type: '{gridtype}'. Must be 'regular' or 'gaussian'"
                 )
+            resolved_gridtype = cast(standard.GridType, gridtype_lower)
 
         # Keep CF (*extra_dims, lat, lon) C-order to avoid redundant transposes.
         self._reorder = u.dims
@@ -162,10 +180,14 @@ class VectorWind:
         self._api = standard.VectorWind._from_c_order_input(
             u_data,
             v_data,
-            gridtype=gridtype,
+            gridtype=resolved_gridtype,
             rsphere=rsphere,
-            legfunc=legfunc,
+            legfunc=cast(standard.LegFunc, legfunc),
             precision=precision,
+            missing_policy=missing_policy,
+            gridfill_kwargs=gridfill_kwargs,
+            lat_order=lat_order,
+            max_ntrunc=max_ntrunc,
         )
 
     def _validate_coordinates(self, u: DataArray, v: DataArray) -> None:
@@ -517,14 +539,13 @@ class VectorWind:
 
         """
         avrt, _ = self._api._absolutevorticity_c(omega=omega, truncation=truncation)
-        avrt = self._metadata(
+        return self._metadata(
             avrt,
             "absolute_vorticity",
             units="s**-1",
             standard_name="atmosphere_absolute_vorticity",
             long_name="absolute_vorticity",
         )
-        return avrt
 
     def sfvp(self, truncation: int | None = None) -> tuple[DataArray, DataArray]:
         """
@@ -603,14 +624,13 @@ class VectorWind:
 
         """
         sf, _ = self._api._streamfunction_c(truncation=truncation)
-        sf = self._metadata(
+        return self._metadata(
             sf,
             "streamfunction",
             units="m**2 s**-1",
             standard_name="atmosphere_horizontal_streamfunction",
             long_name="streamfunction",
         )
-        return sf
 
     def velocitypotential(self, truncation=None):
         """Velocity potential.
@@ -643,14 +663,13 @@ class VectorWind:
 
         """
         vp, _ = self._api._velocitypotential_c(truncation=truncation)
-        vp = self._metadata(
+        return self._metadata(
             vp,
             "velocity_potential",
             units="m**2 s**-1",
             standard_name="atmosphere_horizontal_velocity_potential",
             long_name="velocity potential",
         )
-        return vp
 
     def helmholtz(self, truncation=None):
         """Irrotational and non-divergent components of the vector wind.
@@ -686,19 +705,19 @@ class VectorWind:
 
         """
         uchi, vchi, upsi, vpsi, _ = self._api._helmholtz_c(truncation=truncation)
-        uchi = self._metadata(
+        uchi_da = self._metadata(
             uchi, "u_chi", units="m s**-1", long_name="irrotational_eastward_wind"
         )
-        vchi = self._metadata(
+        vchi_da = self._metadata(
             vchi, "v_chi", units="m s**-1", long_name="irrotational_northward_wind"
         )
-        upsi = self._metadata(
+        upsi_da = self._metadata(
             upsi, "u_psi", units="m s**-1", long_name="non_divergent_eastward_wind"
         )
-        vpsi = self._metadata(
+        vpsi_da = self._metadata(
             vpsi, "v_psi", units="m s**-1", long_name="non_divergent_northward_wind"
         )
-        return uchi, vchi, upsi, vpsi
+        return uchi_da, vchi_da, upsi_da, vpsi_da
 
     def irrotationalcomponent(self, truncation=None):
         """Irrotational (divergent) component of the vector wind.
@@ -737,13 +756,13 @@ class VectorWind:
 
         """
         uchi, vchi, _ = self._api._irrotationalcomponent_c(truncation=truncation)
-        uchi = self._metadata(
+        uchi_da = self._metadata(
             uchi, "u_chi", units="m s**-1", long_name="irrotational_eastward_wind"
         )
-        vchi = self._metadata(
+        vchi_da = self._metadata(
             vchi, "v_chi", units="m s**-1", long_name="irrotational_northward_wind"
         )
-        return uchi, vchi
+        return uchi_da, vchi_da
 
     def nondivergentcomponent(self, truncation=None):
         """Non-divergent (rotational) component of the vector wind.
@@ -782,13 +801,13 @@ class VectorWind:
 
         """
         upsi, vpsi, _ = self._api._nondivergentcomponent_c(truncation=truncation)
-        upsi = self._metadata(
+        upsi_da = self._metadata(
             upsi, "u_psi", units="m s**-1", long_name="non_divergent_eastward_wind"
         )
-        vpsi = self._metadata(
+        vpsi_da = self._metadata(
             vpsi, "v_psi", units="m s**-1", long_name="non_divergent_northward_wind"
         )
-        return upsi, vpsi
+        return upsi_da, vpsi_da
 
     def gradient(
         self, chi: DataArray, truncation: int | None = None
@@ -834,10 +853,10 @@ class VectorWind:
 
         # Reorder for API compatibility
         apiorder, _ = get_apiorder(chi.ndim, lat_dim, lon_dim)
-        apiorder = [chi.dims[i] for i in apiorder]
+        api_dims = [chi.dims[i] for i in apiorder]
         reorder = chi.dims
 
-        chi = chi.transpose(*apiorder)
+        chi = chi.transpose(*api_dims)
         ishape = chi.shape
         coords = [chi.coords[n] for n in chi.dims]
 
@@ -979,10 +998,10 @@ class VectorWind:
 
         # Reorder for API compatibility
         apiorder, _ = get_apiorder(field.ndim, lat_dim, lon_dim)
-        apiorder = [field.dims[i] for i in apiorder]
+        api_dims = [field.dims[i] for i in apiorder]
         reorder = field.dims
 
-        field = field.transpose(*apiorder)
+        field = field.transpose(*api_dims)
         ishape = field.shape
         coords = [field.coords[n] for n in field.dims]
 
@@ -1018,6 +1037,8 @@ class ReducedVectorWind:
         rsphere: float = 6.3712e6,
         legfunc: LegFunc = "stored",
         precision: Literal["auto", "single", "double"] = "auto",
+        max_ntrunc: int | None = None,
+        missing_policy: reduced.MissingPolicy | None = None,
     ) -> None:
         if not isinstance(u, xr.DataArray):
             raise TypeError(f"u must be xarray.DataArray, got {type(u).__name__}")
@@ -1042,11 +1063,14 @@ class ReducedVectorWind:
             rsphere=rsphere,
             legfunc=legfunc,
             precision=precision,
+            max_ntrunc=max_ntrunc,
+            missing_policy=missing_policy,
         )
         self.pl = self._api.pl
         self.gridtype = self._api.gridtype
         self.rsphere = self._api.rsphere
         self.legfunc = self._api.legfunc
+        self.max_ntrunc = self._api.max_ntrunc
         self.s = self._api.s
 
     def _validate_coordinates(self, u: DataArray, v: DataArray) -> None:
@@ -1071,7 +1095,7 @@ class ReducedVectorWind:
             )
 
     def _metadata(self, data: Any, name: str, **attributes: Any) -> DataArray:
-        result = xr.DataArray(
+        result: DataArray = xr.DataArray(
             np.asarray(data).reshape(self._ishape), coords=self._coords, name=name
         )
         result = result.transpose(*self._reorder)
@@ -1327,7 +1351,8 @@ class ReducedVectorWind:
             name=field.name,
             attrs=field.attrs,
         )
-        return result.transpose(*self._reorder)
+        out: DataArray = result.transpose(*self._reorder)
+        return out
 
     def rossbywavesource(
         self, truncation: int | None = None, omega: float | None = None
@@ -1361,7 +1386,8 @@ def _reverse(array: DataArray, dim: int) -> DataArray:
     """
     slicers = [slice(None)] * array.ndim
     slicers[dim] = slice(None, None, -1)
-    return array[tuple(slicers)]
+    reversed_array: DataArray = array[tuple(slicers)]
+    return reversed_array
 
 
 def _find_coord_and_dim(

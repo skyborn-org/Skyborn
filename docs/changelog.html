@@ -54,7 +54,7 @@
     </div>
   </header>
 
-  <main>
+  <main id="main-content">
     <section id="chg-top" class="section-band section-band--hero" data-anchor-label="CHANGELOG" data-anchor-label-zh="更新日志">
       <div class="rail">
         <div class="eyebrow-bar">
@@ -195,15 +195,17 @@
     </div>
   </footer>
 
-  <div id="ruler-labels" class="ruler-labels" aria-label="Section shortcuts"></div>
-  <div id="scroll-ruler" class="scroll-ruler" role="scrollbar" aria-label="Page scroll ruler" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
-    <div id="ruler-track" class="ruler-track">
-      <div id="ruler-viewport-band" class="ruler-viewport-band"></div>
-      <div id="ruler-tape" class="ruler-tape"></div>
-      <div id="ruler-scrub-bar" class="ruler-scrub-bar" aria-hidden="true"></div>
-      <div id="ruler-needle" class="ruler-needle"><div id="ruler-odometer" class="ruler-odometer" aria-hidden="true"></div></div>
+  <aside aria-label="Page navigation and scroll ruler">
+    <nav id="ruler-labels" class="ruler-labels" aria-label="Section shortcuts"></nav>
+    <div id="scroll-ruler" class="scroll-ruler" role="scrollbar" aria-label="Page scroll ruler" aria-controls="main-content" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+      <div id="ruler-track" class="ruler-track" aria-hidden="true">
+        <div id="ruler-viewport-band" class="ruler-viewport-band"></div>
+        <div id="ruler-tape" class="ruler-tape"></div>
+        <div id="ruler-scrub-bar" class="ruler-scrub-bar" aria-hidden="true"></div>
+        <div id="ruler-needle" class="ruler-needle"><div id="ruler-odometer" class="ruler-odometer" aria-hidden="true"></div></div>
+      </div>
     </div>
-  </div>
+  </aside>
 
   <script src="app.js?v=0.5.4"></script>
 </body>

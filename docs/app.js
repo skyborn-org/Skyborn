@@ -10,6 +10,7 @@
 
   var I18N = {
     en: {
+      'nav.menu': 'Menu',
       'nav.overview': 'OVERVIEW',
       'nav.ecosystem': 'ECOSYSTEM',
       'nav.architecture': 'ARCHITECTURE',
@@ -122,6 +123,7 @@
       'chg.lead': 'Evolution from monolithic extensions to Pure-Python orchestration over three Pure-Rust crates.'
     },
     zh: {
+      'nav.menu': '菜单',
       'nav.overview': '概览',
       'nav.ecosystem': '生态架构',
       'nav.architecture': '内核流水线',
@@ -720,6 +722,11 @@
       zhBtn.classList.toggle('is-active', state.lang === 'zh');
     }
 
+    var navToggle = document.getElementById('nav-toggle');
+    if (navToggle && dict['nav.menu']) {
+      navToggle.setAttribute('aria-label', dict['nav.menu']);
+    }
+
     renderMarquee();
     renderStage(state.stageIdx, false);
     setStagePaused(state.stagePaused);
@@ -803,7 +810,7 @@
     for (var i = 0; i < 3; i++) {
       var digit = parseInt(str[i], 10);
       if (rulerState.digits[i]) {
-        rulerState.digits[i].style.transform = 'translateY(' + (-digit * 12) + 'px)';
+        rulerState.digits[i].style.transform = 'translateY(' + (-digit * 10) + '%)';
       }
     }
   }
@@ -823,11 +830,13 @@
       var isMajor = i % 5 === 0;
       var tick = document.createElement('div');
       tick.className = 'ruler-tick ' + (isMajor ? 'ruler-tick--major' : 'ruler-tick--minor');
+      tick.setAttribute('aria-hidden', 'true');
       tick.style.setProperty('--i', String(i));
 
       if (isMajor) {
         var num = document.createElement('span');
         num.className = 'ruler-tick-num';
+        num.setAttribute('aria-hidden', 'true');
         num.textContent = String(i);
         tick.appendChild(num);
       }
@@ -837,6 +846,7 @@
     for (var s = 0; s < SECTIONS.length; s++) {
       var mark = document.createElement('div');
       mark.className = 'ruler-section-mark';
+      mark.setAttribute('aria-hidden', 'true');
       tape.appendChild(mark);
       rulerState.sectionMarks.push(mark);
     }
@@ -857,11 +867,23 @@
         btn.className = 'ruler-anchor';
         btn.setAttribute('data-section-target', sec.id);
         btn.textContent = state.lang === 'zh' ? sec.zh : sec.en;
+        var suppressNextClick = false;
+        btn.addEventListener('click', function () {
+          if (suppressNextClick) {
+            suppressNextClick = false;
+            return;
+          }
+          var target = document.getElementById(sec.id);
+          if (target) {
+            target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+        });
         btn.addEventListener('pointerdown', function (e) {
           if (e.button !== 0) {
             return;
           }
           e.preventDefault();
+          suppressNextClick = false;
           var startY = e.clientY;
           var promoted = false;
           var rulerEl = document.getElementById('scroll-ruler');
@@ -888,12 +910,11 @@
             window.removeEventListener('pointerup', onEnd);
             window.removeEventListener('pointercancel', onEnd);
             if (promoted) {
+              suppressNextClick = true;
               exitScrubMode(rulerEl || btn);
-            } else {
-              var target = document.getElementById(sec.id);
-              if (target) {
-                target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-              }
+              window.setTimeout(function () {
+                suppressNextClick = false;
+              }, 0);
             }
           }
 
@@ -918,6 +939,10 @@
   function updateSectionMarks() {
     if (SECTIONS.length === 0) {
       return;
+    }
+    var topbarEl = document.querySelector('.topbar');
+    if (topbarEl && topbarEl.offsetHeight) {
+      rulerState.topbarH = topbarEl.offsetHeight;
     }
     var maxScroll = getMaxScroll();
     var track = document.getElementById('ruler-track');
@@ -963,8 +988,14 @@
 
     for (var b = 0; b < rulerState.anchorBtns.length; b++) {
       var btn = rulerState.anchorBtns[b];
-      btn.classList.toggle('is-active', b === activeIdx);
+      var isActive = b === activeIdx;
+      btn.classList.toggle('is-active', isActive);
       btn.classList.toggle('is-split-bottom', b === activeIdx + 1);
+      if (isActive) {
+        btn.setAttribute('aria-current', 'location');
+      } else {
+        btn.removeAttribute('aria-current');
+      }
     }
   }
 
@@ -1112,6 +1143,38 @@
     rulerEl.addEventListener('pointercancel', stopDrag);
     window.addEventListener('pointerup', stopDrag);
     window.addEventListener('blur', stopDrag);
+    rulerEl.addEventListener('keydown', function (e) {
+      var maxScroll = getMaxScroll();
+      var smallStep = Math.max(80, Math.round(window.innerHeight * 0.15), Math.ceil(maxScroll * 0.02));
+      var pageStep = Math.max(Math.round(window.innerHeight * 0.85), Math.ceil(maxScroll * 0.1));
+      var targetTop = null;
+
+      if (e.key === 'ArrowUp') {
+        targetTop = window.scrollY - smallStep;
+      } else if (e.key === 'ArrowDown') {
+        targetTop = window.scrollY + smallStep;
+      } else if (e.key === 'PageUp') {
+        targetTop = window.scrollY - pageStep;
+      } else if (e.key === 'PageDown') {
+        targetTop = window.scrollY + pageStep;
+      } else if (e.key === 'Home') {
+        targetTop = 0;
+      } else if (e.key === 'End') {
+        targetTop = maxScroll;
+      } else {
+        return;
+      }
+
+      e.preventDefault();
+      targetTop = Math.max(0, Math.min(maxScroll, targetTop));
+      document.documentElement.setAttribute('data-ruler-scrolling', 'on');
+      window.clearTimeout(rulerState.scrollIdleTimer);
+      rulerState.scrollIdleTimer = window.setTimeout(function () {
+        document.documentElement.removeAttribute('data-ruler-scrolling');
+      }, 650);
+      window.scrollTo({ top: targetTop, behavior: 'instant' });
+      updateRuler();
+    });
   }
 
   function bindApiFilter() {
@@ -1174,6 +1237,84 @@
     });
   }
 
+  function initNavMenu() {
+    var header = document.querySelector('header.topbar');
+    if (!header) {
+      return;
+    }
+    var nav = header.querySelector('.topbar-nav');
+    var left = header.querySelector('.topbar-left');
+    if (!nav || !left) {
+      return;
+    }
+
+    if (!nav.id) {
+      nav.id = 'primary-nav';
+    }
+
+    var toggleBtn = document.getElementById('nav-toggle');
+    if (!toggleBtn) {
+      toggleBtn = document.createElement('button');
+      toggleBtn.type = 'button';
+      toggleBtn.id = 'nav-toggle';
+      toggleBtn.className = 'nav-toggle hud-label';
+      toggleBtn.setAttribute('aria-controls', nav.id);
+      toggleBtn.setAttribute('aria-expanded', 'false');
+      toggleBtn.setAttribute('aria-label', I18N[state.lang]['nav.menu'] || 'Menu');
+      toggleBtn.innerHTML =
+        '<span class="nav-toggle__icon" aria-hidden="true"></span>' +
+        '<span class="nav-toggle__label" data-i18n="nav.menu">' +
+        escapeHtml(I18N[state.lang]['nav.menu'] || 'Menu') +
+        '</span>';
+      left.insertBefore(toggleBtn, nav);
+    }
+
+    document.documentElement.classList.add('nav-menu-ready');
+
+    var isOpen = false;
+    function setNavOpen(open) {
+      isOpen = Boolean(open);
+      toggleBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+      nav.classList.toggle('is-open', isOpen);
+      header.classList.toggle('is-menu-open', isOpen);
+    }
+
+    toggleBtn.addEventListener('click', function () {
+      setNavOpen(!isOpen);
+    });
+
+    nav.addEventListener('click', function (e) {
+      var link = e.target && e.target.closest ? e.target.closest('a.nav-link') : null;
+      if (link && isOpen) {
+        setNavOpen(false);
+      }
+    });
+
+    document.addEventListener('click', function (e) {
+      if (isOpen && !header.contains(e.target)) {
+        setNavOpen(false);
+      }
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (isOpen && (e.key === 'Escape' || e.key === 'Esc')) {
+        setNavOpen(false);
+        toggleBtn.focus();
+      }
+    });
+
+    var wideNavMQ = window.matchMedia ? window.matchMedia('(min-width: 681px)') : null;
+    function handleViewportChange() {
+      if (isOpen && ((wideNavMQ && wideNavMQ.matches) || window.innerWidth > 680)) {
+        setNavOpen(false);
+      }
+    }
+    if (wideNavMQ && wideNavMQ.addEventListener) {
+      wideNavMQ.addEventListener('change', handleViewportChange);
+    }
+    window.addEventListener('resize', handleViewportChange, { passive: true });
+  }
+
   function init() {
     collectSections();
     state.lang = getSavedLang();
@@ -1181,6 +1322,7 @@
     buildOdometer();
     buildRulerTape();
     buildRulerLabels();
+    initNavMenu();
     applyLanguage(state.lang);
 
     var themeBtn = document.getElementById('theme-toggle');
