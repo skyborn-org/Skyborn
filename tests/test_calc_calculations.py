@@ -6,6 +6,7 @@ in the skyborn.calc.calculations module.
 """
 
 import importlib
+import warnings
 
 import numpy as np
 import pytest
@@ -825,49 +826,82 @@ class TestLongitudeConversion:
     """Test longitude coordinate conversion functionality."""
 
     def test_convert_longitude_range_center_on_180(self):
-        """Test converting longitude range to center on 180."""
-        # Create test data with longitude 0-359
+        """Test converting longitude range from 0..359 to -180..179."""
         lon = np.array([0, 90, 180, 270, 359])
         lat = np.array([0, 45, 90])
-        data = np.random.rand(3, 5)
+        data = np.arange(15, dtype=float).reshape(3, 5)
 
         da = xr.DataArray(data, coords={"lat": lat, "lon": lon}, dims=["lat", "lon"])
 
         # Convert to -180..179 range
         result = convert_longitude_range(da, center_on_180=True)
 
-        # Check that longitudes are converted correctly
-        # Should remain as 0-359
-        expected_lon = np.array([0, 90, 180, 270, 359])
+        expected_lon = np.array([-180, -90, -1, 0, 90])
         assert_array_almost_equal(result.lon.values, expected_lon)
 
-        # Check that data is preserved
+        # Verify data columns reordered with their longitude coordinates
+        expected_data = data[:, [2, 3, 4, 0, 1]]
         assert result.shape == da.shape
+        assert_array_almost_equal(result.values, expected_data)
 
     def test_convert_longitude_range_center_on_0(self):
-        """Test converting longitude range to center on 0."""
-        # Create test data with longitude -180..179
+        """Test converting longitude range from -180..179 to 0..359."""
         lon = np.array([-180, -90, 0, 90, 179])
         lat = np.array([0, 45])
-        data = np.random.rand(2, 5)
+        data = np.arange(10, dtype=float).reshape(2, 5)
 
         da = xr.DataArray(data, coords={"lat": lat, "lon": lon}, dims=["lat", "lon"])
 
         # Convert to 0..359 range
         result = convert_longitude_range(da, center_on_180=False)
 
-        # Check that longitudes are sorted
-        assert np.all(result.lon.values[:-1] <= result.lon.values[1:])
+        expected_lon = np.array([0, 90, 179, 180, 270])
+        assert_array_almost_equal(result.lon.values, expected_lon)
+
+        # Verify data columns reordered with their longitude coordinates
+        expected_data = data[:, [2, 3, 4, 0, 1]]
+        assert result.shape == da.shape
+        assert_array_almost_equal(result.values, expected_data)
+
+    def test_convert_longitude_range_boundary_values(self):
+        """Test longitude wrapping on boundary values 0, 180, -180, 359, and 360."""
+        lat = np.array([0.0])
+
+        # Boundary values in [0, 360] wrapped to [-180, 180)
+        lon_360 = np.array([0, 180, 359, 360])
+        data_360 = np.array([[10.0, 20.0, 30.0, 40.0]])
+        da_360 = xr.DataArray(
+            data_360, coords={"lat": lat, "lon": lon_360}, dims=["lat", "lon"]
+        )
+        wrapped_180 = convert_longitude_range(da_360, center_on_180=True)
+        assert_array_almost_equal(wrapped_180.lon.values, np.array([-180, -1, 0, 0]))
+        assert_array_almost_equal(
+            wrapped_180.values, np.array([[20.0, 30.0, 10.0, 40.0]])
+        )
+
+        # Boundary values including -180, 0, 180, 359, 360 wrapped to [0, 360)
+        lon_mixed = np.array([-180, 0, 180, 359, 360])
+        data_mixed = np.array([[1.0, 2.0, 3.0, 4.0, 5.0]])
+        da_mixed = xr.DataArray(
+            data_mixed, coords={"lat": lat, "lon": lon_mixed}, dims=["lat", "lon"]
+        )
+        wrapped_0 = convert_longitude_range(da_mixed, center_on_180=False)
+        assert_array_almost_equal(wrapped_0.lon.values, np.array([0, 0, 180, 180, 359]))
+        assert_array_almost_equal(
+            wrapped_0.values, np.array([[2.0, 5.0, 1.0, 3.0, 4.0]])
+        )
 
     def test_convert_longitude_range_with_dataset(self):
         """Test longitude conversion with xarray Dataset."""
         lon = np.array([0, 90, 180, 270])
         lat = np.array([0, 45])
+        temp_data = np.arange(8, dtype=float).reshape(2, 4)
+        precip_data = np.arange(8, 16, dtype=float).reshape(2, 4)
 
         ds = xr.Dataset(
             {
-                "temp": (["lat", "lon"], np.random.rand(2, 4)),
-                "precip": (["lat", "lon"], np.random.rand(2, 4)),
+                "temp": (["lat", "lon"], temp_data),
+                "precip": (["lat", "lon"], precip_data),
             },
             coords={"lat": lat, "lon": lon},
         )
@@ -877,12 +911,15 @@ class TestLongitudeConversion:
         assert isinstance(result, xr.Dataset)
         assert "temp" in result.data_vars
         assert "precip" in result.data_vars
+        assert_array_almost_equal(result.lon.values, np.array([-180, -90, 0, 90]))
+        assert_array_almost_equal(result["temp"].values, temp_data[:, [2, 3, 0, 1]])
+        assert_array_almost_equal(result["precip"].values, precip_data[:, [2, 3, 0, 1]])
 
     def test_convert_longitude_range_custom_coordinate_name(self):
         """Test longitude conversion with custom coordinate name."""
         longitude = np.array([0, 180, 270])
         lat = np.array([0, 45])
-        data = np.random.rand(2, 3)
+        data = np.arange(6, dtype=float).reshape(2, 3)
 
         da = xr.DataArray(
             data, coords={"lat": lat, "longitude": longitude}, dims=["lat", "longitude"]
@@ -890,6 +927,8 @@ class TestLongitudeConversion:
 
         result = convert_longitude_range(da, lon="longitude", center_on_180=True)
         assert "longitude" in result.coords
+        assert_array_almost_equal(result.longitude.values, np.array([-180, -90, 0]))
+        assert_array_almost_equal(result.values, data[:, [1, 2, 0]])
 
 
 class TestCorrelationFunctions:
@@ -1042,6 +1081,87 @@ class TestCorrelationFunctions:
         assert spearman_corr > 0.8
         assert kendall_corr > 0.6
 
+    @pytest.mark.parametrize(
+        "func",
+        [pearson_correlation, spearman_correlation, kendall_correlation],
+    )
+    def test_correlation_functions_list_and_tuple_inputs(self, func):
+        """Test correlation helpers accept Python lists, tuples, and nested lists."""
+        x_list = [1, 2, 3, 4, 5]
+        y_list = [2, 4, 6, 8, 10]
+        x_tuple = (1.0, 2.0, 3.0, 4.0, 5.0)
+        y_tuple = (10.0, 8.0, 6.0, 4.0, 2.0)
+
+        pos_corr = func(x_list, y_list)
+        neg_corr = func(x_tuple, y_tuple)
+        nested_corr = func([[1, 2], [3, 4]], [[2, 4], [6, 8]])
+
+        assert isinstance(pos_corr, float)
+        assert isinstance(neg_corr, float)
+        assert isinstance(nested_corr, float)
+        assert pos_corr == pytest.approx(1.0)
+        assert neg_corr == pytest.approx(-1.0)
+        assert nested_corr == pytest.approx(1.0)
+
+    @pytest.mark.parametrize(
+        "func",
+        [pearson_correlation, spearman_correlation, kendall_correlation],
+    )
+    def test_correlation_functions_pairwise_nan_filtering(self, func):
+        """Test correlation helpers drop pairwise NaNs across arrays, lists, and DataArrays."""
+        x_clean = np.array([1.0, 2.0, 4.0, 5.0, 8.0])
+        y_clean = np.array([2.0, 5.0, 7.0, 11.0, 15.0])
+        expected = func(x_clean, y_clean)
+
+        x_with_nan = [1.0, np.nan, 2.0, 3.0, 4.0, np.nan, 5.0, 8.0]
+        y_with_nan = [2.0, 99.0, 5.0, np.nan, 7.0, np.nan, 11.0, 15.0]
+
+        assert func(x_with_nan, y_with_nan) == pytest.approx(expected)
+        assert func(np.array(x_with_nan), np.array(y_with_nan)) == pytest.approx(
+            expected
+        )
+        assert func(
+            xr.DataArray(x_with_nan, dims=["time"]),
+            xr.DataArray(y_with_nan, dims=["time"]),
+        ) == pytest.approx(expected)
+
+    @pytest.mark.parametrize(
+        "func",
+        [pearson_correlation, spearman_correlation, kendall_correlation],
+    )
+    @pytest.mark.parametrize(
+        "x,y",
+        [
+            ([], []),
+            ([1.0], [2.0]),
+            ([1.0, np.nan, np.nan], [2.0, 3.0, np.nan]),
+            ([np.nan, np.nan], [np.nan, np.nan]),
+            ([1.0, 1.0, 1.0], [1.0, 2.0, 3.0]),
+            ([1.0, 2.0, 3.0], [5.0, 5.0, 5.0]),
+            ([2.0, 2.0, 9.0], [1.0, 3.0, np.nan]),
+        ],
+    )
+    def test_correlation_functions_insufficient_or_constant_returns_nan_without_warnings(
+        self, func, x, y
+    ):
+        """Return float(nan) without warnings when <2 valid pairs or zero variance."""
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            result = func(x, y)
+
+        assert isinstance(result, float)
+        assert np.isnan(result)
+        assert caught == []
+
+    @pytest.mark.parametrize(
+        "func",
+        [pearson_correlation, spearman_correlation, kendall_correlation],
+    )
+    def test_correlation_functions_mismatched_lengths_raise(self, func):
+        """Raise ValueError when flattened input lengths differ."""
+        with pytest.raises(ValueError, match="same number of elements"):
+            func([1.0, 2.0, 3.0], [1.0, 2.0])
+
 
 class TestPotentialTemperature:
     """Test potential temperature calculation functionality."""
@@ -1181,24 +1301,22 @@ class TestCalculationsIntegration:
         assert abs(pearson_corr - spearman_corr) < 0.2
 
     def test_longitude_conversion_round_trip(self):
-        """Test that longitude conversion is reversible."""
-        # Create test data
+        """Test that longitude conversion is reversible with exact coordinates and data."""
         lon = np.array([30, 120, 200, 300])
         lat = np.array([0, 45])
-        data = np.random.rand(2, 4)
+        data = np.arange(8, dtype=float).reshape(2, 4)
 
         da = xr.DataArray(data, coords={"lat": lat, "lon": lon}, dims=["lat", "lon"])
 
-        # Convert to -180..179 and back to 0..359
-        converted1 = convert_longitude_range(da, center_on_180=False)
-        converted2 = convert_longitude_range(converted1, center_on_180=True)
+        # Convert from 0..359 to -180..179 and back to 0..359
+        converted1 = convert_longitude_range(da, center_on_180=True)
+        assert_array_almost_equal(converted1.lon.values, np.array([-160, -60, 30, 120]))
+        assert_array_almost_equal(converted1.values, data[:, [2, 3, 0, 1]])
 
-        # Data values should be preserved
-        # (coordinates might be reordered, so we check data integrity differently)
+        converted2 = convert_longitude_range(converted1, center_on_180=False)
         assert converted2.shape == da.shape
-        assert np.allclose(
-            np.sort(converted2.values.flatten()), np.sort(da.values.flatten())
-        )
+        assert_array_almost_equal(converted2.lon.values, lon)
+        assert_array_almost_equal(converted2.values, da.values)
 
     def test_potential_temperature_with_realistic_sounding(self):
         """Test potential temperature with realistic atmospheric sounding."""

@@ -1,5 +1,6 @@
 import numpy as np
 import xarray as xr
+from numpy.typing import ArrayLike
 
 from skyborn._optional import import_optional_dependency
 from skyborn._xarray_dispatch import is_xarray_dataarray
@@ -534,17 +535,37 @@ def convert_longitude_range(
         **{
             lon: (
                 lambda x: (
-                    ((x[lon] + 180) % 360 - 180)
-                    if not center_on_180
-                    else (x[lon] % 360)
+                    ((x[lon] + 180) % 360 - 180) if center_on_180 else (x[lon] % 360)
                 )
             )
         }
     ).sortby(lon, ascending=True)
 
 
+def _prepare_correlation_inputs(
+    x: ArrayLike | xr.DataArray, y: ArrayLike | xr.DataArray
+) -> tuple[np.ndarray, np.ndarray]:
+    """Flatten array-like correlation inputs to 1D float arrays and drop NaN pairs."""
+    x_arr = np.asarray(getattr(x, "values", x), dtype=float).ravel()
+    y_arr = np.asarray(getattr(y, "values", y), dtype=float).ravel()
+
+    if x_arr.size != y_arr.size:
+        raise ValueError(
+            f"Input arrays must have the same number of elements, "
+            f"got {x_arr.size} and {y_arr.size}"
+        )
+
+    valid = ~(np.isnan(x_arr) | np.isnan(y_arr))
+    return x_arr[valid], y_arr[valid]
+
+
+def _has_insufficient_correlation_data(x: np.ndarray, y: np.ndarray) -> bool:
+    """Return True when fewer than two valid pairs remain or either input is constant."""
+    return bool(x.size < 2 or np.all(x == x[0]) or np.all(y == y[0]))
+
+
 def pearson_correlation(
-    x: np.ndarray | xr.DataArray, y: np.ndarray | xr.DataArray
+    x: ArrayLike | xr.DataArray, y: ArrayLike | xr.DataArray
 ) -> float:
     """
     Calculate Pearson correlation coefficient.
@@ -559,13 +580,14 @@ def pearson_correlation(
     float
         Pearson correlation coefficient.
     """
-    x = getattr(x, "values", x)
-    y = getattr(y, "values", y)
-    return np.corrcoef(x.flatten(), y.flatten())[0, 1]
+    x_valid, y_valid = _prepare_correlation_inputs(x, y)
+    if _has_insufficient_correlation_data(x_valid, y_valid):
+        return float(np.nan)
+    return float(np.corrcoef(x_valid, y_valid)[0, 1])
 
 
 def spearman_correlation(
-    x: np.ndarray | xr.DataArray, y: np.ndarray | xr.DataArray
+    x: ArrayLike | xr.DataArray, y: ArrayLike | xr.DataArray
 ) -> float:
     """
     Calculate Spearman rank correlation coefficient.
@@ -582,14 +604,15 @@ def spearman_correlation(
     """
     from scipy.stats import spearmanr
 
-    x = getattr(x, "values", x)
-    y = getattr(y, "values", y)
-    correlation, _ = spearmanr(x.flatten(), y.flatten())
-    return correlation
+    x_valid, y_valid = _prepare_correlation_inputs(x, y)
+    if _has_insufficient_correlation_data(x_valid, y_valid):
+        return float(np.nan)
+    correlation, _ = spearmanr(x_valid, y_valid)
+    return float(correlation)
 
 
 def kendall_correlation(
-    x: np.ndarray | xr.DataArray, y: np.ndarray | xr.DataArray
+    x: ArrayLike | xr.DataArray, y: ArrayLike | xr.DataArray
 ) -> float:
     """
     Calculate Kendall's tau correlation coefficient.
@@ -606,10 +629,11 @@ def kendall_correlation(
     """
     from scipy.stats import kendalltau
 
-    x = getattr(x, "values", x)
-    y = getattr(y, "values", y)
-    correlation, _ = kendalltau(x.flatten(), y.flatten())
-    return correlation
+    x_valid, y_valid = _prepare_correlation_inputs(x, y)
+    if _has_insufficient_correlation_data(x_valid, y_valid):
+        return float(np.nan)
+    correlation, _ = kendalltau(x_valid, y_valid)
+    return float(correlation)
 
 
 def calculate_potential_temperature(
