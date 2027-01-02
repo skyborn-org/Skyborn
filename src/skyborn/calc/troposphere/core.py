@@ -41,8 +41,6 @@ Examples:
     >>> print(f"Tropopause height shape: {result['height'].shape}")
 """
 
-from __future__ import absolute_import, print_function
-
 import warnings
 
 import numpy as np
