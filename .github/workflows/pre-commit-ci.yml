@@ -31,13 +31,13 @@ jobs:
     steps:
       # Checkout repository with full history for better diff analysis
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0  # Full history for better diffs
 
       # Set up Python environment with dependency caching
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.12"
           cache: 'pip'  # Cache pip dependencies for faster builds
@@ -50,13 +50,13 @@ jobs:
 
       # Run pre-commit hooks with enhanced output
       - name: Run pre-commit hooks
-        uses: pre-commit/action@v3.0.1
+        uses: pre-commit/action@2c7b3805fd2a0fd8c1884dcaebf91fc102a13ecd # v3.0.1
         with:
           extra_args: --show-diff-on-failure --color=always
 
       # Auto-fix minor issues with pre-commit-ci lite
       - name: Auto-fix with pre-commit-ci
-        uses: pre-commit-ci/lite-action@v1.2.0
+        uses: pre-commit-ci/lite-action@062bca0919bc9d6e66755cc05074b70c77e111fc # v1.2.0
         if: always()  # Run even if previous steps fail
         with:
           msg: "pre-commit-ci: auto fixes from GitHub Actions"
