@@ -41,8 +41,6 @@ Examples:
     >>> print(f"Tropopause height shape: {result['height'].shape}")
 """
 
-import warnings
-
 import numpy as np
 import numpy.ma as ma
 from skybornbackend.calc.troposphere import tropopause_height

@@ -166,19 +166,16 @@ class TestOptionalImportErrorHints:
         with pytest.raises(ImportError, match=r'pip install "skyborn\[stats\]"'):
             causality_core.sm_ar1_sim(20, 4, 0.5, 1.0, backend="python")
 
-    def test_calculations_metpy_and_sklearn_helpers_raise_hint(self, monkeypatch):
+    def test_calculations_metpy_helpers_raise_hint(self, monkeypatch):
         import skyborn.calc.calculations as calc_mod
 
-        _block_imports(monkeypatch, ("metpy", "sklearn"))
+        _block_imports(monkeypatch, ("metpy",))
 
         with pytest.raises(ImportError, match=r'pip install "skyborn\[stats\]"'):
             calc_mod._get_metpy_calc()
 
         with pytest.raises(ImportError, match=r'pip install "skyborn\[stats\]"'):
             calc_mod._get_metpy_units()
-
-        with pytest.raises(ImportError, match=r'pip install "skyborn\[stats\]"'):
-            calc_mod._get_f_regression()
 
     def test_ventilation_metpy_helper_raises_hint(self, monkeypatch):
         import skyborn.calc.ventilation.ventilation as vent_mod

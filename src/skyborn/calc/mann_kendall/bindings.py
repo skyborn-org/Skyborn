@@ -8,12 +8,8 @@ from pathlib import Path
 
 import numpy as np
 
-from ._compiled import (
-    _as_core_input_2d,
-    _load_core_module_from,
-    _require_kernel,
-    _resolve_kernel_handles,
-)
+from ._compiled import _as_core_input_2d as _as_core_input_2d
+from ._compiled import _load_core_module_from, _require_kernel, _resolve_kernel_handles
 
 
 def _load_core_module():
