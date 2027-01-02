@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import ast
 import concurrent.futures
+import html
 import os
 import pathlib
 import re
@@ -141,6 +142,21 @@ ALLOWED_LEGACY_MYPY_MODULES = frozenset(
         "skyborn.interp.triple_to_grid",
     }
 )
+
+JS_CMD_RE = re.compile(r"\bcmd\s*:\s*'((?:\\.|[^'\\])*)'")
+JS_CODE_ARRAY_RE = re.compile(r"\bcode\s*:\s*\[([\s\S]*?)\]\.join\(\s*'\\n'\s*\)")
+JS_SINGLE_QUOTED_RE = re.compile(r"'((?:\\.|[^'\\])*)'")
+MD_PYTHON_BLOCK_RE = re.compile(r"```(?:python|py)[ \t]*\r?\n([\s\S]*?)```")
+HTML_NB_CODE_RE = re.compile(r'<code\s+class="nb-code">([\s\S]*?)</code>')
+HTML_LEAKED_BLOCKQUOTE_RE = re.compile(r"<p>&gt;", re.IGNORECASE)
+_JS_ESCAPE_MAP: dict[str, str] = {
+    "n": "\n",
+    "r": "\r",
+    "t": "\t",
+    "'": "'",
+    '"': '"',
+    "\\": "\\",
+}
 
 MAX_WORKFLOW_JOB_TIMEOUT_MINUTES = 60
 _YAML_KEY_RE = re.compile(
@@ -965,6 +981,284 @@ def scan_pyproject_waivers(
     )
 
 
+def _decode_js_string(raw: str) -> str:
+    """Decode common escape sequences inside a single-quoted JS string literal."""
+    return re.sub(
+        r"\\(.)",
+        lambda m: _JS_ESCAPE_MAP.get(m.group(1), "\\" + m.group(1)),
+        raw,
+    )
+
+
+def extract_app_js_python_snippets(
+    text: str, rel: str = "docs/app.js"
+) -> list[tuple[str, int, str]]:
+    """Extract Python snippets from STAGE_PRESETS cmd and CODE_SNIPPETS code blocks."""
+    snippets: list[tuple[str, int, str]] = []
+    for match in JS_CMD_RE.finditer(text):
+        start_line = text.count("\n", 0, match.start()) + 1
+        code = _decode_js_string(match.group(1))
+        snippets.append((f"{rel}:L{start_line}", start_line, code))
+    for match in JS_CODE_ARRAY_RE.finditer(text):
+        start_line = text.count("\n", 0, match.start()) + 1
+        lines = [
+            _decode_js_string(elem.group(1))
+            for elem in JS_SINGLE_QUOTED_RE.finditer(match.group(1))
+        ]
+        snippets.append((f"{rel}:L{start_line}", start_line, "\n".join(lines)))
+    return snippets
+
+
+def extract_markdown_python_snippets(
+    text: str, rel: str = "README.md"
+) -> list[tuple[str, int, str]]:
+    """Extract fenced ```python / ```py code blocks from a Markdown document."""
+    snippets: list[tuple[str, int, str]] = []
+    for match in MD_PYTHON_BLOCK_RE.finditer(text):
+        start_line = text.count("\n", 0, match.start(1)) + 1
+        snippets.append((f"{rel}:L{start_line}", start_line, match.group(1)))
+    return snippets
+
+
+def extract_tutorial_html_python_snippets(
+    text: str, rel: str
+) -> list[tuple[str, int, str]]:
+    """Extract Python code cells from rendered notebook HTML pages."""
+    snippets: list[tuple[str, int, str]] = []
+    for match in HTML_NB_CODE_RE.finditer(text):
+        start_line = text.count("\n", 0, match.start(1)) + 1
+        code = html.unescape(match.group(1))
+        snippets.append((f"{rel}:L{start_line}", start_line, code))
+    return snippets
+
+
+def _call_func_name(call: ast.Call) -> str | None:
+    if isinstance(call.func, ast.Name):
+        return call.func.id
+    if isinstance(call.func, ast.Attribute):
+        return call.func.attr
+    return None
+
+
+def _keyword_value(call: ast.Call, name: str) -> ast.expr | None:
+    for kw in call.keywords:
+        if kw.arg == name:
+            return kw.value
+    return None
+
+
+def _expr_key(node: ast.expr) -> tuple[str, object]:
+    if (
+        isinstance(node, ast.Constant)
+        and isinstance(node.value, (int, float))
+        and not isinstance(node.value, bool)
+    ):
+        return ("num", float(node.value))
+    if (
+        isinstance(node, ast.UnaryOp)
+        and isinstance(node.op, (ast.UAdd, ast.USub))
+        and isinstance(node.operand, ast.Constant)
+        and isinstance(node.operand.value, (int, float))
+        and not isinstance(node.operand.value, bool)
+    ):
+        val = float(node.operand.value)
+        return ("num", -val if isinstance(node.op, ast.USub) else val)
+    return ("ast", ast.dump(node, include_attributes=False))
+
+
+def _axes_expr_str(call: ast.Call) -> str | None:
+    ax_kw = _keyword_value(call, "ax")
+    if ax_kw is not None:
+        return ast.unparse(ax_kw)
+    if call.args:
+        return ast.unparse(call.args[0])
+    return None
+
+
+def _is_geoaxes_snippet(tree: ast.Module) -> bool:
+    for node in ast.walk(tree):
+        if isinstance(node, ast.keyword) and node.arg in ("projection", "transform"):
+            return True
+        if isinstance(node, ast.Attribute) and node.attr == "set_global":
+            return True
+        if isinstance(node, ast.Name) and node.id == "ccrs":
+            return True
+    return False
+
+
+def _iter_ordered_calls(
+    stmts: list[ast.stmt],
+) -> list[tuple[ast.Call, str | None]]:
+    """Collect AST Call nodes in source order with any simple assignment target."""
+    collected: list[tuple[ast.Call, str | None]] = []
+
+    def _visit_stmt(stmt: ast.stmt) -> None:
+        if isinstance(stmt, ast.Assign):
+            target_name = (
+                stmt.targets[0].id
+                if len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name)
+                else None
+            )
+            if isinstance(stmt.value, ast.Call):
+                collected.append((stmt.value, target_name))
+            else:
+                for sub in ast.walk(stmt.value):
+                    if isinstance(sub, ast.Call):
+                        collected.append((sub, None))
+        elif isinstance(stmt, ast.AnnAssign) and stmt.value is not None:
+            target_name = stmt.target.id if isinstance(stmt.target, ast.Name) else None
+            if isinstance(stmt.value, ast.Call):
+                collected.append((stmt.value, target_name))
+            else:
+                for sub in ast.walk(stmt.value):
+                    if isinstance(sub, ast.Call):
+                        collected.append((sub, None))
+        elif isinstance(stmt, ast.Expr):
+            if isinstance(stmt.value, ast.Call):
+                collected.append((stmt.value, None))
+            else:
+                for sub in ast.walk(stmt.value):
+                    if isinstance(sub, ast.Call):
+                        collected.append((sub, None))
+        elif isinstance(
+            stmt,
+            (
+                ast.For,
+                ast.AsyncFor,
+                ast.While,
+                ast.If,
+                ast.With,
+                ast.AsyncWith,
+                ast.FunctionDef,
+                ast.AsyncFunctionDef,
+                ast.ClassDef,
+            ),
+        ):
+            for child in stmt.body:
+                _visit_stmt(child)
+            for child in getattr(stmt, "orelse", ()):
+                _visit_stmt(child)
+        elif isinstance(stmt, ast.Try):
+            for child in stmt.body:
+                _visit_stmt(child)
+            for handler in stmt.handlers:
+                for child in handler.body:
+                    _visit_stmt(child)
+            for child in stmt.orelse:
+                _visit_stmt(child)
+            for child in stmt.finalbody:
+                _visit_stmt(child)
+
+    for stmt in stmts:
+        _visit_stmt(stmt)
+    return collected
+
+
+def check_doc_python_snippet(source: str, label: str) -> list[str]:
+    """Validate one documentation Python snippet for calibration and GeoAxes rules."""
+    try:
+        tree = ast.parse(source, filename=label)
+    except SyntaxError as exc:
+        return [f"docs guardrail: {label}: invalid Python syntax: {exc.msg}"]
+
+    errors: list[str] = []
+    cv_ref_by_var: dict[str, tuple[tuple[str, object], str]] = {}
+    last_cv_ref: tuple[tuple[str, object], str] | None = None
+    cv_lines_by_axes: dict[str, int] = {}
+    set_global_lines_by_axes: dict[str, list[int]] = {}
+
+    for call, target_name in _iter_ordered_calls(tree.body):
+        fname = _call_func_name(call)
+        if fname == "curly_vector":
+            axes_str = _axes_expr_str(call)
+            if axes_str is not None:
+                cv_lines_by_axes.setdefault(axes_str, call.lineno)
+            ref_node = _keyword_value(call, "ref_magnitude")
+            if ref_node is not None:
+                entry = (_expr_key(ref_node), ast.unparse(ref_node))
+                last_cv_ref = entry
+                if target_name is not None:
+                    cv_ref_by_var[target_name] = entry
+        elif fname == "curly_vector_key":
+            matched_ref: tuple[tuple[str, object], str] | None = None
+            for arg in call.args[:2]:
+                if isinstance(arg, ast.Name) and arg.id in cv_ref_by_var:
+                    matched_ref = cv_ref_by_var[arg.id]
+                    break
+            if matched_ref is None:
+                for kw_name in ("cv", "quiver"):
+                    kw_val = _keyword_value(call, kw_name)
+                    if isinstance(kw_val, ast.Name) and kw_val.id in cv_ref_by_var:
+                        matched_ref = cv_ref_by_var[kw_val.id]
+                        break
+            if matched_ref is None:
+                matched_ref = last_cv_ref
+            if matched_ref is not None:
+                expected_key, expected_repr = matched_ref
+                u_node = _keyword_value(call, "U")
+                if u_node is None:
+                    errors.append(
+                        f"docs guardrail: {label}:{call.lineno}: "
+                        f"curly_vector_key() omits U (expected U={expected_repr} "
+                        "to match curly_vector ref_magnitude)"
+                    )
+                elif _expr_key(u_node) != expected_key:
+                    errors.append(
+                        f"docs guardrail: {label}:{call.lineno}: "
+                        f"curly_vector_key() U={ast.unparse(u_node)} does not match "
+                        f"curly_vector ref_magnitude={expected_repr}"
+                    )
+        elif isinstance(call.func, ast.Attribute) and call.func.attr == "set_global":
+            axes_str = ast.unparse(call.func.value)
+            set_global_lines_by_axes.setdefault(axes_str, []).append(call.lineno)
+
+    if _is_geoaxes_snippet(tree):
+        for axes_str, sg_lines in set_global_lines_by_axes.items():
+            if axes_str in cv_lines_by_axes:
+                cv_line = cv_lines_by_axes[axes_str]
+                for sg_line in sg_lines:
+                    if sg_line > cv_line:
+                        errors.append(
+                            f"docs guardrail: {label}:{sg_line}: "
+                            f"{axes_str}.set_global() called after curly_vector() "
+                            f"(line {cv_line}); call set_global() before curly_vector()"
+                        )
+    return errors
+
+
+def scan_docs_guardrails(root: pathlib.Path) -> list[str]:
+    """Validate Python quickstart snippets and tutorial HTML markup across docs."""
+    errors: list[str] = []
+
+    app_js = root / "docs" / "app.js"
+    if app_js.is_file():
+        text = app_js.read_text(encoding="utf-8")
+        for label, _, code in extract_app_js_python_snippets(text, "docs/app.js"):
+            errors.extend(check_doc_python_snippet(code, label))
+
+    readme = root / "README.md"
+    if readme.is_file():
+        text = readme.read_text(encoding="utf-8")
+        for label, _, code in extract_markdown_python_snippets(text, "README.md"):
+            errors.extend(check_doc_python_snippet(code, label))
+
+    tutorials_dir = root / "docs" / "tutorials"
+    if tutorials_dir.is_dir():
+        for html_path in sorted(tutorials_dir.glob("*.html")):
+            rel = html_path.relative_to(root).as_posix()
+            text = html_path.read_text(encoding="utf-8")
+            for lineno, line in enumerate(text.splitlines(), 1):
+                if HTML_LEAKED_BLOCKQUOTE_RE.search(line):
+                    errors.append(
+                        f"docs guardrail: {rel}:{lineno}: "
+                        "leaked raw blockquote markup '<p>&gt;' (use <blockquote>)"
+                    )
+            for label, _, code in extract_tutorial_html_python_snippets(text, rel):
+                errors.extend(check_doc_python_snippet(code, label))
+
+    return errors
+
+
 def _strip_yaml_inline_comment(value: str) -> str:
     """Strip trailing unquoted YAML `# ...` comment and surrounding whitespace."""
     in_single = False
@@ -1126,6 +1420,7 @@ def run_all(root: pathlib.Path, base_ref: str | None = None) -> list[str]:
     errors.extend(scan_test_filename_issue_suffixes(root))
     errors.extend(scan_roadmap_stage_filenames(root))
     errors.extend(scan_pyproject_waivers(root, base_ref=base_ref))
+    errors.extend(scan_docs_guardrails(root))
     errors.extend(scan_workflow_job_timeouts(root))
     if base_ref:
         errors.extend(scan_pr_diff(root, base_ref))

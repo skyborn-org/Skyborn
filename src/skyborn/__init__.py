@@ -18,6 +18,9 @@ __version__ = "0.5.4"
 _SUBMODULE_EXPORTS = {
     "ROF",
     "calc",
+    "causality",
+    "cdo",
+    "gradients",
     "gridfill",
     "interp",
     "plot",
@@ -95,6 +98,9 @@ __all__ = sorted((*_SUBMODULE_EXPORTS, *_OBJECT_EXPORTS, "__version__"))
 if TYPE_CHECKING:
     from skyborn import ROF as ROF
     from skyborn import calc as calc
+    from skyborn import causality as causality
+    from skyborn import cdo as cdo
+    from skyborn import gradients as gradients
     from skyborn import gridfill as gridfill
     from skyborn import interp as interp
     from skyborn import plot as plot

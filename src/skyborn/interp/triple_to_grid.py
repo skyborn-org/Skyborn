@@ -2,11 +2,12 @@ import warnings
 
 import numpy as np
 import xarray as xr
-from dask.array.core import map_blocks
 from skybornbackend.interp.fortran import grid2triple as _grid2triple_backend
 from skybornbackend.interp.fortran import triple2grid as _triple2grid_backend
 from skybornbackend.interp.fortran.grid2triple import grid2triple as grid2triple_fort
 from skybornbackend.interp.fortran.triple2grid import triple2grid1
+
+from skyborn._optional import import_optional_dependency
 
 from .errors import ChunkError, CoordinateError, DimensionError
 
@@ -558,6 +559,12 @@ def triple_to_grid(
 
     # If input data is already chunked
     if raw_chunks is not None:
+        map_blocks = import_optional_dependency(
+            "dask.array.core",
+            extra="dask",
+            feature="dask-chunked triple_to_grid",
+        ).map_blocks
+
         if not is_input_xr:
             data = xr.DataArray(data)
 

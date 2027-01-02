@@ -120,10 +120,22 @@
       'tutpage.eyeMeta': 'SKYBORN-TUTORIALS · ERA5 · GPCP',
       'tutpage.title': 'Applied <span class="accent">climate workflows.</span>',
       'tutpage.lead': 'Curated scientific notebooks pairing Skyborn computational cores with skyborn.plot publication figures.',
+      'tutpage.readTutorial': 'READ INTERACTIVE TUTORIAL →',
       'chg.eye': 'RELEASE HISTORY',
       'chg.eyeMeta': 'CHANGELOG · V0.3.6 – V0.5.4',
       'chg.title': 'Version <span class="accent">changelog.</span>',
-      'chg.lead': 'Evolution from monolithic extensions to Pure-Python orchestration over three Pure-Rust crates.'
+      'chg.lead': 'Evolution from monolithic extensions to Pure-Python orchestration over three Pure-Rust crates.',
+      /* Page titles & ARIA */
+      'title.index': 'Skyborn v0.5.4 — Pure-Python Climate Science, Accelerated in Rust',
+      'title.tutorials': 'Tutorials & Gallery — Skyborn v0.5.4',
+      'aria.home': 'Skyborn home',
+      'aria.primaryNav': 'Primary navigation',
+      'aria.langSwitcher': 'Language switcher',
+      'aria.themeToggle': 'Toggle color theme',
+      'aria.themeTitle': 'Toggle theme',
+      'aria.sectionShortcuts': 'Section shortcuts',
+      'aria.scrollRuler': 'Page scroll ruler',
+      'aria.pageNavAside': 'Page navigation and scroll ruler'
     },
     zh: {
       'nav.menu': '菜单',
@@ -236,10 +248,22 @@
       'tutpage.eyeMeta': 'SKYBORN-TUTORIALS · ERA5 · GPCP',
       'tutpage.title': '实战 <span class="accent">气候分析工作流。</span>',
       'tutpage.lead': '结合真实再分析资料与 skyborn.plot 出版级绘图组件的可复现 Notebook 教程。',
+      'tutpage.readTutorial': '阅读交互式教程 →',
       'chg.eye': '版本演进历史',
       'chg.eyeMeta': '更新日志 · V0.3.6 – V0.5.4',
       'chg.title': '版本 <span class="accent">更新日志。</span>',
-      'chg.lead': '从单体扩展演进为纯 Python 编排 + 三大纯 Rust 计算内核。'
+      'chg.lead': '从单体扩展演进为纯 Python 编排 + 三大纯 Rust 计算内核。',
+      /* Page titles & ARIA */
+      'title.index': 'Skyborn v0.5.4 — 纯 Python 气候科学计算，纯 Rust 原生加速',
+      'title.tutorials': '科研教程与绘图示例 — Skyborn v0.5.4',
+      'aria.home': 'Skyborn 首页',
+      'aria.primaryNav': '主导航',
+      'aria.langSwitcher': '语言切换',
+      'aria.themeToggle': '切换配色主题',
+      'aria.themeTitle': '切换主题',
+      'aria.sectionShortcuts': '章节快捷导航',
+      'aria.scrollRuler': '页面滚动标尺',
+      'aria.pageNavAside': '页面导航与滚动标尺'
     }
   };
 
@@ -322,7 +346,7 @@
     },
     plot: {
       en: {
-        cmd: 'from skyborn.plot import curly_vector, curly_vector_key\ncv = curly_vector(ds, x="lon", y="lat", u="u", v="v",\n    ax=ax, transform=ccrs.PlateCarree(),\n    density=0.9, ref_magnitude=25.0, ref_length=0.1)\ncurly_vector_key(cv, ax=ax, label="25 m/s")',
+        cmd: 'from skyborn.plot import curly_vector, curly_vector_key\ncv = curly_vector(ds, x="lon", y="lat", u="u", v="v",\n    ax=ax, transform=ccrs.PlateCarree(),\n    density=0.9, ref_magnitude=25.0, ref_length=0.1)\ncurly_vector_key(cv, ax=ax, U=25.0, label="25 m/s")',
         out: '✓ Rust-traced curved streamline glyphs\n✓ Cross-panel ref_length_px scaling + Cartopy wrap',
         title: 'skyborn.plot · NCL Curly Vector',
         m1k: 'Contour Arrows', m1v: '24.80× faster',
@@ -332,7 +356,7 @@
         note: 'Backed by skyborn-plot (_plot_rs) · color_along_curve, avoid_overlap & Cartopy native'
       },
       zh: {
-        cmd: 'from skyborn.plot import curly_vector, curly_vector_key\ncv = curly_vector(ds, x="lon", y="lat", u="u", v="v",\n    ax=ax, transform=ccrs.PlateCarree(),\n    density=0.9, ref_magnitude=25.0, ref_length=0.1)\ncurly_vector_key(cv, ax=ax, label="25 m/s")',
+        cmd: 'from skyborn.plot import curly_vector, curly_vector_key\ncv = curly_vector(ds, x="lon", y="lat", u="u", v="v",\n    ax=ax, transform=ccrs.PlateCarree(),\n    density=0.9, ref_magnitude=25.0, ref_length=0.1)\ncurly_vector_key(cv, ax=ax, U=25.0, label="25 m/s")',
         out: '✓ Rust 批量流线积分与候选题点抽稀\n✓ 支持跨子图 ref_length_px 统一比例尺与 Cartopy',
         title: 'skyborn.plot · NCL 弯曲矢量',
         m1k: '等值线箭头核', m1v: '提速 24.80×',
@@ -416,10 +440,11 @@
         '',
         'fig = plt.figure(figsize=(10, 5.5))',
         'ax = fig.add_subplot(1, 1, 1, projection=ccrs.Robinson(central_longitude=180))',
+        'ax.set_global()',
         '',
         'cv = curly_vector(ds, x="lon", y="lat", u="u_div", v="v_div", ax=ax,',
         '    transform=ccrs.PlateCarree(), density=0.9, ref_magnitude=6.0, ref_length=0.1)',
-        'curly_vector_key(cv, ax=ax, label="6 m s$^{-1}$", loc="upper right")',
+        'curly_vector_key(cv, ax=ax, U=6.0, label="6 m s$^{-1}$", loc="upper right")',
         '',
         'cs = arrow_contour(ax, lon, lat, psi * 1e-6, levels=[-40, -20, 20, 40], transform=ccrs.PlateCarree())',
         'arrow_contour_clabel(cs, inline=True, fontsize=8)',
@@ -470,6 +495,8 @@
       footZh: '热力学诊断、斜压/正压增长率与 Liang 信息流因果检验全部由纯 Rust _backend_rs 加速，无需任何 Fortran 运行库。'
     }
   };
+
+  var defaultTitle = document.title;
 
   var state = {
     lang: 'en',
@@ -626,6 +653,8 @@
         '</div>' +
       '</div>';
 
+    syncStageLanguageMetadata();
+
     var btns = document.querySelectorAll('.stage-preset-btn[data-stage]');
     for (var i = 0; i < btns.length; i++) {
       var active = i === idx;
@@ -699,9 +728,165 @@
     }
   }
 
+  function hasZhPrimaryBody() {
+    return document.documentElement.getAttribute('data-zh-body') === 'true';
+  }
+
+  function setDynamicLang(el, langCode) {
+    if (!el || el.id === 'lang-en' || el.id === 'lang-zh') {
+      return;
+    }
+    el.setAttribute('lang', langCode);
+    el.setAttribute('data-dynamic-lang', 'true');
+  }
+
+  function clearDynamicLangs() {
+    var dynamicNodes = document.querySelectorAll('[data-dynamic-lang]');
+    for (var i = 0; i < dynamicNodes.length; i++) {
+      dynamicNodes[i].removeAttribute('lang');
+      dynamicNodes[i].removeAttribute('data-dynamic-lang');
+    }
+  }
+
+  function syncStageLanguageMetadata() {
+    var isZhPage = state.lang === 'zh' && hasZhPrimaryBody();
+    var stageCmds = document.querySelectorAll('#stage-split pre.stage-cmd');
+    for (var i = 0; i < stageCmds.length; i++) {
+      if (isZhPage) {
+        setDynamicLang(stageCmds[i], 'en');
+      } else if (stageCmds[i].hasAttribute('data-dynamic-lang')) {
+        stageCmds[i].removeAttribute('lang');
+        stageCmds[i].removeAttribute('data-dynamic-lang');
+      }
+    }
+  }
+
+  function syncLanguageMetadata() {
+    var isZh = state.lang === 'zh';
+    var zhBody = hasZhPrimaryBody();
+    var isZhPage = isZh && zhBody;
+    var dict = I18N[state.lang] || I18N.en;
+
+    document.documentElement.lang = isZhPage ? 'zh-CN' : 'en';
+
+    var titleKey = document.documentElement.getAttribute('data-title-key');
+    if (isZhPage) {
+      var zhTitle = (titleKey && dict[titleKey]) || document.documentElement.getAttribute('data-title-zh') || defaultTitle;
+      document.title = zhTitle;
+    } else {
+      var enTitle = (titleKey && I18N.en[titleKey]) || document.documentElement.getAttribute('data-title-en') || defaultTitle;
+      document.title = enTitle;
+    }
+
+    clearDynamicLangs();
+
+    if (isZh && !zhBody) {
+      var chromeSelectors = ['header.topbar', 'footer.site-footer', '#ruler-labels'];
+      for (var c = 0; c < chromeSelectors.length; c++) {
+        var chromeEl = document.querySelector(chromeSelectors[c]);
+        if (chromeEl) {
+          setDynamicLang(chromeEl, 'zh-CN');
+        }
+      }
+
+      var untranslatedChrome = document.querySelectorAll(
+        'header.topbar .github-cta:not([data-i18n]):not([data-zh]), footer.site-footer a:not([data-i18n]):not([data-zh])'
+      );
+      for (var u = 0; u < untranslatedChrome.length; u++) {
+        setDynamicLang(untranslatedChrome[u], 'en');
+      }
+
+      var introContainers = document.querySelectorAll('main .eyebrow-bar, main .section-head');
+      for (var k = 0; k < introContainers.length; k++) {
+        if (introContainers[k].querySelector('[data-i18n], [data-en][data-zh]')) {
+          setDynamicLang(introContainers[k], 'zh-CN');
+        }
+      }
+
+      var nbCopyBtns = document.querySelectorAll('main .nb-copy-btn[data-i18n]');
+      for (var b = 0; b < nbCopyBtns.length; b++) {
+        setDynamicLang(nbCopyBtns[b], 'zh-CN');
+      }
+    } else if (isZhPage) {
+      var englishContainers = document.querySelectorAll(
+        'main pre:not(.stage-out), #install-cmd, main .data-table tbody, main .spec-list, main .cell-link:not([data-i18n]):not([data-zh]), header.topbar .github-cta:not([data-i18n]):not([data-zh]), footer.site-footer a:not([data-i18n]):not([data-zh])'
+      );
+      for (var e = 0; e < englishContainers.length; e++) {
+        setDynamicLang(englishContainers[e], 'en');
+      }
+
+      var mainSections = document.querySelectorAll('main section');
+      for (var s = 0; s < mainSections.length; s++) {
+        if (!mainSections[s].querySelector('[data-i18n], [data-en][data-zh]')) {
+          setDynamicLang(mainSections[s], 'en');
+        }
+      }
+    }
+
+    syncStageLanguageMetadata();
+
+    var enBtn = document.getElementById('lang-en');
+    var zhBtn = document.getElementById('lang-zh');
+    if (enBtn && zhBtn) {
+      enBtn.classList.toggle('is-active', !isZh);
+      zhBtn.classList.toggle('is-active', isZh);
+      enBtn.setAttribute('aria-pressed', !isZh ? 'true' : 'false');
+      zhBtn.setAttribute('aria-pressed', isZh ? 'true' : 'false');
+    }
+
+    var navToggle = document.getElementById('nav-toggle');
+    if (navToggle && dict['nav.menu']) {
+      navToggle.setAttribute('aria-label', dict['nav.menu']);
+    }
+
+    var brandLink = document.querySelector('header.topbar .brand-cell');
+    if (brandLink && dict['aria.home']) {
+      brandLink.setAttribute('aria-label', dict['aria.home']);
+    }
+
+    var primaryNav = document.querySelector('header.topbar .topbar-nav');
+    if (primaryNav && dict['aria.primaryNav']) {
+      primaryNav.setAttribute('aria-label', dict['aria.primaryNav']);
+    }
+
+    var langGroup = document.querySelector('header.topbar .seg-group');
+    if (langGroup && dict['aria.langSwitcher']) {
+      langGroup.setAttribute('aria-label', dict['aria.langSwitcher']);
+    }
+
+    var themeToggle = document.getElementById('theme-toggle');
+    if (themeToggle) {
+      if (dict['aria.themeToggle']) {
+        themeToggle.setAttribute('aria-label', dict['aria.themeToggle']);
+      }
+      if (dict['aria.themeTitle']) {
+        themeToggle.setAttribute('title', dict['aria.themeTitle']);
+      }
+    }
+
+    var rulerLabels = document.getElementById('ruler-labels');
+    if (rulerLabels && dict['aria.sectionShortcuts']) {
+      rulerLabels.setAttribute('aria-label', dict['aria.sectionShortcuts']);
+    }
+
+    var scrollRuler = document.getElementById('scroll-ruler');
+    if (scrollRuler) {
+      var rulerLabel = isZhPage ? dict['aria.scrollRuler'] : I18N.en['aria.scrollRuler'];
+      if (rulerLabel) {
+        scrollRuler.setAttribute('aria-label', rulerLabel);
+      }
+      var rulerAside = scrollRuler.closest('aside');
+      if (rulerAside) {
+        var asideLabel = isZhPage ? dict['aria.pageNavAside'] : I18N.en['aria.pageNavAside'];
+        if (asideLabel) {
+          rulerAside.setAttribute('aria-label', asideLabel);
+        }
+      }
+    }
+  }
+
   function applyLanguage(lang) {
     state.lang = lang === 'zh' ? 'zh' : 'en';
-    document.documentElement.lang = state.lang === 'zh' ? 'zh-CN' : 'en';
     try {
       localStorage.setItem('skyborn-lang', state.lang);
     } catch (e) {}
@@ -722,23 +907,12 @@
         : zhNodes[j].getAttribute('data-en');
     }
 
-    var enBtn = document.getElementById('lang-en');
-    var zhBtn = document.getElementById('lang-zh');
-    if (enBtn && zhBtn) {
-      enBtn.classList.toggle('is-active', state.lang === 'en');
-      zhBtn.classList.toggle('is-active', state.lang === 'zh');
-    }
-
-    var navToggle = document.getElementById('nav-toggle');
-    if (navToggle && dict['nav.menu']) {
-      navToggle.setAttribute('aria-label', dict['nav.menu']);
-    }
-
     renderMarquee();
     renderStage(state.stageIdx, false);
     setStagePaused(state.stagePaused);
     renderCodeTab(state.tab);
     updateRulerLabelsLanguage();
+    syncLanguageMetadata();
   }
 
   function copyWithFeedback(btn, text) {

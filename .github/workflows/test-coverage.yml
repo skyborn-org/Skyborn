@@ -46,7 +46,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip hatchling
-          pip install -e .
+          pip install -e ".[all]"
           pip install -r requirements/dev.txt
           pip install pytest-xdist coverage[toml]
 

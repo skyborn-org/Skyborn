@@ -55,7 +55,7 @@ def calculate_uncertainty(
 
     q_low = (alpha * 100.0) / 2.0
     q_high = 100.0 - q_low
-    return np.percentile(trends, [q_low, q_high])
+    return np.asarray(np.percentile(trends, [q_low, q_high]))
 
 
 def all_trends(
