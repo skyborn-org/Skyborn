@@ -319,7 +319,7 @@ def trop_wmo(
     -----
     - This function is optimized for **isobaric data** (constant pressure levels).
     - For model level data, first interpolate to pressure levels.
-    - Requires compiled Fortran extensions. Install with: pip install skyborn[fortran]
+    - Compiled kernels ship with ``skyborn-backend`` (installed automatically with ``skyborn``).
     - The underlying algorithm follows the WMO (1957) tropopause definition.
     """
     if is_xarray_dataarray(temperature):

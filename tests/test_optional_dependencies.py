@@ -104,8 +104,11 @@ def test_pyproject_core_and_optional_dependencies():
     assert extras["dask"] == ["dask"]
     assert extras["regrid"] == ["scikit-learn"]
     assert set(extras["all"]) == {"metpy", "statsmodels", "dask", "scikit-learn"}
-    for preserved in ("cdo", "grib", "dev", "docs"):
+    for preserved in ("cdo", "grib", "dev"):
         assert preserved in extras
+    assert "docs" not in extras
+    for extra_deps in extras.values():
+        assert not any("sphinx" in dep.lower() for dep in extra_deps)
 
 
 def test_conda_recipe_excludes_unused_and_optional_run_deps():
@@ -295,3 +298,88 @@ def test_triple_to_grid_eager_works_and_chunked_requires_dask_extra():
 
         with pytest.raises(ImportError, match=r'pip install "skyborn\[dask\]"'):
             triple_to_grid(chunked_da, x_in, y_in, x_out, y_out)
+
+
+def test_packaging_manifests_and_workflows_match_pyproject():
+    import skyborn
+
+    assert not (REPO_ROOT / "requirements" / "docs.txt").exists()
+
+    coverage_wf = (REPO_ROOT / ".github" / "workflows" / "test-coverage.yml").read_text(
+        "utf-8"
+    )
+    assert 'pip install -e ".[dev]"' in coverage_wf
+    assert "requirements/dev.txt" not in coverage_wf
+
+    env_text = (REPO_ROOT / "environment.yml").read_text("utf-8")
+    for required in (
+        "pandas",
+        "scipy",
+        "skyborn-plot",
+        "skyborn-spharm",
+        "skyborn-backend",
+    ):
+        assert required in env_text
+    for forbidden in (
+        "sphinx",
+        "myst-parser",
+        "nbsphinx",
+        "libblas",
+        "liblapack",
+        "pkg-config",
+    ):
+        assert forbidden not in env_text.lower()
+
+    recipe_text = (REPO_ROOT / "recipe" / "meta.yaml").read_text("utf-8")
+    assert f'set version = "{skyborn.__version__}"' in recipe_text
+    assert "skyborn-org/Skyborn" in recipe_text
+    assert "QianyeSu/Skyborn" not in recipe_text
+    assert "noarch: python" in recipe_text
+    assert "hatchling" in recipe_text
+    for required in ("skyborn-plot", "skyborn-spharm", "skyborn-backend"):
+        assert required in recipe_text
+    for forbidden in (
+        "compiler('c')",
+        "compiler('fortran')",
+        "cython",
+        "meson",
+        "ninja",
+        "_spherepack",
+        "tropopause_height",
+    ):
+        assert forbidden not in recipe_text.lower()
+
+
+def test_no_stale_fortran_extra_in_source_and_docs_extras_parity():
+    pyproject = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text("utf-8"))
+    extras = pyproject["project"]["optional-dependencies"]
+    user_extras = [name for name in extras if name != "dev"]
+    assert user_extras == ["meteo", "causality", "dask", "regrid", "all", "cdo", "grib"]
+
+    for py_file in (REPO_ROOT / "src" / "skyborn").rglob("*.py"):
+        text = py_file.read_text("utf-8")
+        assert "skyborn[fortran]" not in text.lower(), f"Stale extra in {py_file}"
+
+    trop_doc = (
+        REPO_ROOT / "src" / "skyborn" / "calc" / "troposphere" / "core.py"
+    ).read_text("utf-8")
+    assert "skyborn-backend" in trop_doc
+
+    readme_text = (REPO_ROOT / "README.md").read_text("utf-8")
+    index_text = (REPO_ROOT / "docs" / "index.html").read_text("utf-8")
+    app_js_text = (REPO_ROOT / "docs" / "app.js").read_text("utf-8")
+    en_idx = app_js_text.index("en: {")
+    zh_idx = app_js_text.index("zh: {")
+    en_section = app_js_text[en_idx:zh_idx]
+    zh_section = app_js_text[zh_idx:]
+
+    for extra in user_extras:
+        token = f"skyborn[{extra}]"
+        assert token in readme_text, f"Missing {token} in README.md"
+        assert token in index_text, f"Missing {token} in docs/index.html"
+        assert token in en_section, f"Missing {token} in EN docs/app.js"
+        assert token in zh_section, f"Missing {token} in ZH docs/app.js"
+
+    api_html = (REPO_ROOT / "docs" / "api.html").read_text("utf-8")
+    for extra in ("meteo", "causality", "dask", "regrid", "cdo"):
+        assert f"skyborn[{extra}]" in api_html, f"Missing skyborn[{extra}] in api.html"

@@ -13,6 +13,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import ast
 import difflib
 import html
 import importlib
@@ -22,6 +23,7 @@ import json
 import pathlib
 import re
 import sys
+import textwrap
 import types
 from dataclasses import dataclass
 from typing import Any, ForwardRef, Union, get_args, get_origin
@@ -812,6 +814,102 @@ def _resolve_symbol(module_name: str, qualname: str) -> Any:
     return obj
 
 
+def _extract_extras_from_ast(
+    tree: ast.AST,
+) -> tuple[list[str], set[str]]:
+    """Return ``(extras, called_names)`` discovered in an AST subtree."""
+    extras: list[str] = []
+    called_names: set[str] = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        func_name: str | None = None
+        if isinstance(func, ast.Name):
+            func_name = func.id
+        elif isinstance(func, ast.Attribute):
+            func_name = func.attr
+        if func_name is None:
+            continue
+        called_names.add(func_name)
+        if func_name == "import_optional_dependency":
+            for kw in node.keywords:
+                if (
+                    kw.arg == "extra"
+                    and isinstance(kw.value, ast.Constant)
+                    and isinstance(kw.value.value, str)
+                ):
+                    extras.append(kw.value.value)
+    return extras, called_names
+
+
+def _detect_optional_extras(obj: Any) -> tuple[str, ...]:
+    """Detect Skyborn optional extra names required by ``obj`` via AST inspection.
+
+    Inspects ``obj``'s source and transitively follows direct calls to
+    functions defined in the same module (e.g. ``_get_metpy_calc``,
+    ``_mann_kendall_dask``, ``nearest_neighbor_indices``) to collect any
+    ``extra=...`` arguments passed to ``import_optional_dependency``.
+    """
+    module = inspect.getmodule(obj)
+    found: list[str] = []
+    visited: set[int] = set()
+    queue: list[Any] = [obj]
+
+    while queue:
+        current = queue.pop(0)
+        obj_id = id(current)
+        if obj_id in visited:
+            continue
+        visited.add(obj_id)
+
+        try:
+            src = textwrap.dedent(inspect.getsource(current))
+            tree = ast.parse(src)
+        except (OSError, TypeError, IndentationError, SyntaxError):
+            continue
+
+        extras, called_names = _extract_extras_from_ast(tree)
+        for extra in extras:
+            if extra not in found:
+                found.append(extra)
+
+        if module is None:
+            continue
+        for name in sorted(called_names):
+            candidate = getattr(module, name, None)
+            if (
+                candidate is not None
+                and inspect.isfunction(candidate)
+                and inspect.getmodule(candidate) is module
+                and id(candidate) not in visited
+            ):
+                queue.append(candidate)
+
+    return tuple(found)
+
+
+def _render_optional_extra_html(extras: tuple[str, ...]) -> tuple[str, str]:
+    """Return ``(pill_html, callout_html)`` for optional-dependency extras."""
+    if not extras:
+        return "", ""
+    pills = "".join(
+        f'<span class="api-param-pill api-extra-pill">'
+        f"EXTRA: [{html.escape(extra)}]</span>"
+        for extra in extras
+    )
+    commands = " or ".join(
+        f"<code>pip install &quot;skyborn[{html.escape(extra)}]&quot;</code>"
+        for extra in extras
+    )
+    callout = (
+        '<div class="api-returns api-optional-extra">'
+        "<strong>Optional Extra</strong>"
+        f"Install optional dependency with {commands}.</div>"
+    )
+    return pills, callout
+
+
 def _get_effective_docstring(obj: Any) -> ParsedDocstring:
     """Parse docstring from obj, falling back to cls.__init__ for classes."""
     raw_doc = inspect.getdoc(obj) or ""
@@ -921,6 +1019,13 @@ def _render_entry_html(entry_spec: dict[str, Any]) -> str:
     n_params = len(param_rows)
     pill_label = f"{n_params} PARAM" if n_params == 1 else f"{n_params} PARAMS"
 
+    manifest_extras = entry_spec.get("optional_extras")
+    if isinstance(manifest_extras, list):
+        optional_extras = tuple(str(e) for e in manifest_extras)
+    else:
+        optional_extras = _detect_optional_extras(obj)
+    extra_pills_html, extra_callout_html = _render_optional_extra_html(optional_extras)
+
     rows_html = "".join(
         "<tr>"
         f'<td class="param-name"><code>{html.escape(row.name)}</code></td>'
@@ -945,6 +1050,8 @@ def _render_entry_html(entry_spec: dict[str, Any]) -> str:
         f'    <pre class="api-sig"><code>{sig_block}</code></pre>',
         f'    <p class="api-entry__desc">{summary_html}</p>',
     ]
+    if extra_callout_html:
+        body_parts.append(f"    {extra_callout_html}")
     if table_html:
         body_parts.append(f"    {table_html}")
     if returns_html:
@@ -960,6 +1067,7 @@ def _render_entry_html(entry_spec: dict[str, Any]) -> str:
         f"{html.escape(_make_sig_preview(sig_preview))}</span>\n"
         "    </div>\n"
         f'    <span class="api-entry__meta">'
+        f"{extra_pills_html}"
         f'<span class="api-param-pill">{pill_label}</span>'
         '<span class="api-entry__chev" aria-hidden="true">▸</span></span>\n'
         "  </summary>\n"

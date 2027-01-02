@@ -148,3 +148,84 @@ def test_missing_docs_directory_fails(
 
     assert exit_code == 1
     assert "Docs directory does not exist" in captured.err
+
+
+def _create_valid_parity_repo(root: Path) -> Path:
+    docs_dir = _create_valid_docs_tree(root)
+    (root / "pyproject.toml").write_text(
+        "[project]\n"
+        'name = "skyborn"\n'
+        "[project.optional-dependencies]\n"
+        'meteo = ["metpy"]\n'
+        'cdo = ["skyborn-cdo"]\n'
+        'dev = ["pytest"]\n',
+        encoding="utf-8",
+    )
+    (root / "README.md").write_text(
+        'pip install "skyborn[meteo]"\npip install "skyborn[cdo]"\n',
+        encoding="utf-8",
+    )
+    (docs_dir / "index.html").write_text(
+        "<html><body><code>skyborn[meteo]</code>"
+        "<code>skyborn[cdo]</code></body></html>\n",
+        encoding="utf-8",
+    )
+    (docs_dir / "app.js").write_text(
+        "var I18N = {\n"
+        "  en: {\n"
+        "    'eco.c6Desc': 'skyborn[meteo] and skyborn[cdo]'\n"
+        "  },\n"
+        "  zh: {\n"
+        "    'eco.c6Desc': 'skyborn[meteo] 与 skyborn[cdo]'\n"
+        "  }\n"
+        "};\n",
+        encoding="utf-8",
+    )
+    return docs_dir
+
+
+def test_optional_extras_parity_passes_when_aligned(tmp_path: Path) -> None:
+    docs_dir = _create_valid_parity_repo(tmp_path)
+    errors, _ = docs_checker.validate_docs(docs_dir)
+    assert errors == []
+
+
+def test_optional_extras_parity_catches_missing_zh_extra(tmp_path: Path) -> None:
+    docs_dir = _create_valid_parity_repo(tmp_path)
+    (docs_dir / "app.js").write_text(
+        "var I18N = {\n"
+        "  en: {\n"
+        "    'eco.c6Desc': 'skyborn[meteo] and skyborn[cdo]'\n"
+        "  },\n"
+        "  zh: {\n"
+        "    'eco.c6Desc': 'skyborn[cdo]'\n"
+        "  }\n"
+        "};\n",
+        encoding="utf-8",
+    )
+    errors, _ = docs_checker.validate_docs(docs_dir)
+    assert any("skyborn[meteo]" in err and "ZH" in err for err in errors), errors
+
+
+def test_optional_extras_parity_catches_sphinx_extra_and_fortran_hint(
+    tmp_path: Path,
+) -> None:
+    docs_dir = _create_valid_parity_repo(tmp_path)
+    (tmp_path / "pyproject.toml").write_text(
+        "[project]\n"
+        'name = "skyborn"\n'
+        "[project.optional-dependencies]\n"
+        'meteo = ["metpy"]\n'
+        'cdo = ["skyborn-cdo"]\n'
+        'docs = ["sphinx>=5.3.0"]\n',
+        encoding="utf-8",
+    )
+    src_file = tmp_path / "src" / "skyborn" / "sample.py"
+    src_file.parent.mkdir(parents=True, exist_ok=True)
+    src_file.write_text(
+        '"""Install with pip install skyborn[fortran]."""\n', encoding="utf-8"
+    )
+
+    errors, _ = docs_checker.validate_docs(docs_dir)
+    assert any("Obsolete Sphinx 'docs' extra" in err for err in errors), errors
+    assert any("skyborn[fortran]" in err for err in errors), errors
