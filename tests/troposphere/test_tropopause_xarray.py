@@ -5,6 +5,7 @@ This test suite provides 100% code coverage for the tropopause_xarray module,
 testing all functions, methods, and edge cases.
 """
 
+import logging
 from unittest.mock import MagicMock, patch
 
 import numpy as np
@@ -190,6 +191,32 @@ class TestDetectAtmosphericDimensions:
             # These may or may not be detected as time dimensions depending on implementation
             # Just ensure the function doesn't crash
             assert levdim == 1  # level should always be detected
+
+    def test_collision_dimension_names_and_time_classification(self):
+        """Test year/yr/day classify as time and exp/expver/step/horizon do not collide."""
+        for time_name in ("year", "yr", "day"):
+            temp = xr.DataArray(
+                np.random.rand(2, 5, 10, 15), dims=[time_name, "level", "lat", "lon"]
+            )
+            assert _detect_atmospheric_dimensions(temp) == (3, 2, 1, 0)
+
+        for extra_dim in ("exp", "expver", "step", "horizon"):
+            temp_before = xr.DataArray(
+                np.random.rand(2, 5, 10, 15), dims=[extra_dim, "level", "lat", "lon"]
+            )
+            assert _detect_atmospheric_dimensions(temp_before) == (3, 2, 1, None)
+
+            temp_after = xr.DataArray(
+                np.random.rand(5, 10, 15, 2), dims=["level", "lat", "lon", extra_dim]
+            )
+            assert _detect_atmospheric_dimensions(temp_after) == (2, 1, 0, None)
+
+        # Token-delimited names work without matching bare single-letter substrings
+        temp_tokens = xr.DataArray(
+            np.random.rand(2, 5, 10, 15),
+            dims=["valid_time", "pressure_level_0", "lat_0", "lon_0"],
+        )
+        assert _detect_atmospheric_dimensions(temp_tokens) == (3, 2, 1, 0)
 
 
 class TestTropWmoInputValidation:
@@ -904,8 +931,8 @@ if pd is not None:
 class TestTropWmoConsoleOutput:
     """Test console output and messaging."""
 
-    def test_pressure_generation_message(self, capsys):
-        """Test that pressure generation message is printed."""
+    def test_pressure_generation_message(self, caplog, capsys):
+        """Test that pressure generation message is logged."""
         temp_da = xr.DataArray(
             [220, 240, 260, 280],
             dims=["level"],
@@ -921,11 +948,14 @@ class TestTropWmoConsoleOutput:
                 "success": True,
             }
 
-            trop_wmo(temp_da)
+            with caplog.at_level(
+                logging.INFO, logger="skyborn.calc.troposphere.xarray"
+            ):
+                trop_wmo(temp_da)
 
-            captured = capsys.readouterr()
-            assert "Generated pressure from level coordinate" in captured.out
-            assert "with 4 levels" in captured.out
+            assert "Generated pressure from level coordinate" in caplog.text
+            assert "with 4 levels" in caplog.text
+            assert capsys.readouterr().out == ""
 
 
 class TestTropWmoAdditionalXarrayCoverage:
@@ -1064,7 +1094,7 @@ class TestTropWmoAdditionalXarrayCoverage:
 
             mock_trop.assert_called_once()
 
-    def test_current_paths_and_remaining_branches(self, monkeypatch, capsys):
+    def test_current_paths_and_remaining_branches(self, monkeypatch, caplog, capsys):
         """Merge the stable xarray wrapper coverage paths back into the main file."""
         monkeypatch.setattr(
             tropopause_xarray_module.core,
@@ -1100,9 +1130,11 @@ class TestTropWmoAdditionalXarrayCoverage:
             coords={"level": [100.0, 300.0, 700.0]},
             attrs={"units": "K"},
         )
-        profile_result = trop_wmo(profile)
+        with caplog.at_level(logging.INFO, logger="skyborn.calc.troposphere.xarray"):
+            profile_result = trop_wmo(profile)
         assert float(profile_result.pressure) == 200.0
-        assert "Generated pressure from level coordinate" in capsys.readouterr().out
+        assert "Generated pressure from level coordinate" in caplog.text
+        assert capsys.readouterr().out == ""
 
         field = xr.DataArray(
             np.arange(24, dtype=np.float32).reshape(3, 2, 4),
@@ -1174,3 +1206,44 @@ class TestTropWmoAdditionalXarrayCoverage:
         np.testing.assert_array_equal(
             captured["temperature"][:, 0, 0], np.array([6.0, 0.0], dtype=np.float32)
         )
+
+    def test_unmocked_year_dim_and_pressure_unit_validation(self):
+        """End-to-end xarray trop_wmo with 'year' dim and pressure_unit aliases."""
+        levels_hpa = np.array(
+            [10.0, 20.0, 50.0, 100.0, 200.0, 300.0, 500.0, 700.0, 850.0, 1000.0],
+            dtype=np.float64,
+        )
+        profile = np.array(
+            [225.0, 220.0, 212.0, 205.0, 218.0, 232.0, 255.0, 272.0, 282.0, 290.0],
+            dtype=np.float64,
+        )
+        temp_4d = xr.DataArray(
+            np.broadcast_to(
+                profile[None, :, None, None], (2, len(levels_hpa), 3, 4)
+            ).copy(),
+            dims=("year", "level", "lat", "lon"),
+            coords={
+                "year": [2020, 2021],
+                "level": levels_hpa,
+                "lat": [-30.0, 0.0, 30.0],
+                "lon": [0.0, 90.0, 180.0, 270.0],
+            },
+        )
+
+        res_hpa = trop_wmo(temp_4d, pressure_unit="hPa")
+        res_mb = trop_wmo(temp_4d, pressure_unit="mb")
+        res_space = trop_wmo(temp_4d, pressure_unit="hPa ")
+
+        assert res_hpa.pressure.dims == ("year", "lat", "lon")
+        assert np.all(res_hpa.success.values)
+        np.testing.assert_allclose(res_mb.pressure.values, res_hpa.pressure.values)
+        np.testing.assert_allclose(res_space.pressure.values, res_hpa.pressure.values)
+
+        temp_pa = temp_4d.assign_coords(level=levels_hpa * 100.0)
+        res_pa = trop_wmo(temp_pa, pressure_unit="Pa")
+        np.testing.assert_allclose(
+            res_pa.pressure.values, res_hpa.pressure.values, rtol=1e-6
+        )
+
+        with pytest.raises(ValueError, match="Unsupported pressure_unit"):
+            trop_wmo(temp_4d, pressure_unit="kPa")
