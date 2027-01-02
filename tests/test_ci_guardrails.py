@@ -233,3 +233,87 @@ def test_workflow_supply_chain_guard_rejects_unpinned_and_piped_downloads(
     assert any(":9:" in err and "curl/wget" in err for err in errors)
     assert any(":10:" in err and "curl/wget" in err for err in errors)
     assert any(":12:" in err and "gh release download" in err for err in errors)
+
+
+def test_workflow_checkout_persist_credentials_accepts_false():
+    wf = (
+        "name: CI\n"
+        "jobs:\n"
+        "  build:\n"
+        "    runs-on: ubuntu-latest\n"
+        "    timeout-minutes: 15\n"
+        "    steps:\n"
+        "      - name: Checkout repository\n"
+        "        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7\n"
+        "        with:\n"
+        "          fetch-depth: 0\n"
+        "          persist-credentials: false # do not write token to .git/config\n"
+        "      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7\n"
+        "        with:\n"
+        '          persist-credentials: "false"\n'
+        "      - name: With before uses\n"
+        "        with:\n"
+        "          persist-credentials: false\n"
+        "        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7\n"
+        "      - run: |\n"
+        "          - uses: actions/checkout@v7\n"
+    )
+    assert (
+        _GUARDRAILS.check_workflow_checkout_persist_credentials_source(
+            wf, ".github/workflows/ci.yml"
+        )
+        == []
+    )
+
+
+def test_workflow_checkout_persist_credentials_rejects_missing_and_true(
+    tmp_path: pathlib.Path,
+):
+    wf_dir = tmp_path / ".github" / "workflows"
+    wf_dir.mkdir(parents=True)
+    (wf_dir / "bad.yml").write_text(
+        "name: Bad\n"
+        "jobs:\n"
+        "  check:\n"
+        "    runs-on: ubuntu-latest\n"
+        "    timeout-minutes: 10\n"
+        "    steps:\n"
+        "      - name: Missing with block\n"
+        "        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7\n"
+        "      - name: Missing persist-credentials\n"
+        "        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7\n"
+        "        with:\n"
+        "          fetch-depth: 0\n"
+        "      - name: Explicitly true\n"
+        "        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7\n"
+        "        with:\n"
+        "          persist-credentials: true\n"
+        "      - name: Wrong section\n"
+        "        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7\n"
+        "        env:\n"
+        "          persist-credentials: false\n",
+        encoding="utf-8",
+    )
+    errors = _GUARDRAILS.scan_workflow_checkout_persist_credentials(tmp_path)
+    assert len(errors) == 4, errors
+    assert any(
+        ".github/workflows/bad.yml:8:" in err and "persist-credentials: false" in err
+        for err in errors
+    )
+    assert any(
+        ".github/workflows/bad.yml:10:" in err and "persist-credentials: false" in err
+        for err in errors
+    )
+    assert any(
+        ".github/workflows/bad.yml:16:" in err and "persist-credentials='true'" in err
+        for err in errors
+    )
+    assert any(
+        ".github/workflows/bad.yml:18:" in err and "persist-credentials: false" in err
+        for err in errors
+    )
+
+
+def test_repo_workflows_pass_checkout_persist_credentials_guardrail():
+    repo_root = pathlib.Path(__file__).resolve().parents[1]
+    assert _GUARDRAILS.scan_workflow_checkout_persist_credentials(repo_root) == []
