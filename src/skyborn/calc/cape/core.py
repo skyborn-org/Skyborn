@@ -39,8 +39,13 @@ from skyborn.calc._convective_helpers import (
     _as_grid_float_array,
     _as_numpy,
     _broadcast_vertical_coord,
+    _flatten_grid_nd,
     _pack_if_noncontiguous,
     _select_xarray_template,
+    _unflatten_profile_nd,
+    _unflatten_surface_nd,
+    _validate_convective_xarray_inputs,
+    _wrap_xarray_nd,
     _wrap_xarray_result,
 )
 
@@ -164,16 +169,10 @@ def _wrap_xarray_3d(
     *,
     attrs: dict[str, str] | None = None,
 ) -> xr.DataArray:
-    """Preserve xarray metadata for a 3D parcel-profile field."""
-    dims = list(template.dims)
-    coords = {}
-    for dim in dims:
-        if dim in template.coords:
-            coords[dim] = template.coords[dim]
-    return xr.DataArray(
+    """Preserve xarray metadata for a 3D+ parcel-profile field."""
+    return _wrap_xarray_nd(
+        template,
         values,
-        dims=dims,
-        coords=coords,
         attrs=attrs or {"units": "degree_Celsius", "long_name": "parcel temperature"},
     )
 
@@ -203,31 +202,59 @@ def _dispatch_cape_tuple(
         )
         extra = (depth_val,)
 
-    p = _as_numpy(p_in)
-    t = _as_numpy(t_in)
-    td = _as_numpy(td_in)
-    t_ndim = np.ndim(t)
+    is_xarray = _validate_convective_xarray_inputs(
+        profile_fn.__name__,
+        {"pressure": pressure, "temperature": temperature, "dewpoint": dewpoint},
+        allow_1d_numpy_coords=("pressure",),
+    )
+    p = np.asarray(_as_numpy(p_in))
+    t = np.asarray(_as_numpy(t_in))
+    td = np.asarray(_as_numpy(td_in))
 
-    if t_ndim == 1:
+    if t.ndim == 1:
         out = profile_fn(p, t, td, *extra)
         return _attach_tuple_units(out, units, raw_tail=raw_tail) if any_pint else out
 
-    if t_ndim == 3:
-        out = grid_fn(p, t, td, *extra)
-        template = _select_xarray_template(temperature, pressure, dewpoint)
-        if template is not None:
-            head_len = len(out) - raw_tail
-            wrapper = _wrap_xarray_3d if wrap_3d else _wrap_xarray_result
-            wrapped = tuple(
-                wrapper(template, arr, attrs=item_attrs)
-                for arr, item_attrs in zip(out[:head_len], attrs)
-            )
-            out = wrapped + out[head_len:] if raw_tail else wrapped
+    if t.ndim >= 3:
+        if td.shape != t.shape:
+            raise ValueError("pressure, temperature, and dewpoint must share a shape")
+        if p.ndim == 1:
+            lead_shape, core_shape, (t3, td3) = _flatten_grid_nd(t, td)
+            p3 = p
+        elif p.shape == t.shape:
+            lead_shape, core_shape, (p3, t3, td3) = _flatten_grid_nd(p, t, td)
+        else:
+            raise ValueError("pressure, temperature, and dewpoint must share a shape")
+        raw_out = grid_fn(p3, t3, td3, *extra)
+        if lead_shape:
+            if wrap_3d:
+                out = tuple(
+                    _unflatten_profile_nd(arr, lead_shape, core_shape)
+                    for arr in raw_out
+                )
+            else:
+                spatial_shape = (core_shape[1], core_shape[2])
+                out = tuple(
+                    _unflatten_surface_nd(arr, lead_shape, spatial_shape)
+                    for arr in raw_out
+                )
+        else:
+            out = raw_out
+        if is_xarray:
+            template = _select_xarray_template(temperature, pressure, dewpoint)
+            if template is not None:
+                head_len = len(out) - raw_tail
+                wrapper = _wrap_xarray_3d if wrap_3d else _wrap_xarray_result
+                wrapped = tuple(
+                    wrapper(template, arr, attrs=item_attrs)
+                    for arr, item_attrs in zip(out[:head_len], attrs)
+                )
+                out = wrapped + out[head_len:] if raw_tail else wrapped
         return _attach_tuple_units(out, units, raw_tail=raw_tail) if any_pint else out
 
-    if np.ndim(p) not in (1, 3):
-        raise ValueError(f"pressure must be 1D or 3D, got shape {np.shape(p)}")
-    raise ValueError(f"temperature must be 1D or 3D, got shape {np.shape(t)}")
+    if p.ndim not in (1,) and p.ndim < 3:
+        raise ValueError(f"pressure must be 1D or 3D+, got shape {np.shape(p)}")
+    raise ValueError(f"temperature must be 1D or 3D+, got shape {np.shape(t)}")
 
 
 def cape_profile(
@@ -330,33 +357,49 @@ def calculate_parcel_profile(
 ):
     """Compute the surface-based parcel temperature profile.
 
-    For 1D input returns a 1D array (Celsius); for 3D input returns a
-    3D array (level, lat, lon), wrapped as ``xr.DataArray`` when given
-    xarray input. Accepts a 1D (level,) ``pressure`` coordinate with 3D
+    For 1D input returns a 1D array (Celsius); for 3D+ input ``(..., level, lat, lon)``
+    returns an array of matching shape, wrapped as ``xr.DataArray`` when given
+    xarray input. Accepts a 1D (level,) ``pressure`` coordinate with 3D+
     ``temperature`` and ``dewpoint``.
     """
     p_in, t_in, td_in, any_pint = _normalize_cape_inputs(
         pressure, temperature, dewpoint
     )
-    p = _as_numpy(p_in)
-    t = _as_numpy(t_in)
-    td = _as_numpy(td_in)
-    t_ndim = np.ndim(t)
+    is_xarray = _validate_convective_xarray_inputs(
+        "calculate_parcel_profile",
+        {"pressure": pressure, "temperature": temperature, "dewpoint": dewpoint},
+        allow_1d_numpy_coords=("pressure",),
+    )
+    p = np.asarray(_as_numpy(p_in))
+    t = np.asarray(_as_numpy(t_in))
+    td = np.asarray(_as_numpy(td_in))
 
-    if t_ndim == 1:
+    if t.ndim == 1:
         out = parcel_profile(p, t, td)
         return attach_pint_units(out, "degC") if any_pint else out
 
-    if t_ndim == 3:
-        out = parcel_profile_grid(p, t, td)
-        template = _select_xarray_template(temperature, pressure, dewpoint)
-        if template is not None:
-            out = _wrap_xarray_3d(template, out)
+    if t.ndim >= 3:
+        if td.shape != t.shape:
+            raise ValueError("pressure, temperature, and dewpoint must share a shape")
+        if p.ndim == 1:
+            lead_shape, core_shape, (t3, td3) = _flatten_grid_nd(t, td)
+            p3 = p
+        elif p.shape == t.shape:
+            lead_shape, core_shape, (p3, t3, td3) = _flatten_grid_nd(p, t, td)
+        else:
+            raise ValueError("pressure, temperature, and dewpoint must share a shape")
+        out = _unflatten_profile_nd(
+            parcel_profile_grid(p3, t3, td3), lead_shape, core_shape
+        )
+        if is_xarray:
+            template = _select_xarray_template(temperature, pressure, dewpoint)
+            if template is not None:
+                out = _wrap_xarray_3d(template, out)
         return attach_pint_units(out, "degC") if any_pint else out
 
-    if np.ndim(p) not in (1, 3):
-        raise ValueError(f"pressure must be 1D or 3D, got shape {np.shape(p)}")
-    raise ValueError(f"temperature must be 1D or 3D, got shape {np.shape(t)}")
+    if p.ndim not in (1,) and p.ndim < 3:
+        raise ValueError(f"pressure must be 1D or 3D+, got shape {np.shape(p)}")
+    raise ValueError(f"temperature must be 1D or 3D+, got shape {np.shape(t)}")
 
 
 # ---------------------------------------------------------------------------
@@ -468,13 +511,14 @@ def calculate_most_unstable_cape_cin(
     dewpoint: np.ndarray | xr.DataArray,
     depth: float = 300.0,
 ):
-    """Compute most unstable CAPE/CIN for 1D or 3D input.
+    """Compute most unstable CAPE/CIN for 1D or 3D+ input.
 
     Parameters
     ----------
     pressure : np.ndarray or xr.DataArray
         Pressure (assumed hPa when unitless; Pa/hPa/mb/Pint converted automatically).
-        Either 1D ``(level,)`` for a single profile or 3D ``(level, lat, lon)`` for a grid.
+        Either 1D ``(level,)`` for a single profile or 3D+ ``(..., level, lat, lon)``
+        for a grid.
     temperature : np.ndarray or xr.DataArray
         Temperature (assumed Celsius when unitless; K/degC/Pint converted automatically),
         same shape as ``pressure``.
@@ -489,7 +533,7 @@ def calculate_most_unstable_cape_cin(
     -------
     tuple of (mucape, mucin, mulfc_p, muel_p)
         For 1D input: four floats (MUCAPE and MUCIN in J/kg, MULFC and MUEL
-        pressure in hPa). For 3D input: four 2D arrays ``(lat, lon)``, wrapped
+        pressure in hPa). For 3D+ input: four ``(..., lat, lon)`` arrays, wrapped
         as ``xr.DataArray`` when the input is an xarray object.
     """
     return _dispatch_cape_tuple(

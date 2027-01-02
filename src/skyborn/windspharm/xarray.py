@@ -1518,3 +1518,4 @@ def _find_longitude_coordinate(array: DataArray) -> tuple[Any, int]:
 
 
 standard.VectorWind.register(VectorWind)
+reduced.ReducedVectorWind.register(ReducedVectorWind)

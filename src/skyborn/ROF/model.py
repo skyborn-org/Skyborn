@@ -20,6 +20,12 @@ import numpy as np
 import scipy.linalg as linalg
 import scipy.stats as stats
 
+from skyborn._xarray_dispatch import (
+    any_xarray_dataarray,
+    is_xarray_dataarray,
+    validate_all_xarray_dataarrays,
+)
+
 from .utils import chi2_test
 
 logger = logging.getLogger(__name__)
@@ -33,7 +39,7 @@ __all__ = [
 ]
 
 
-class OLSResult(dict[str, np.ndarray]):
+class OLSResult(dict[str, Any]):
     """Dictionary-compatible OLS attribution result with consistency diagnostics.
 
     Preserves the ``{"beta_hat", "beta_hat_inf", "beta_hat_sup"}`` keys while
@@ -47,9 +53,9 @@ class OLSResult(dict[str, np.ndarray]):
     def __init__(
         self,
         *,
-        beta_hat: np.ndarray,
-        beta_hat_inf: np.ndarray,
-        beta_hat_sup: np.ndarray,
+        beta_hat: Any,
+        beta_hat_inf: Any,
+        beta_hat_sup: Any,
         consistency_test: str,
         consistency_pvalue: float,
         consistency_statistic: float,
@@ -95,7 +101,7 @@ class RibesHypothesisTests:
     individual_forcings: tuple[Chi2HypothesisTest, ...]
 
 
-class RibesResult(tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]):
+class RibesResult(tuple[Any, Any, Any, Any]):
     """Tuple-compatible Ribes attribution result with hypothesis test diagnostics.
 
     Unpacks into ``(y_star_hat, Xi_star_hat, Cy_star_hat, Cxi_star_hat)`` while
@@ -106,10 +112,10 @@ class RibesResult(tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]):
 
     def __new__(
         cls,
-        y_star_hat: np.ndarray,
-        Xi_star_hat: np.ndarray,
-        Cy_star_hat: np.ndarray,
-        Cxi_star_hat: np.ndarray,
+        y_star_hat: Any,
+        Xi_star_hat: Any,
+        Cy_star_hat: Any,
+        Cxi_star_hat: Any,
         *,
         hypothesis_tests: RibesHypothesisTests,
     ) -> RibesResult:
@@ -120,19 +126,19 @@ class RibesResult(tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]):
         return instance
 
     @property
-    def y_star_hat(self) -> np.ndarray:
+    def y_star_hat(self) -> Any:
         return self[0]
 
     @property
-    def Xi_star_hat(self) -> np.ndarray:
+    def Xi_star_hat(self) -> Any:
         return self[1]
 
     @property
-    def Cy_star_hat(self) -> np.ndarray:
+    def Cy_star_hat(self) -> Any:
         return self[2]
 
     @property
-    def Cxi_star_hat(self) -> np.ndarray:
+    def Cxi_star_hat(self) -> Any:
         return self[3]
 
 
@@ -235,25 +241,87 @@ class AttributionModel:
         Ordinary Least Square (OLS) estimation of beta from the linear model y = beta * X + epsilon
     """
 
-    def __init__(self, X: np.ndarray, y: np.ndarray):
+    def __init__(self, X: Any, y: Any):
         """
-        :param X: numpy.ndarray
+        :param X: numpy.ndarray or xarray.DataArray
             Array of size nt x nf, where nf is the number of forcings, with the model output as a timeseries
-        :param y: numpy.ndarray
+        :param y: numpy.ndarray or xarray.DataArray
             Array of size nt with observations as a timeseries
         """
-        self.y = y
-        self.X = X
-        self.nt = y.shape[0]  # Number of time steps
+        self._is_xarray: bool = False
+        self._time_dim: Any = None
+        self._forcing_dim: Any = None
+        self._time_coord: Any = None
+        self._forcing_coord: Any = None
+        self._y_attrs: dict[str, Any] = {}
+        self._X_attrs: dict[str, Any] = {}
+
+        if any_xarray_dataarray(X, y):
+            validate_all_xarray_dataarrays("AttributionModel", {"X": X, "y": y})
+            if y.ndim != 1:
+                raise ValueError(f"y must be 1D, got shape {y.shape}")
+            if X.ndim != 2:
+                raise ValueError(f"X must be 2D, got shape {X.shape}")
+
+            import xarray as xr
+
+            from skyborn.calc._xarray_coords import detect_axis_indices
+
+            y_dim = y.dims[0]
+            if y_dim in X.dims:
+                time_dim = y_dim
+            else:
+                _, _, _, timedim_idx = detect_axis_indices(X)
+                time_dim = X.dims[timedim_idx] if timedim_idx is not None else X.dims[0]
+            forcing_dim = next(d for d in X.dims if d != time_dim)
+            X_ordered = X.transpose(time_dim, forcing_dim)
+
+            if time_dim == y_dim and time_dim in X_ordered.coords and y_dim in y.coords:
+                X_ordered, y_aligned = xr.align(X_ordered, y, join="inner")
+            else:
+                y_aligned = y
+
+            if X_ordered.shape[0] != y_aligned.shape[0]:
+                raise ValueError(
+                    f"X time dimension length ({X_ordered.shape[0]}) does not match "
+                    f"y length ({y_aligned.shape[0]})."
+                )
+            if y_aligned.shape[0] == 0:
+                raise ValueError("Aligned X and y have no overlapping coordinates.")
+
+            self._is_xarray = True
+            self._time_dim = time_dim
+            self._forcing_dim = forcing_dim
+            self._time_coord = (
+                y_aligned.coords[y_aligned.dims[0]]
+                if y_aligned.dims[0] in y_aligned.coords
+                else (
+                    X_ordered.coords[time_dim] if time_dim in X_ordered.coords else None
+                )
+            )
+            self._forcing_coord = (
+                X_ordered.coords[forcing_dim]
+                if forcing_dim in X_ordered.coords
+                else None
+            )
+            self._y_attrs = dict(y_aligned.attrs)
+            self._X_attrs = dict(X_ordered.attrs)
+            self.y = np.asarray(y_aligned.values)
+            self.X = np.asarray(X_ordered.values)
+        else:
+            self.y = y
+            self.X = X
+
+        self.nt = self.y.shape[0]  # Number of time steps
         # 1 stands for the number of spatial patterns (dealing only with timeseries)
         self.n_reduced = self.nt - 1  # Number of reduced dimensions
-        self.num_forcings = X.shape[1]  # Number of forcing factors
+        self.num_forcings = self.X.shape[1]  # Number of forcing factors
 
     def ols(
         self,
-        Cf: np.ndarray,
-        Proj: np.ndarray,
-        Z2: np.ndarray,
+        Cf: Any,
+        Proj: Any,
+        Z2: Any,
         cons_test: Literal["AT99"] = "AT99",
         confidence: float = 0.90,
     ) -> OLSResult:
@@ -262,11 +330,11 @@ class AttributionModel:
         following reference:
             Allen, Myles R., and Simon FB Tett (1999) Checking for model consistency in optimal fingerprinting.
             Climate Dynamics.
-        :param Cf: numpy.ndarray
+        :param Cf: numpy.ndarray or xarray.DataArray
             Covariance matrix. Be sure that Cf is invertible to use this model (look at PreProcess class)
-        :param Proj: numpy.ndarray
+        :param Proj: numpy.ndarray or xarray.DataArray
             Array of zeros and ones, indicating which forcings in each simulation
-        :param Z2: numpy.ndarray
+        :param Z2: numpy.ndarray or xarray.DataArray
             Array of size (nz1 x p) of control simulation used to compute consistency test
         :param cons_test: str
             Which consistency test to be used
@@ -278,6 +346,12 @@ class AttributionModel:
             Dictionary subclass with estimation of beta_hat and the upper and lower confidence intervals,
             plus ``consistency_test``, ``consistency_pvalue``, and ``consistency_statistic`` attributes.
         """
+        if not self._is_xarray and any_xarray_dataarray(Cf, Proj, Z2):
+            raise TypeError(
+                "Mixed xarray.DataArray and NumPy inputs are not supported in "
+                "AttributionModel.ols(): initialize AttributionModel with "
+                "xarray.DataArray inputs, or pass NumPy arrays."
+            )
         if cons_test != "AT99":
             raise ValueError(
                 f"Unsupported consistency test: {cons_test!r}. Expected 'AT99'."
@@ -285,9 +359,14 @@ class AttributionModel:
         if not 0.0 < confidence < 1.0:
             raise ValueError(f"confidence must be between 0 and 1, got {confidence!r}.")
 
+        proj_da = Proj if is_xarray_dataarray(Proj) else None
+        cf_arr = np.asarray(Cf.values) if is_xarray_dataarray(Cf) else Cf
+        proj_arr = np.asarray(Proj.values) if proj_da is not None else Proj
+        z2_arr = np.asarray(Z2.values) if is_xarray_dataarray(Z2) else Z2
+
         # Solve Cf * W = X and _Ft * Ft^T = X^T * Cf^-1 without explicit inverses
-        cf_sym = _is_symmetric(Cf)
-        cf_factor = _factor_covariance(Cf, symmetric=cf_sym)
+        cf_sym = _is_symmetric(cf_arr)
+        cf_factor = _factor_covariance(cf_arr, symmetric=cf_sym)
         W = _solve_factored(cf_factor, self.X)
         _Ft = self.X.T @ W
         W_t = W if cf_sym else _solve_factored(cf_factor, self.X, trans=1)
@@ -295,11 +374,11 @@ class AttributionModel:
         Ft = _solve_factored(ft_factor, W_t.T).T
 
         _y = self.y.reshape((self.nt, 1))
-        beta_hat = np.linalg.multi_dot([_y.T, Ft, Proj.T])
+        beta_hat = np.linalg.multi_dot([_y.T, Ft, proj_arr.T])
 
         # 1-D confidence interval without materializing dense (nt, nt) Var_valid
-        nz2 = Z2.shape[1]
-        proj_ft_z2 = (Proj @ Ft.T) @ Z2
+        nz2 = z2_arr.shape[1]
+        proj_ft_z2 = (proj_arr @ Ft.T) @ z2_arr
         Var_beta_hat = (proj_ft_z2 @ proj_ft_z2.T) / nz2
 
         q = 0.5 + confidence / 2.0
@@ -309,11 +388,11 @@ class AttributionModel:
         beta_hat_sup = beta_hat + half_width
 
         # consistency check
-        proj_factor = _factor_covariance(Proj)
+        proj_factor = _factor_covariance(proj_arr)
         epsilon = _y - self.X @ _solve_factored(proj_factor, beta_hat.T)
 
         # AT99 formula provided by Allen & Tett (1999) via thin SVD of Z2
-        U, s, _ = np.linalg.svd(Z2, full_matrices=False)
+        U, s, _ = np.linalg.svd(z2_arr, full_matrices=False)
         if s.size == 0 or s[0] == 0.0:
             quad = 0.0
         else:
@@ -329,16 +408,61 @@ class AttributionModel:
 
         logger.info("Consistency test: %s p-value: %.5f", cons_test, pv_cons)
 
+        beta_out: Any = beta_hat[0]
+        beta_inf_out: Any = beta_hat_inf[0]
+        beta_sup_out: Any = beta_hat_sup[0]
+
+        if self._is_xarray:
+            import xarray as xr
+
+            if proj_da is not None and proj_da.ndim >= 1:
+                out_dim = proj_da.dims[0]
+                out_coord = (
+                    proj_da.coords[out_dim] if out_dim in proj_da.coords else None
+                )
+            elif len(beta_hat[0]) == self.num_forcings:
+                out_dim = self._forcing_dim
+                out_coord = self._forcing_coord
+            else:
+                out_dim = self._forcing_dim or "forcing"
+                out_coord = None
+            coords = {out_dim: out_coord} if out_coord is not None else {}
+            common_attrs = {
+                "consistency_test": cons_test,
+                "confidence": float(confidence),
+            }
+            beta_out = xr.DataArray(
+                beta_hat[0],
+                dims=(out_dim,),
+                coords=coords,
+                name="beta_hat",
+                attrs={"long_name": "OLS scaling factor estimate", **common_attrs},
+            )
+            beta_inf_out = xr.DataArray(
+                beta_hat_inf[0],
+                dims=(out_dim,),
+                coords=coords,
+                name="beta_hat_inf",
+                attrs={"long_name": "OLS scaling factor lower bound", **common_attrs},
+            )
+            beta_sup_out = xr.DataArray(
+                beta_hat_sup[0],
+                dims=(out_dim,),
+                coords=coords,
+                name="beta_hat_sup",
+                attrs={"long_name": "OLS scaling factor upper bound", **common_attrs},
+            )
+
         return OLSResult(
-            beta_hat=beta_hat[0],
-            beta_hat_inf=beta_hat_inf[0],
-            beta_hat_sup=beta_hat_sup[0],
+            beta_hat=beta_out,
+            beta_hat_inf=beta_inf_out,
+            beta_hat_sup=beta_sup_out,
             consistency_test=cons_test,
             consistency_pvalue=pv_cons,
             consistency_statistic=consistency_statistic,
         )
 
-    def ribes(self, Cxi: np.ndarray, Cy: np.ndarray) -> RibesResult:
+    def ribes(self, Cxi: Any, Cy: Any) -> RibesResult:
         """
         Aurelien Ribes model proposed in 2017 is implemented following the reference:
         Ribes, Aurelien, et al. (2017) A new statistical approach to climate change detection and attribution.
@@ -350,21 +474,39 @@ class AttributionModel:
 
         Where epislon_y ~ N(0, Cy) and epislon_xi ~ N(0, Cxi)
 
-        :param Cxi: numpy.ndarray
-            Covariance matrix for each of the forcings Xi. Should be a 3D array (nt, nt, nf)
-        :param Cy: numpy.ndarray
+        :param Cxi: numpy.ndarray or xarray.DataArray
+            Covariance matrix for each of the forcings Xi. Should be a 3D array (nf, nt, nt)
+        :param Cy: numpy.ndarray or xarray.DataArray
             Covariance matrix for the observations.
         :return:
         RibesResult
             4-tuple subclass ``(y_star_hat, Xi_star_hat, Cy_star_hat, Cxi_star_hat)`` with
             structured chi-square diagnostics on ``hypothesis_tests``.
         """
-        X = self.X.sum(axis=1)
-        Cx = Cxi.sum(axis=0)
-        C_tot = Cy + Cx
+        if not self._is_xarray and any_xarray_dataarray(Cxi, Cy):
+            raise TypeError(
+                "Mixed xarray.DataArray and NumPy inputs are not supported in "
+                "AttributionModel.ribes(): initialize AttributionModel with "
+                "xarray.DataArray inputs, or pass NumPy arrays."
+            )
+        if is_xarray_dataarray(Cxi):
+            if self._forcing_dim in Cxi.dims and Cxi.dims[0] != self._forcing_dim:
+                other_dims = [d for d in Cxi.dims if d != self._forcing_dim]
+                cxi_arr = np.asarray(
+                    Cxi.transpose(self._forcing_dim, *other_dims).values
+                )
+            else:
+                cxi_arr = np.asarray(Cxi.values)
+        else:
+            cxi_arr = Cxi
+        cy_arr = np.asarray(Cy.values) if is_xarray_dataarray(Cy) else Cy
 
-        cy_sym = _is_symmetric(Cy)
-        cxi_sym = [_is_symmetric(Cxi[i]) for i in range(Cxi.shape[0])]
+        X = self.X.sum(axis=1)
+        Cx = cxi_arr.sum(axis=0)
+        C_tot = cy_arr + Cx
+
+        cy_sym = _is_symmetric(cy_arr)
+        cxi_sym = [_is_symmetric(cxi_arr[i]) for i in range(cxi_arr.shape[0])]
         c_tot_sym = True if (cy_sym and all(cxi_sym)) else None
 
         c_tot_factor = _factor_covariance(C_tot, symmetric=c_tot_sym)
@@ -373,17 +515,17 @@ class AttributionModel:
 
         # Estimate the true state of variables (y) and (Xi) y_star and X_star_i using the MLE y_star_hat and
         # Xi_star_hat, respectively
-        y_star_hat = self.y - Cy @ w
-        Xi_star_hat = self.X + (Cxi @ w).T
+        y_star_hat = self.y - cy_arr @ w
+        Xi_star_hat = self.X + (cxi_arr @ w).T
 
         # calculates variance for Y_star_hat using Woodbury identity: Cy - Cy (Cy + Cx)^-1 Cy
-        Cy_star_hat = _woodbury_posterior_cov(Cy, c_tot_factor, symmetric=cy_sym)
+        Cy_star_hat = _woodbury_posterior_cov(cy_arr, c_tot_factor, symmetric=cy_sym)
 
         # calculates variance for Xi_star_hat using Woodbury identity: Cxi[i] - Cxi[i] (Cy + Cx)^-1 Cxi[i]
-        Cxi_star_hat = np.zeros_like(Cxi, dtype=float)
-        for i in range(Cxi.shape[0]):
+        Cxi_star_hat = np.zeros_like(cxi_arr, dtype=float)
+        for i in range(cxi_arr.shape[0]):
             Cxi_star_hat[i] = _woodbury_posterior_cov(
-                Cxi[i], c_tot_factor, symmetric=cxi_sym[i]
+                cxi_arr[i], c_tot_factor, symmetric=cxi_sym[i]
             )
 
         # hypothesis test: compare with chi-square distribution
@@ -393,7 +535,7 @@ class AttributionModel:
         )
 
         # (internal variability only)
-        d_cons = _quadratic_form(self.y, Cy, symmetric=cy_sym)
+        d_cons = _quadratic_form(self.y, cy_arr, symmetric=cy_sym)
         internal_test = Chi2HypothesisTest(
             name="Internal variability only",
             statistic=d_cons,
@@ -429,7 +571,7 @@ class AttributionModel:
         for i in range(self.X.shape[1]):
             cov_i_sym = True if (cy_sym and cxi_sym[i]) else None
             d_cons = _quadratic_form(
-                self.y - self.X[:, i], Cy + Cxi[i], symmetric=cov_i_sym
+                self.y - self.X[:, i], cy_arr + cxi_arr[i], symmetric=cov_i_sym
             )
             forcing_test = Chi2HypothesisTest(
                 name=f"Forcing no {i + 1} only",
@@ -452,11 +594,60 @@ class AttributionModel:
             individual_forcings=tuple(individual_tests),
         )
 
+        y_star_out: Any = y_star_hat
+        xi_star_out: Any = Xi_star_hat
+        cy_star_out: Any = Cy_star_hat
+        cxi_star_out: Any = Cxi_star_hat
+
+        if self._is_xarray:
+            import xarray as xr
+
+            t_dim = self._time_dim
+            t_dim2 = f"{t_dim}_2"
+            f_dim = self._forcing_dim
+            t_coords = {t_dim: self._time_coord} if self._time_coord is not None else {}
+            tf_coords = dict(t_coords)
+            if self._forcing_coord is not None:
+                tf_coords[f_dim] = self._forcing_coord
+            tt_coords = dict(t_coords)
+            if self._time_coord is not None:
+                tt_coords[t_dim2] = self._time_coord.values
+            ftt_coords = dict(tt_coords)
+            if self._forcing_coord is not None:
+                ftt_coords[f_dim] = self._forcing_coord
+
+            y_star_out = xr.DataArray(
+                y_star_hat,
+                dims=(t_dim,),
+                coords=t_coords,
+                name="y_star_hat",
+                attrs=dict(self._y_attrs),
+            )
+            xi_star_out = xr.DataArray(
+                Xi_star_hat,
+                dims=(t_dim, f_dim),
+                coords=tf_coords,
+                name="Xi_star_hat",
+                attrs=dict(self._X_attrs),
+            )
+            cy_star_out = xr.DataArray(
+                Cy_star_hat,
+                dims=(t_dim, t_dim2),
+                coords=tt_coords,
+                name="Cy_star_hat",
+            )
+            cxi_star_out = xr.DataArray(
+                Cxi_star_hat,
+                dims=(f_dim, t_dim, t_dim2),
+                coords=ftt_coords,
+                name="Cxi_star_hat",
+            )
+
         return RibesResult(
-            y_star_hat,
-            Xi_star_hat,
-            Cy_star_hat,
-            Cxi_star_hat,
+            y_star_out,
+            xi_star_out,
+            cy_star_out,
+            cxi_star_out,
             hypothesis_tests=hypothesis_tests,
         )
 

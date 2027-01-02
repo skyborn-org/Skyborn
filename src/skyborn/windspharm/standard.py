@@ -17,10 +17,9 @@ from typing import TYPE_CHECKING, Any, Literal, cast, overload
 import numpy as np
 
 from skyborn._xarray_dispatch import (
-    any_xarray_dataarray,
+    extract_uv_xarray_args,
     is_real_scalar,
     load_xarray_attr,
-    validate_all_xarray_dataarrays,
 )
 from skyborn.spharm import Spharmt, gaussian_lats_wts
 
@@ -119,38 +118,9 @@ class _VectorWindMeta(ABCMeta):
 
         def __call__(cls, *args: Any, **kwargs: Any) -> Any:
             if cls is VectorWind:
-                has_u_pos = len(args) >= 1
-                has_v_pos = len(args) >= 2
-                u_val = args[0] if has_u_pos else kwargs.get("u")
-                v_val = args[1] if has_v_pos else kwargs.get("v")
-                if any_xarray_dataarray(u_val, v_val):
-                    remaining_kwargs = dict(kwargs)
-                    if has_u_pos:
-                        if "u" in remaining_kwargs:
-                            raise TypeError(
-                                "VectorWind() got multiple values for argument 'u'"
-                            )
-                    elif "u" in remaining_kwargs:
-                        remaining_kwargs.pop("u")
-                    else:
-                        raise TypeError(
-                            "VectorWind() missing 1 required positional argument: 'u'"
-                        )
-                    if has_v_pos:
-                        if "v" in remaining_kwargs:
-                            raise TypeError(
-                                "VectorWind() got multiple values for argument 'v'"
-                            )
-                    elif "v" in remaining_kwargs:
-                        remaining_kwargs.pop("v")
-                    else:
-                        raise TypeError(
-                            "VectorWind() missing 1 required positional argument: 'v'"
-                        )
-
-                    validate_all_xarray_dataarrays(
-                        "VectorWind", {"u": u_val, "v": v_val}
-                    )
+                extracted = extract_uv_xarray_args("VectorWind", args, kwargs)
+                if extracted is not None:
+                    u_val, v_val, remaining_kwargs = extracted
                     resolved_kwargs = _resolve_xarray_vectorwind_args(
                         args[2:], remaining_kwargs
                     )

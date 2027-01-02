@@ -19,6 +19,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "any_xarray_dataarray",
+    "extract_uv_xarray_args",
     "is_real_scalar",
     "is_xarray_dataarray",
     "load_xarray_attr",
@@ -93,6 +94,39 @@ def validate_all_xarray_dataarrays(
         f"{func_name}(): pass {joined} as xarray.DataArray objects, "
         f"or pass all inputs as NumPy arrays."
     )
+
+
+def extract_uv_xarray_args(
+    cls_name: str,
+    args: tuple[Any, ...],
+    kwargs: Mapping[str, Any],
+) -> tuple[Any, Any, dict[str, Any]] | None:
+    """Extract and validate ``(u, v, remaining_kwargs)`` if either is a DataArray.
+
+    Returns ``None`` when neither ``u`` nor ``v`` is an ``xarray.DataArray``.
+    Raises ``TypeError`` on duplicate/missing ``u``/``v`` or mixed inputs.
+    """
+    has_u_pos = len(args) >= 1
+    has_v_pos = len(args) >= 2
+    u_val = args[0] if has_u_pos else kwargs.get("u")
+    v_val = args[1] if has_v_pos else kwargs.get("v")
+    if not any_xarray_dataarray(u_val, v_val):
+        return None
+    remaining_kwargs = dict(kwargs)
+    for name, has_pos in (("u", has_u_pos), ("v", has_v_pos)):
+        if has_pos:
+            if name in remaining_kwargs:
+                raise TypeError(
+                    f"{cls_name}() got multiple values for argument {name!r}"
+                )
+        elif name in remaining_kwargs:
+            remaining_kwargs.pop(name)
+        else:
+            raise TypeError(
+                f"{cls_name}() missing 1 required positional argument: {name!r}"
+            )
+    validate_all_xarray_dataarrays(cls_name, {"u": u_val, "v": v_val})
+    return u_val, v_val, remaining_kwargs
 
 
 def reject_unsupported_kwargs(
