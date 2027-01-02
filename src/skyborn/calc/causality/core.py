@@ -197,6 +197,13 @@ def sm_ar1_sim(
     sig: float,
     *,
     backend: str = "auto",
+    rng: (
+        int
+        | np.random.Generator
+        | np.random.BitGenerator
+        | np.random.SeedSequence
+        | None
+    ) = None,
 ) -> np.ndarray:
     """Produce p realizations of an AR1 process of length n.
 
@@ -217,6 +224,10 @@ def sm_ar1_sim(
         surrogate ensembles when it is available. ``"python"`` preserves the
         statsmodels implementation. ``"fortran"`` and ``"native"`` require
         the compiled filter.
+    rng : int, numpy.random.Generator, numpy.random.BitGenerator, numpy.random.SeedSequence, or None, optional
+        Random number generator or seed for reproducible surrogate generation.
+        When ``None``, uses the global ``numpy.random`` state for backwards
+        compatibility.
 
     Returns
     -------
@@ -236,6 +247,8 @@ def sm_ar1_sim(
         )
     if n < 1 or p < 0:
         raise ValueError("n must be positive and p must be non-negative")
+
+    generator = None if rng is None else np.random.default_rng(rng)
 
     # Specify model parameters (statsmodels wants lag-0 coefficients as unity).
     ar = np.r_[1, -g]  # AR model parameter
@@ -262,7 +275,10 @@ def sm_ar1_sim(
         # Draw innovations in the same row-major order as the historical
         # per-column statsmodels loop, then let Fortran perform burn-in and
         # recurrence in parallel across surrogate columns.
-        innovations = np.random.normal(scale=sig_n, size=(p, n + burnin)).T
+        if generator is None:
+            innovations = np.random.normal(scale=sig_n, size=(p, n + burnin)).T
+        else:
+            innovations = generator.normal(scale=sig_n, size=(p, n + burnin)).T
         return _ar1_filter_backend(innovations, g, n)
 
     # The Python path remains the exact compatibility implementation.
@@ -271,6 +287,7 @@ def sm_ar1_sim(
         extra="causality",
         feature="sm_ar1_sim",
     ).arma_generate_sample
+    distrvs = None if generator is None else generator.standard_normal
     return np.asfortranarray(
         arma_generate_sample(
             ar=ar,
@@ -279,6 +296,7 @@ def sm_ar1_sim(
             axis=1,
             burnin=burnin,
             scale=sig_n,
+            distrvs=distrvs,
         ).T
     )
 
@@ -368,7 +386,17 @@ def granger_causality(
     return grangercausalitytests(x, maxlag=maxlag, addconst=addconst)
 
 
-def phaseran(recblk: np.ndarray, nsurr: int) -> np.ndarray:
+def phaseran(
+    recblk: np.ndarray,
+    nsurr: int,
+    rng: (
+        int
+        | np.random.Generator
+        | np.random.BitGenerator
+        | np.random.SeedSequence
+        | None
+    ) = None,
+) -> np.ndarray:
     """Simultaneous phase randomization of a set of time series
 
     It creates blocks of surrogate data with the same second order properties as the original
@@ -389,6 +417,11 @@ def phaseran(recblk: np.ndarray, nsurr: int) -> np.ndarray:
 
     nsurr : int
         is the number of image block surrogates that you want to generate.
+
+    rng : int, numpy.random.Generator, numpy.random.BitGenerator, numpy.random.SeedSequence, or None, optional
+        Random number generator or seed for reproducible phase draws.
+        When ``None``, uses the global ``numpy.random`` state for backwards
+        compatibility.
 
     Returns
     -------
@@ -413,6 +446,8 @@ def phaseran(recblk: np.ndarray, nsurr: int) -> np.ndarray:
         raise ValueError("recblk must be a 1D or 2D array")
     if nsurr < 1:
         raise ValueError("nsurr must be a positive integer")
+
+    generator = None if rng is None else np.random.default_rng(rng)
 
     was_1d = recblk.ndim == 1
     if was_1d:
@@ -445,7 +480,10 @@ def phaseran(recblk: np.ndarray, nsurr: int) -> np.ndarray:
     for start in range(0, int(nsurr), batch_size):
         stop = min(start + batch_size, int(nsurr))
         batch_count = stop - start
-        ph_rnd = np.random.rand(batch_count, len_ser).T
+        if generator is None:
+            ph_rnd = np.random.rand(batch_count, len_ser).T
+        else:
+            ph_rnd = generator.random((batch_count, len_ser)).T
         ph_interv1 = np.exp(2 * np.pi * 1j * ph_rnd)
         fft_recblk_surr = np.empty(
             (batch_count, nseries, len_ser + 1), dtype=np.complex128
@@ -491,9 +529,19 @@ class Surrogate:
             raise ValueError("Surrogate data must contain only finite values")
         self.data = data
 
-    def phase_randomized(self, nsurr: int) -> np.ndarray:
+    def phase_randomized(
+        self,
+        nsurr: int,
+        rng: (
+            int
+            | np.random.Generator
+            | np.random.BitGenerator
+            | np.random.SeedSequence
+            | None
+        ) = None,
+    ) -> np.ndarray:
         """Return phase-randomized surrogates for the stored data."""
-        return phaseran(self.data, nsurr)
+        return phaseran(self.data, nsurr, rng=rng)
 
     def ar1(
         self,
@@ -502,6 +550,13 @@ class Surrogate:
         g: float | None = None,
         sig: float | None = None,
         backend: str = "auto",
+        rng: (
+            int
+            | np.random.Generator
+            | np.random.BitGenerator
+            | np.random.SeedSequence
+            | None
+        ) = None,
     ) -> np.ndarray:
         """Return AR(1) surrogates fitted to the stored one-dimensional data."""
         if self.data.ndim != 1:
@@ -516,6 +571,7 @@ class Surrogate:
             float(g),
             float(sig),
             backend=backend,
+            rng=rng,
         )
 
     def generate(
@@ -524,6 +580,13 @@ class Surrogate:
         nsurr: int,
         *,
         backend: str = "auto",
+        rng: (
+            int
+            | np.random.Generator
+            | np.random.BitGenerator
+            | np.random.SeedSequence
+            | None
+        ) = None,
         **kwargs: Any,
     ) -> np.ndarray:
         """Generate surrogates using a named null model.
@@ -536,9 +599,9 @@ class Surrogate:
             if kwargs:
                 unexpected = next(iter(kwargs))
                 raise TypeError(f"Unexpected keyword argument: {unexpected}")
-            return self.phase_randomized(nsurr)
+            return self.phase_randomized(nsurr, rng=rng)
         if normalized in {"isopersist", "ar1"}:
-            return self.ar1(nsurr, backend=backend, **kwargs)
+            return self.ar1(nsurr, backend=backend, rng=rng, **kwargs)
         raise KeyError(f"{method} is not a valid surrogate method")
 
 
@@ -550,6 +613,13 @@ def liang_causality(
     nsim: int = 1000,
     qs: list[float] = [0.005, 0.025, 0.05, 0.95, 0.975, 0.995],
     surrogate_backend: str = "auto",
+    rng: (
+        int
+        | np.random.Generator
+        | np.random.BitGenerator
+        | np.random.SeedSequence
+        | None
+    ) = None,
 ) -> dict[str, Any]:
     """Liang-Kleeman information flow
 
@@ -575,6 +645,10 @@ def liang_causality(
     surrogate_backend : {"auto", "python", "fortran", "native"}, optional
         Backend used for AR(1) surrogate filtering when
         ``signif_test="isopersist"``.
+    rng : int, numpy.random.Generator, numpy.random.BitGenerator, numpy.random.SeedSequence, or None, optional
+        Random number generator or seed for reproducible surrogate
+        significance bounds. When ``None``, uses the global ``numpy.random``
+        state for backwards compatibility.
 
     Returns
     -------
@@ -633,6 +707,7 @@ def liang_causality(
         qs=qs,
         npt=npt,
         surrogate_backend=surrogate_backend,
+        rng=rng,
     )
     T21_noise_qs = signif_dict["T21_noise_qs"]
     tau21_noise_qs = signif_dict["tau21_noise_qs"]
@@ -817,6 +892,13 @@ def signif_isopersist(
     nsim: int = 1000,
     qs: list[float] = [0.005, 0.025, 0.05, 0.95, 0.975, 0.995],
     surrogate_backend: str = "auto",
+    rng: (
+        int
+        | np.random.Generator
+        | np.random.BitGenerator
+        | np.random.SeedSequence
+        | None
+    ) = None,
     **kwargs,
 ) -> dict[str, np.ndarray]:
     """significance test with AR(1) with same persistence
@@ -836,6 +918,10 @@ def signif_isopersist(
         the quantiles for significance test
     surrogate_backend : {"auto", "python", "fortran", "native"}, optional
         Backend used for AR(1) surrogate filtering.
+    rng : int, numpy.random.Generator, numpy.random.BitGenerator, numpy.random.SeedSequence, or None, optional
+        Random number generator or seed shared across the ``y1`` and ``y2``
+        surrogate ensembles so both draw independently. When ``None``, uses
+        the global ``numpy.random`` state for backwards compatibility.
 
     Returns
     -------
@@ -856,6 +942,7 @@ def signif_isopersist(
     skyborn.causality.signif_isospec : Significance test with surrogates with randomized phases
 
     """
+    generator = None if rng is None else np.random.default_rng(rng)
     g1 = ar1_fit_evenly(y1)
     g2 = ar1_fit_evenly(y2)
     sig1 = np.std(y1)
@@ -864,6 +951,7 @@ def signif_isopersist(
         "isopersist",
         nsim,
         backend=surrogate_backend,
+        rng=generator,
         g=g1,
         sig=sig1,
     )
@@ -871,6 +959,7 @@ def signif_isopersist(
         "isopersist",
         nsim,
         backend=surrogate_backend,
+        rng=generator,
         g=g2,
         sig=sig2,
     )
@@ -898,6 +987,13 @@ def signif_isospec(
     method: str,
     nsim: int = 1000,
     qs: list[float] = [0.005, 0.025, 0.05, 0.95, 0.975, 0.995],
+    rng: (
+        int
+        | np.random.Generator
+        | np.random.BitGenerator
+        | np.random.SeedSequence
+        | None
+    ) = None,
     **kwargs,
 ) -> dict[str, np.ndarray]:
     """significance test with surrogates with randomized phases
@@ -912,6 +1008,10 @@ def signif_isospec(
         the number of surrogates for significance test
     qs : list
         the quantiles for significance test
+    rng : int, numpy.random.Generator, numpy.random.BitGenerator, numpy.random.SeedSequence, or None, optional
+        Random number generator or seed shared across the ``y1`` and ``y2``
+        surrogate ensembles so both draw independently. When ``None``, uses
+        the global ``numpy.random`` state for backwards compatibility.
     kwargs : dict
         keyword arguments for the causality method (e.g. npt for Liang-Kleeman)
 
@@ -932,9 +1032,9 @@ def signif_isospec(
     skyborn.causality.signif_isopersist : Significance test with AR(1) with same persistence
 
     """
-
-    noise1 = Surrogate(y1).generate("isospec", nsim)
-    noise2 = Surrogate(y2).generate("isospec", nsim)
+    generator = None if rng is None else np.random.default_rng(rng)
+    noise1 = Surrogate(y1).generate("isospec", nsim, rng=generator)
+    noise2 = Surrogate(y2).generate("isospec", nsim, rng=generator)
 
     if method == "liang":
         npt = kwargs["npt"] if "npt" in kwargs else 1

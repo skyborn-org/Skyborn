@@ -297,6 +297,46 @@ class TestAR1Functions:
                 1,
             )
 
+    def test_sm_ar1_sim_rng_reproducible_and_preserves_global_state(self):
+        """sm_ar1_sim with rng should be repeatable and leave global state untouched."""
+        np.random.seed(9876)
+        expected_global = np.random.random(5)
+
+        np.random.seed(9876)
+        out_int_1 = sm_ar1_sim(64, 6, 0.6, 2.0, backend="python", rng=42)
+        out_int_2 = sm_ar1_sim(64, 6, 0.6, 2.0, backend="python", rng=42)
+        out_gen = sm_ar1_sim(
+            64, 6, 0.6, 2.0, backend="python", rng=np.random.default_rng(42)
+        )
+        out_other = sm_ar1_sim(64, 6, 0.6, 2.0, backend="python", rng=43)
+        actual_global = np.random.random(5)
+
+        assert_allclose(out_int_1, out_int_2, rtol=0.0, atol=0.0)
+        assert_allclose(out_int_1, out_gen, rtol=0.0, atol=0.0)
+        assert not np.array_equal(out_int_1, out_other)
+        np.testing.assert_array_equal(actual_global, expected_global)
+
+    @pytest.mark.skipif(
+        not _ar1_backend_available(),
+        reason="compiled AR(1) backend is not available",
+    )
+    def test_sm_ar1_sim_rng_backend_parity(self):
+        """Compiled and Python AR(1) backends should match for the same rng."""
+        np.random.seed(1357)
+        expected_global = np.random.random(5)
+
+        np.random.seed(1357)
+        py_int = sm_ar1_sim(64, 48, 0.6, 2.0, backend="python", rng=77)
+        fortran_int = sm_ar1_sim(64, 48, 0.6, 2.0, backend="fortran", rng=77)
+        fortran_gen = sm_ar1_sim(
+            64, 48, 0.6, 2.0, backend="fortran", rng=np.random.default_rng(77)
+        )
+        actual_global = np.random.random(5)
+
+        assert_allclose(fortran_int, py_int, rtol=1e-13, atol=1e-14)
+        assert_allclose(fortran_gen, py_int, rtol=1e-13, atol=1e-14)
+        np.testing.assert_array_equal(actual_global, expected_global)
+
 
 class TestPhaseRandomization:
     """Test phase randomization for surrogate generation."""
@@ -406,6 +446,27 @@ class TestPhaseRandomization:
         with pytest.raises(ValueError, match="positive integer"):
             phaseran(np.zeros(9), 0)
 
+    def test_rng_reproducible_and_preserves_global_state(self):
+        """phaseran with rng should repeat across batches and preserve global state."""
+        data = np.random.default_rng(19).normal(size=(33, 2))
+
+        np.random.seed(2468)
+        expected_global = np.random.random(5)
+
+        np.random.seed(2468)
+        out_int_1 = phaseran(data, 260, rng=55)
+        out_int_2 = phaseran(data, 260, rng=55)
+        out_gen = phaseran(data, 260, rng=np.random.default_rng(55))
+        out_other = phaseran(data, 260, rng=56)
+        actual_global = np.random.random(5)
+
+        assert_allclose(out_int_1, out_int_2, rtol=0.0, atol=0.0)
+        assert_allclose(out_int_1, out_gen, rtol=0.0, atol=0.0)
+        assert not np.array_equal(out_int_1, out_other)
+        # Ensure batch 2 (>256) does not repeat batch 1 draws.
+        assert not np.array_equal(out_int_1[:, :, :4], out_int_1[:, :, 256:260])
+        np.testing.assert_array_equal(actual_global, expected_global)
+
 
 class TestSurrogate:
     """Test the unified surrogate-generation facade."""
@@ -452,6 +513,57 @@ class TestSurrogate:
             surrogate.generate("unknown", 2)
         with pytest.raises(TypeError, match="Unexpected keyword"):
             surrogate.generate("isospec", 2, g=0.2)
+
+    def test_surrogate_rng_forwarding(self):
+        """Surrogate methods should forward rng without tripping isospec kwargs."""
+        data = np.random.default_rng(44).normal(size=33)
+        surrogate = Surrogate(data)
+
+        expected_phase = phaseran(data, 4, rng=101)
+        assert_allclose(
+            surrogate.phase_randomized(4, rng=101), expected_phase, rtol=0.0, atol=0.0
+        )
+        assert_allclose(
+            surrogate.generate("isospec", 4, rng=101),
+            expected_phase,
+            rtol=0.0,
+            atol=0.0,
+        )
+        assert_allclose(
+            surrogate.generate("phase_randomized", 4, rng=np.random.default_rng(101)),
+            expected_phase,
+            rtol=0.0,
+            atol=0.0,
+        )
+
+        expected_ar1 = sm_ar1_sim(data.size, 4, 0.4, 1.5, backend="python", rng=102)
+        assert_allclose(
+            surrogate.ar1(4, g=0.4, sig=1.5, backend="python", rng=102),
+            expected_ar1,
+            rtol=0.0,
+            atol=0.0,
+        )
+        assert_allclose(
+            surrogate.generate(
+                "isopersist", 4, g=0.4, sig=1.5, backend="python", rng=102
+            ),
+            expected_ar1,
+            rtol=0.0,
+            atol=0.0,
+        )
+        assert_allclose(
+            surrogate.generate(
+                "ar1",
+                4,
+                g=0.4,
+                sig=1.5,
+                backend="python",
+                rng=np.random.default_rng(102),
+            ),
+            expected_ar1,
+            rtol=0.0,
+            atol=0.0,
+        )
 
 
 class TestGrangerCausality:
@@ -794,6 +906,146 @@ class TestSignificanceTesting:
         y2 = np.random.default_rng(13).normal(size=32)
         with pytest.raises(KeyError, match="not a valid significance"):
             liang_causality(y1, y2, signif_test="invalid")
+
+    def test_signif_isopersist_rng_reproducible_and_independent_noise(
+        self, monkeypatch
+    ):
+        """signif_isopersist should normalize rng once so noise1 and noise2 differ."""
+        base_rng = np.random.default_rng(201)
+        y1 = base_rng.normal(size=80)
+        y2 = base_rng.normal(size=80)
+
+        np.random.seed(1111)
+        expected_global = np.random.random(5)
+
+        np.random.seed(1111)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            res_int_1 = signif_isopersist(
+                y1, y2, method="liang", nsim=10, qs=[0.05, 0.95], rng=88
+            )
+            res_int_2 = signif_isopersist(
+                y1, y2, method="liang", nsim=10, qs=[0.05, 0.95], rng=88
+            )
+            res_gen = signif_isopersist(
+                y1,
+                y2,
+                method="liang",
+                nsim=10,
+                qs=[0.05, 0.95],
+                rng=np.random.default_rng(88),
+            )
+        actual_global = np.random.random(5)
+
+        assert_allclose(res_int_1["T21_noise_qs"], res_int_2["T21_noise_qs"])
+        assert_allclose(res_int_1["tau21_noise_qs"], res_int_2["tau21_noise_qs"])
+        assert_allclose(res_int_1["T21_noise_qs"], res_gen["T21_noise_qs"])
+        assert_allclose(res_int_1["tau21_noise_qs"], res_gen["tau21_noise_qs"])
+        np.testing.assert_array_equal(actual_global, expected_global)
+
+        # Identical inputs with an integer rng must still draw independent surrogates.
+        captured = []
+        orig_liang_batch = causality_core._liang_batch
+
+        def spy_liang_batch(n1, n2, npt):
+            captured.append((n1.copy(), n2.copy()))
+            return orig_liang_batch(n1, n2, npt)
+
+        monkeypatch.setattr(causality_core, "_liang_batch", spy_liang_batch)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            res_same = signif_isopersist(
+                y1, y1, method="liang", nsim=6, qs=[0.05, 0.95], rng=88
+            )
+
+        assert len(captured) == 1
+        assert not np.array_equal(captured[0][0], captured[0][1])
+        assert all(np.isfinite(res_same["T21_noise_qs"]))
+
+    def test_signif_isospec_rng_reproducible_and_independent_noise(self, monkeypatch):
+        """signif_isospec should normalize rng once so noise1 and noise2 differ."""
+        base_rng = np.random.default_rng(202)
+        y1 = base_rng.normal(size=81)
+        y2 = base_rng.normal(size=81)
+
+        np.random.seed(2222)
+        expected_global = np.random.random(5)
+
+        np.random.seed(2222)
+        res_int_1 = signif_isospec(
+            y1, y2, method="liang", nsim=10, qs=[0.05, 0.95], rng=89
+        )
+        res_int_2 = signif_isospec(
+            y1, y2, method="liang", nsim=10, qs=[0.05, 0.95], rng=89
+        )
+        res_gen = signif_isospec(
+            y1,
+            y2,
+            method="liang",
+            nsim=10,
+            qs=[0.05, 0.95],
+            rng=np.random.default_rng(89),
+        )
+        actual_global = np.random.random(5)
+
+        assert_allclose(res_int_1["T21_noise_qs"], res_int_2["T21_noise_qs"])
+        assert_allclose(res_int_1["tau21_noise_qs"], res_int_2["tau21_noise_qs"])
+        assert_allclose(res_int_1["T21_noise_qs"], res_gen["T21_noise_qs"])
+        assert_allclose(res_int_1["tau21_noise_qs"], res_gen["tau21_noise_qs"])
+        np.testing.assert_array_equal(actual_global, expected_global)
+
+        captured = []
+        orig_liang_batch = causality_core._liang_batch
+
+        def spy_liang_batch(n1, n2, npt):
+            captured.append((n1.copy(), n2.copy()))
+            return orig_liang_batch(n1, n2, npt)
+
+        monkeypatch.setattr(causality_core, "_liang_batch", spy_liang_batch)
+        res_same = signif_isospec(
+            y1, y1, method="liang", nsim=6, qs=[0.05, 0.95], rng=89
+        )
+
+        assert len(captured) == 1
+        assert not np.array_equal(captured[0][0], captured[0][1])
+        assert all(np.isfinite(res_same["T21_noise_qs"]))
+
+    @pytest.mark.parametrize("signif_test", ["isospec", "isopersist"])
+    def test_liang_causality_rng_reproducible_and_preserves_global_state(
+        self, signif_test
+    ):
+        """liang_causality should forward rng for both significance methods."""
+        base_rng = np.random.default_rng(203)
+        y1 = base_rng.normal(size=82)
+        y2 = base_rng.normal(size=82)
+
+        np.random.seed(3333)
+        expected_global = np.random.random(5)
+
+        np.random.seed(3333)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            res_int = liang_causality(
+                y1,
+                y2,
+                signif_test=signif_test,
+                nsim=8,
+                qs=[0.05, 0.95],
+                rng=91,
+            )
+            res_gen = liang_causality(
+                y1,
+                y2,
+                signif_test=signif_test,
+                nsim=8,
+                qs=[0.05, 0.95],
+                rng=np.random.default_rng(91),
+            )
+        actual_global = np.random.random(5)
+
+        assert_allclose(res_int["T21_noise"], res_gen["T21_noise"])
+        assert_allclose(res_int["tau21_noise"], res_gen["tau21_noise"])
+        np.testing.assert_array_equal(actual_global, expected_global)
 
 
 class TestCausalityIntegration:

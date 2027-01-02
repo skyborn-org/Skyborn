@@ -33,7 +33,17 @@ def calculate_trend(y: np.ndarray) -> float:
 
 
 def calculate_uncertainty(
-    y: np.ndarray, Cy: np.ndarray, alpha: float = 0.05, nsamples: int = 4000
+    y: np.ndarray,
+    Cy: np.ndarray,
+    alpha: float = 0.05,
+    nsamples: int = 4000,
+    rng: (
+        int
+        | np.random.Generator
+        | np.random.BitGenerator
+        | np.random.SeedSequence
+        | None
+    ) = None,
 ) -> np.ndarray:
     """
     Calculate trend uncertainty by generating multiple series and the calculating the confidence interval
@@ -45,12 +55,19 @@ def calculate_uncertainty(
         significance level
     :param nsamples: int
         number of repetitions
+    :param rng: int, numpy.random.Generator, numpy.random.BitGenerator, numpy.random.SeedSequence, or None, optional
+        random number generator or seed for reproducible sampling. When None,
+        uses the global numpy.random state for backwards compatibility.
     :return:
     np.array([trend_min, trend_max]): np.ndarray
         array with the minimum and maximum values from the confidence interval
     """
     w = _trend_weights(len(y) + 1)
-    samples = np.random.multivariate_normal(y, Cy, size=nsamples)
+    if rng is None:
+        samples = np.random.multivariate_normal(y, Cy, size=nsamples)
+    else:
+        generator = np.random.default_rng(rng)
+        samples = generator.multivariate_normal(y, Cy, size=nsamples)
     trends = samples @ w
 
     q_low = (alpha * 100.0) / 2.0
@@ -63,6 +80,15 @@ def all_trends(
     Xi_star_hat: np.ndarray,
     Cy_star_hat: np.ndarray,
     Cxi_star_hat: np.ndarray,
+    alpha: float = 0.05,
+    nsamples: int = 4000,
+    rng: (
+        int
+        | np.random.Generator
+        | np.random.BitGenerator
+        | np.random.SeedSequence
+        | None
+    ) = None,
 ) -> pd.DataFrame:
     """
     Calculate all trends (observations and each individual forcing) and save it to a csv file
@@ -74,14 +100,24 @@ def all_trends(
         nt -1 x nt -1 covariance matrix for the observations
     :param Cxi_star_hat: np.ndarray
         nf x nt -1 x nt -1 covariance matrix for each individual forcing
+    :param alpha: float, optional
+        significance level forwarded to calculate_uncertainty
+    :param nsamples: int, optional
+        number of Monte Carlo repetitions forwarded to calculate_uncertainty
+    :param rng: int, numpy.random.Generator, numpy.random.BitGenerator, numpy.random.SeedSequence, or None, optional
+        random number generator or seed shared across observation and forcing
+        uncertainty draws. When None, uses the global numpy.random state.
     :return:
     df: pandas.DataFrame
         dataframe with the trend for the observations and each of the forcings
     """
+    generator = None if rng is None else np.random.default_rng(rng)
     trends_list: list[list[str | float]] = []
 
     trend = calculate_trend(y_star_hat)
-    confidence_interval = calculate_uncertainty(y_star_hat, Cy_star_hat, alpha=0.05)
+    confidence_interval = calculate_uncertainty(
+        y_star_hat, Cy_star_hat, alpha=alpha, nsamples=nsamples, rng=generator
+    )
 
     trends_list.append(
         ["Observation", trend, confidence_interval[0], confidence_interval[1]]
@@ -101,7 +137,11 @@ def all_trends(
     for i in range(nf):
         trend = calculate_trend(Xi_star_hat[:, i])
         confidence_interval = calculate_uncertainty(
-            Xi_star_hat[:, i], Cxi_star_hat[i], alpha=0.05
+            Xi_star_hat[:, i],
+            Cxi_star_hat[i],
+            alpha=alpha,
+            nsamples=nsamples,
+            rng=generator,
         )
         logger.info(
             "%30s: %.3f (%.3f, %.3f)",
