@@ -154,7 +154,7 @@ def _moist_entropy(
         + LATENT_HEAT_VAPORIZATION * mixing_ratio / t_k
         - WATER_VAPOR_GAS_CONSTANT * mixing_ratio * np.log(relative_humidity)
     )
-    return cast(xr.DataArray, entropy)
+    return cast(xr.DataArray, entropy)  # type: ignore[redundant-cast, unused-ignore]
 
 
 def _saturation_entropy(
@@ -178,7 +178,7 @@ def _saturation_entropy(
         - DRY_AIR_GAS_CONSTANT * np.log(dry_air_pressure / REFERENCE_PRESSURE)
         + LATENT_HEAT_VAPORIZATION * saturation_mixing_ratio / t_k
     )
-    return cast(xr.DataArray, sat_entropy)
+    return cast(xr.DataArray, sat_entropy)  # type: ignore[redundant-cast, unused-ignore]
 
 
 def _ventilated_pi_ratio(vi_values: np.ndarray, vi_max: float) -> np.ndarray:
