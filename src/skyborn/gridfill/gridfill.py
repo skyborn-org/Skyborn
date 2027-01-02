@@ -64,6 +64,25 @@ _DEFAULT_POISSON_FILL_GRIDS = _poisson_fill_grids
 __all__ = ["fill"]
 
 
+def _normalize_spatial_dims(ndim: int, xdim: int, ydim: int) -> tuple[int, int]:
+    """Normalize negative spatial dimension indices into ``[0, ndim)``."""
+    norm_xdim = xdim + ndim if xdim < 0 else xdim
+    norm_ydim = ydim + ndim if ydim < 0 else ydim
+    if (
+        norm_xdim < 0
+        or norm_xdim >= ndim
+        or norm_ydim < 0
+        or norm_ydim >= ndim
+        or norm_xdim == norm_ydim
+    ):
+        raise ValueError(
+            "xdim and ydim must be the numbers of "
+            "the array dimensions corresponding to the "
+            "x-coordinate and y-coordinate respectively"
+        )
+    return norm_xdim, norm_ydim
+
+
 def _order_dims(grid: np.ndarray, xpos: int, ypos: int) -> tuple[np.ndarray, list]:
     """
     Reorder array dimensions to put spatial dimensions first.
@@ -99,16 +118,10 @@ def _order_dims(grid: np.ndarray, xpos: int, ypos: int) -> tuple[np.ndarray, lis
     >>> reordered, order = _order_dims(data, xpos=2, ypos=1)
     >>> print(reordered.shape)  # (20, 30, 10) -> (lat, lon, time)
     """
+    xpos, ypos = _normalize_spatial_dims(grid.ndim, xpos, ypos)
     outorder = list(range(grid.ndim))
-    try:
-        outorder.remove(xpos)
-        outorder.remove(ypos)
-    except ValueError:
-        raise ValueError(
-            "xdim and ydim must be the numbers of "
-            "the array dimensions corresponding to the "
-            "x-coordinate and y-coordinate respectively"
-        )
+    outorder.remove(xpos)
+    outorder.remove(ypos)
     outorder = [ypos, xpos] + outorder
     grid = np.moveaxis(grid, xpos, 0)
     if ypos < xpos:
@@ -227,12 +240,7 @@ def _fill_with_mask_corder(
     """Zero-copy-layout C-order Poisson fill via ``poisson_fill_corder``."""
     data_arr = np.asarray(raw_data)
     ndim = data_arr.ndim
-    if xdim < 0 or xdim >= ndim or ydim < 0 or ydim >= ndim or xdim == ydim:
-        raise ValueError(
-            "xdim and ydim must be the numbers of "
-            "the array dimensions corresponding to the "
-            "x-coordinate and y-coordinate respectively"
-        )
+    xdim, ydim = _normalize_spatial_dims(ndim, xdim, ydim)
 
     mask_bool = np.asarray(mask, dtype=bool)
     if mask_bool.shape != data_arr.shape:
@@ -402,9 +410,11 @@ def fill(
         Masked array containing data with missing values to fill. Missing
         values are indicated by the mask.
     xdim : int
-        Index of the dimension representing the x-coordinate (longitude)
+        Index of the dimension representing the x-coordinate (longitude).
+        Negative indices are supported following NumPy axis conventions.
     ydim : int
-        Index of the dimension representing the y-coordinate (latitude)
+        Index of the dimension representing the y-coordinate (latitude).
+        Negative indices are supported following NumPy axis conventions.
     eps : float
         Convergence tolerance. Iteration stops when the maximum residual
         falls below this threshold.

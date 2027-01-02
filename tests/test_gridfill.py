@@ -678,6 +678,159 @@ class TestGridfill:
 
         np.testing.assert_array_equal(converged, np.array([False, True]))
 
+    @pytest.mark.parametrize(
+        ("neg_dims", "pos_dims"),
+        [
+            ((-1, -2), (1, 0)),
+            ((-2, -1), (0, 1)),
+            ((-1, 0), (1, 0)),
+            ((1, -2), (1, 0)),
+        ],
+    )
+    @pytest.mark.parametrize("use_fallback", [False, True])
+    def test_negative_dims_2d(self, monkeypatch, neg_dims, pos_dims, use_fallback):
+        """Negative xdim and ydim match positive indices on 2D masked arrays."""
+        rng = np.random.default_rng(1234)
+        data = rng.random((8, 10))
+        mask = np.zeros_like(data, dtype=bool)
+        mask[3:5, 4:7] = True
+        masked_data = ma.array(data, mask=mask)
+
+        if use_fallback:
+            backend_fn = gridfill_module._DEFAULT_POISSON_FILL_GRIDS
+            monkeypatch.setattr(
+                gridfill_module,
+                "_poisson_fill_grids",
+                lambda *args, **kwargs: backend_fn(*args, **kwargs),
+            )
+
+        neg_xdim, neg_ydim = neg_dims
+        pos_xdim, pos_ydim = pos_dims
+
+        filled_pos, conv_pos = fill(
+            masked_data, xdim=pos_xdim, ydim=pos_ydim, eps=1.0e-5
+        )
+        filled_neg, conv_neg = fill(
+            masked_data, xdim=neg_xdim, ydim=neg_ydim, eps=1.0e-5
+        )
+
+        np.testing.assert_array_equal(conv_neg, conv_pos)
+        np.testing.assert_allclose(filled_neg, filled_pos, rtol=1e-12, atol=1e-12)
+        assert np.all(conv_neg)
+
+    @pytest.mark.parametrize(
+        ("shape", "neg_dims", "pos_dims"),
+        [
+            ((3, 6, 8), (-1, -2), (2, 1)),
+            ((6, 3, 8), (-1, -3), (2, 0)),
+            ((8, 3, 6), (-3, -1), (0, 2)),
+            ((3, 8, 6), (-2, -1), (1, 2)),
+        ],
+    )
+    @pytest.mark.parametrize("use_fallback", [False, True])
+    def test_negative_dims_3d(
+        self, monkeypatch, shape, neg_dims, pos_dims, use_fallback
+    ):
+        """Negative xdim and ydim match positive indices on 3D masked arrays."""
+        rng = np.random.default_rng(5678)
+        data = rng.random(shape)
+        mask = np.zeros_like(data, dtype=bool)
+        mask[1:3, 1:3, 1:3] = True
+        masked_data = ma.array(data, mask=mask)
+
+        if use_fallback:
+            backend_fn = gridfill_module._DEFAULT_POISSON_FILL_GRIDS
+            monkeypatch.setattr(
+                gridfill_module,
+                "_poisson_fill_grids",
+                lambda *args, **kwargs: backend_fn(*args, **kwargs),
+            )
+
+        neg_xdim, neg_ydim = neg_dims
+        pos_xdim, pos_ydim = pos_dims
+
+        filled_pos, conv_pos = fill(
+            masked_data, xdim=pos_xdim, ydim=pos_ydim, eps=1.0e-5
+        )
+        filled_neg, conv_neg = fill(
+            masked_data, xdim=neg_xdim, ydim=neg_ydim, eps=1.0e-5
+        )
+
+        assert filled_neg.shape == shape
+        np.testing.assert_array_equal(conv_neg, conv_pos)
+        np.testing.assert_allclose(filled_neg, filled_pos, rtol=1e-12, atol=1e-12)
+        assert np.all(conv_neg)
+
+    def test_negative_dims_preserve_zero_transpose_fast_path(self, monkeypatch):
+        """Trailing negative indices (-1, -2) skip np.transpose in C-order path."""
+        data = np.arange(2 * 5 * 6, dtype=float).reshape(2, 5, 6)
+        mask = np.zeros_like(data, dtype=bool)
+        mask[:, 2, 3] = True
+        masked_data = ma.array(data, mask=mask)
+
+        def fail_transpose(*args, **kwargs):
+            raise AssertionError("np.transpose should not be called for (-1, -2)")
+
+        monkeypatch.setattr(gridfill_module.np, "transpose", fail_transpose)
+
+        filled, converged = fill(masked_data, xdim=-1, ydim=-2, eps=1.0e-5)
+
+        assert filled.shape == data.shape
+        assert np.all(converged)
+        assert np.all(np.isfinite(filled))
+
+    @pytest.mark.parametrize(
+        ("xdim", "ydim"),
+        [
+            (-3, -2),
+            (-1, -3),
+            (-1, 1),
+            (-2, 0),
+            (-1, -1),
+        ],
+    )
+    @pytest.mark.parametrize("use_fallback", [False, True])
+    def test_negative_dims_invalid_2d_raises_value_error(
+        self, monkeypatch, xdim, ydim, use_fallback
+    ):
+        """Out-of-bounds or duplicate resolved negative axes raise ValueError."""
+        data = np.ones((5, 6), dtype=float)
+        mask = np.zeros_like(data, dtype=bool)
+        mask[2, 2] = True
+        masked_data = ma.array(data, mask=mask)
+
+        if use_fallback:
+            backend_fn = gridfill_module._DEFAULT_POISSON_FILL_GRIDS
+            monkeypatch.setattr(
+                gridfill_module,
+                "_poisson_fill_grids",
+                lambda *args, **kwargs: backend_fn(*args, **kwargs),
+            )
+
+        with pytest.raises(ValueError, match="xdim and ydim must be"):
+            fill(masked_data, xdim=xdim, ydim=ydim, eps=1.0e-4)
+
+    @pytest.mark.parametrize(("xdim", "ydim"), [(-1, 0), (-1, -2)])
+    @pytest.mark.parametrize("use_fallback", [False, True])
+    def test_negative_dims_1d_array_raises_value_error(
+        self, monkeypatch, xdim, ydim, use_fallback
+    ):
+        """1D masked arrays reject negative xdim/ydim with ValueError."""
+        data = np.arange(5, dtype=float)
+        mask = np.array([False, False, True, False, False])
+        masked_data = ma.array(data, mask=mask)
+
+        if use_fallback:
+            backend_fn = gridfill_module._DEFAULT_POISSON_FILL_GRIDS
+            monkeypatch.setattr(
+                gridfill_module,
+                "_poisson_fill_grids",
+                lambda *args, **kwargs: backend_fn(*args, **kwargs),
+            )
+
+        with pytest.raises(ValueError, match="xdim and ydim must be"):
+            fill(masked_data, xdim=xdim, ydim=ydim, eps=1.0e-4)
+
 
 @pytest.mark.skipif(not HAS_XARRAY, reason="xarray not available")
 class TestGridfillXArray:
