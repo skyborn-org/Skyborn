@@ -1094,11 +1094,12 @@ class TestTrendAnalysis:
         pd.testing.assert_frame_equal(df_int_1, df_gen)
         np.testing.assert_array_equal(actual_global, expected_global)
 
-        # Identical series and covariances produce identical analytical intervals.
+        # Identical series and covariances produce identical analytical intervals
+        # (allowing 1-ULP BLAS reduction difference between contiguous y and strided Xi[:, 0]).
         obs_bounds = df_int_1.loc[0, ["trend_min", "trend_max"]].to_numpy(dtype=float)
         f1_bounds = df_int_1.loc[1, ["trend_min", "trend_max"]].to_numpy(dtype=float)
         f2_bounds = df_int_1.loc[2, ["trend_min", "trend_max"]].to_numpy(dtype=float)
-        np.testing.assert_array_equal(obs_bounds, f1_bounds)
+        np.testing.assert_allclose(obs_bounds, f1_bounds, rtol=1e-13, atol=1e-15)
         np.testing.assert_array_equal(f1_bounds, f2_bounds)
 
         # Smaller alpha should produce wider intervals.
