@@ -23,6 +23,7 @@ __all__ = [
 ]
 import inspect
 import sys
+import warnings
 from importlib import import_module
 from importlib import util as importlib_util
 from importlib.machinery import EXTENSION_SUFFIXES
@@ -156,8 +157,10 @@ def ar1_fit_evenly(y: np.ndarray) -> float:
     g = ar1_mod.params[2]
 
     if g > 1:
-        print(
-            "Warning: AR(1) fitted autocorrelation greater than 1; setting to 1-eps^{1/4}"
+        warnings.warn(
+            "AR(1) fitted autocorrelation greater than 1; setting to 1-eps^{1/4}",
+            RuntimeWarning,
+            stacklevel=2,
         )
         eps = np.spacing(1.0)
         g = 1.0 - eps ** (1 / 4)

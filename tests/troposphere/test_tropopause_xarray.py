@@ -5,6 +5,7 @@ This test suite provides 100% code coverage for the tropopause_xarray module,
 testing all functions, methods, and edge cases.
 """
 
+import logging
 from unittest.mock import MagicMock, patch
 
 import numpy as np
@@ -904,8 +905,8 @@ if pd is not None:
 class TestTropWmoConsoleOutput:
     """Test console output and messaging."""
 
-    def test_pressure_generation_message(self, capsys):
-        """Test that pressure generation message is printed."""
+    def test_pressure_generation_message(self, caplog, capsys):
+        """Test that pressure generation message is logged."""
         temp_da = xr.DataArray(
             [220, 240, 260, 280],
             dims=["level"],
@@ -921,11 +922,14 @@ class TestTropWmoConsoleOutput:
                 "success": True,
             }
 
-            trop_wmo(temp_da)
+            with caplog.at_level(
+                logging.INFO, logger="skyborn.calc.troposphere.xarray"
+            ):
+                trop_wmo(temp_da)
 
-            captured = capsys.readouterr()
-            assert "Generated pressure from level coordinate" in captured.out
-            assert "with 4 levels" in captured.out
+            assert "Generated pressure from level coordinate" in caplog.text
+            assert "with 4 levels" in caplog.text
+            assert capsys.readouterr().out == ""
 
 
 class TestTropWmoAdditionalXarrayCoverage:
@@ -1064,7 +1068,7 @@ class TestTropWmoAdditionalXarrayCoverage:
 
             mock_trop.assert_called_once()
 
-    def test_current_paths_and_remaining_branches(self, monkeypatch, capsys):
+    def test_current_paths_and_remaining_branches(self, monkeypatch, caplog, capsys):
         """Merge the stable xarray wrapper coverage paths back into the main file."""
         monkeypatch.setattr(
             tropopause_xarray_module.core,
@@ -1100,9 +1104,11 @@ class TestTropWmoAdditionalXarrayCoverage:
             coords={"level": [100.0, 300.0, 700.0]},
             attrs={"units": "K"},
         )
-        profile_result = trop_wmo(profile)
+        with caplog.at_level(logging.INFO, logger="skyborn.calc.troposphere.xarray"):
+            profile_result = trop_wmo(profile)
         assert float(profile_result.pressure) == 200.0
-        assert "Generated pressure from level coordinate" in capsys.readouterr().out
+        assert "Generated pressure from level coordinate" in caplog.text
+        assert capsys.readouterr().out == ""
 
         field = xr.DataArray(
             np.arange(24, dtype=np.float32).reshape(3, 2, 4),

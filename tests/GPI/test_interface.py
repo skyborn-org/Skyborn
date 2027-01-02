@@ -5,6 +5,7 @@ This test suite provides 100% code coverage for the GPI core module,
 testing all functions, methods, and edge cases for potential intensity calculations.
 """
 
+import logging
 import warnings
 
 import numpy as np
@@ -374,6 +375,17 @@ class TestValidateInputArrays:
         assert has_missing == True
         assert result[0, 1] == UNDEF  # NaN converted to UNDEF
         assert result[1, 0] == UNDEF  # UNDEF remains UNDEF
+
+    def test_missing_values_logged_via_logger(self, caplog, capsys):
+        """Missing value notice should be logged at INFO level instead of printed."""
+        arr1 = np.array([[1.0, np.nan], [UNDEF, 4.0]])
+
+        with caplog.at_level(logging.INFO, logger="skyborn.calc.GPI.core"):
+            _, has_missing = _validate_input_arrays(arr1, names=["sst"])
+
+        assert has_missing is True
+        assert "Missing values detected in: sst(UNDEF), sst(NaN)" in caplog.text
+        assert capsys.readouterr().out == ""
 
 
 class TestEnsurePressureOrdering:
