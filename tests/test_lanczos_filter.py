@@ -1049,7 +1049,9 @@ class TestSkipnaAndMinPeriods:
 
         # Validation errors
         with pytest.raises(ValueError, match="min_periods must be between 1"):
-            lanczos_lowpass(series, cutoff_freq=0.1, window=11, skipna=True, min_periods=0)
+            lanczos_lowpass(
+                series, cutoff_freq=0.1, window=11, skipna=True, min_periods=0
+            )
         with pytest.raises(ValueError, match="min_periods must be between 1"):
             lanczos_lowpass(
                 series, cutoff_freq=0.1, window=11, skipna=True, min_periods=12
@@ -1168,7 +1170,12 @@ class TestSkipnaAndMinPeriods:
         sig_nan = sig.copy()
         sig_nan[150] = np.nan
         bp = lanczos_bandpass(
-            sig_nan, freq_low=0.05, freq_high=0.2, window=41, skipna=True, min_periods=10
+            sig_nan,
+            freq_low=0.05,
+            freq_high=0.2,
+            window=41,
+            skipna=True,
+            min_periods=10,
         )
         assert np.all(np.isfinite(bp))
 
@@ -1193,7 +1200,13 @@ class TestSkipnaAndMinPeriods:
         # Direct _apply_2d_filter with skipna=True and tuple min_periods
         w = lanczos_weights(0.15, 11, "low")
         direct_2d = _apply_2d_filter(
-            field, w, w, axes=(0, 1), boundary="reflect", skipna=True, min_periods=(5, 5)
+            field,
+            w,
+            w,
+            axes=(0, 1),
+            boundary="reflect",
+            skipna=True,
+            min_periods=(5, 5),
         )
         np.testing.assert_allclose(direct_2d, 6.0, rtol=1e-12, atol=1e-12)
 
@@ -1227,7 +1240,9 @@ class TestSkipnaAndMinPeriods:
             np.testing.assert_allclose(da_hp.values[mask], 0.0, atol=1e-12)
 
             # Missing dim in min_periods dict raises ValueError
-            with pytest.raises(ValueError, match="Dimension 'x' not found in min_periods"):
+            with pytest.raises(
+                ValueError, match="Dimension 'x' not found in min_periods"
+            ):
                 lanczos_lowpass(
                     da,
                     cutoff_freq=0.15,
@@ -1252,3 +1267,52 @@ class TestSkipnaAndMinPeriods:
             data, weights, axis=0, boundary="constant", fill_value=np.nan, skipna=True
         )
         assert np.isnan(out[1])
+
+    def test_skipna_numpy_fallback_parity(self, monkeypatch):
+        """NumPy fallback matches Rust backend across boundary modes and min_periods."""
+        from skyborn.calc.filter import lanczos
+
+        rng = np.random.default_rng(12345)
+        data = rng.normal(size=(4, 40))
+        data[0, [0, 7, 19, 39]] = np.nan
+        data[1, 10:25] = np.nan
+        data[2, :] = np.nan
+        weights = lanczos_weights(0.15, 11, "low")
+
+        cases = [
+            ("reflect", np.nan, 1),
+            ("reflect", np.nan, 6),
+            ("periodic", np.nan, 1),
+            ("periodic", np.nan, 5),
+            ("constant", np.nan, 1),
+            ("constant", np.nan, 4),
+            ("constant", 2.5, 1),
+        ]
+
+        expected = {
+            case: lanczos._apply_filter_1d_batch_skipna(
+                data, weights, boundary=case[0], fill_value=case[1], min_periods=case[2]
+            )
+            for case in cases
+        }
+
+        monkeypatch.setattr(
+            lanczos._lanczos_core, "apply_filter_1d_batch_skipna", None, raising=False
+        )
+
+        for case in cases:
+            actual = lanczos._apply_filter_1d_batch_skipna(
+                data, weights, boundary=case[0], fill_value=case[1], min_periods=case[2]
+            )
+            np.testing.assert_allclose(
+                actual, expected[case], rtol=1e-12, atol=1e-12, equal_nan=True
+            )
+
+        empty_out = lanczos._apply_filter_1d_batch_skipna(
+            np.empty((2, 0), dtype=np.float64),
+            weights,
+            boundary="reflect",
+            fill_value=np.nan,
+            min_periods=1,
+        )
+        assert empty_out.shape == (2, 0)
