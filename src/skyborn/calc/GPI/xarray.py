@@ -6,6 +6,8 @@ diagnostics compatible with the recent ``tcpyPI`` decomposition helpers.
 """
 
 import warnings
+from collections.abc import Mapping, Sequence
+from typing import Any
 
 import numpy as np
 import xarray as xr
@@ -469,6 +471,54 @@ def _reorder_gpi_block_vertical(arr: np.ndarray, ndim: int) -> np.ndarray:
     return arr
 
 
+def _reduce_dask_error_flag(err_da: xr.DataArray) -> xr.DataArray:
+    """Reduce chunk error flags lazily so any non-success (!= 1) code wins."""
+    has_gt1 = (err_da > 1).any()
+    has_lt1 = (err_da < 1).any()
+    return xr.where(
+        has_gt1,
+        err_da.max(),
+        xr.where(has_lt1, err_da.min(), np.int64(1)),
+    )
+
+
+def _build_dask_gpi_dataset(
+    min_p_da: xr.DataArray,
+    pi_da: xr.DataArray,
+    err_da: xr.DataArray,
+    *,
+    temperature: xr.DataArray,
+    sst: float | xr.DataArray,
+    psl: float | xr.DataArray,
+    output_dims: Sequence[str],
+    vertical_dim: str,
+    ndim: int,
+    extra_data_vars: Mapping[str, Any] | None = None,
+) -> xr.Dataset:
+    """Assemble the lazy GPI output Dataset for 1D, 3D, or 4D Dask inputs."""
+    data_type = (
+        "Single column profile"
+        if ndim == 1
+        else ("3D gridded" if ndim == 3 else "4D time series")
+    )
+    return _create_output_dataset(
+        min_p_da.data,
+        pi_da.data,
+        err_da.data,
+        input_coords=(
+            {dim: temperature.coords[dim] for dim in output_dims}
+            if output_dims
+            else None
+        ),
+        sst_val=float(sst) if (ndim == 1 and np.isscalar(sst)) else None,
+        psl_val=float(psl) if (ndim == 1 and np.isscalar(psl)) else None,
+        vertical_levels=int(temperature.sizes[vertical_dim]),
+        vertical_dim=vertical_dim,
+        data_type=data_type,
+        extra_data_vars=extra_data_vars,
+    )
+
+
 def _potential_intensity_dask(
     sst: float | xr.DataArray,
     psl: float | xr.DataArray,
@@ -546,29 +596,20 @@ def _potential_intensity_dask(
     if output_dims:
         min_p_da = _transpose_if_needed(min_p_da, output_dims)
         pi_da = _transpose_if_needed(pi_da, output_dims)
-        err_scalar = xr.where((err_da == 1).all(), np.int64(1), err_da.max())
+        err_scalar = _reduce_dask_error_flag(err_da)
     else:
         err_scalar = err_da
 
-    data_type = (
-        "Single column profile"
-        if ndim == 1
-        else ("3D gridded" if ndim == 3 else "4D time series")
-    )
-    ds = _create_output_dataset(
-        min_p_da.data,
-        pi_da.data,
-        err_scalar.data,
-        input_coords=(
-            {dim: temperature.coords[dim] for dim in output_dims}
-            if output_dims
-            else None
-        ),
-        sst_val=float(sst) if (ndim == 1 and np.isscalar(sst)) else None,
-        psl_val=float(psl) if (ndim == 1 and np.isscalar(psl)) else None,
-        vertical_levels=int(temperature.sizes[vertical_dim]),
+    ds = _build_dask_gpi_dataset(
+        min_p_da,
+        pi_da,
+        err_scalar,
+        temperature=temperature,
+        sst=sst,
+        psl=psl,
+        output_dims=output_dims,
         vertical_dim=vertical_dim,
-        data_type=data_type,
+        ndim=ndim,
     )
     return _attach_gpi_pint_outputs(ds) if any_pint else ds
 
@@ -682,31 +723,22 @@ def _pi_log_decomposition_dask(
         lnpi_da = _transpose_if_needed(lnpi_da, output_dims)
         lneff_da = _transpose_if_needed(lneff_da, output_dims)
         lndiseq_da = _transpose_if_needed(lndiseq_da, output_dims)
-        err_scalar = xr.where((err_da == 1).all(), np.int64(1), err_da.max())
+        err_scalar = _reduce_dask_error_flag(err_da)
     else:
         err_scalar = err_da
 
     ln_ckcd_scalar = xr.full_like(err_scalar, float(np.log(CKCD)), dtype=np.float64)
     out_dims_list = list(output_dims)
-    data_type = (
-        "Single column profile"
-        if ndim == 1
-        else ("3D gridded" if ndim == 3 else "4D time series")
-    )
-    ds = _create_output_dataset(
-        min_p_da.data,
-        pi_da.data,
-        err_scalar.data,
-        input_coords=(
-            {dim: temperature.coords[dim] for dim in output_dims}
-            if output_dims
-            else None
-        ),
-        sst_val=float(sst) if (ndim == 1 and np.isscalar(sst)) else None,
-        psl_val=float(psl) if (ndim == 1 and np.isscalar(psl)) else None,
-        vertical_levels=int(temperature.sizes[vertical_dim]),
+    ds = _build_dask_gpi_dataset(
+        min_p_da,
+        pi_da,
+        err_scalar,
+        temperature=temperature,
+        sst=sst,
+        psl=psl,
+        output_dims=output_dims,
         vertical_dim=vertical_dim,
-        data_type=data_type,
+        ndim=ndim,
         extra_data_vars={
             "t0": (
                 out_dims_list,

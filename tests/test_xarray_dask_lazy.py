@@ -457,6 +457,29 @@ def test_gpi_lazy_1d_3d_4d_and_chunk_validation() -> None:
         _assert_core_dim_error(exc, "level")
 
 
+def test_gpi_dask_error_flag_reduction_preserves_failure() -> None:
+    from skyborn.calc.GPI.xarray import _reduce_dask_error_flag
+
+    cases = [
+        ([1, 1], 1),
+        ([0, 1], 0),
+        ([1, 0], 0),
+        ([0, 0], 0),
+        ([0, 2], 2),
+        ([1, 3], 3),
+        ([-1, 1], -1),
+    ]
+    for values, expected in cases:
+        err_da = xr.DataArray(
+            np.asarray(values, dtype=np.int64), dims=("chunk",)
+        ).chunk({"chunk": 1})
+        counter = _ComputeCounter()
+        with counter:
+            reduced = _reduce_dask_error_flag(err_da)
+            assert counter.task_count == 0
+        assert int(reduced.compute().item()) == expected
+
+
 # ---------------------------------------------------------------------------
 # 6. Geostrophic Wind
 # ---------------------------------------------------------------------------
