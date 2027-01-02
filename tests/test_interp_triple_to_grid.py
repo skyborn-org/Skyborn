@@ -21,10 +21,8 @@ from skyborn.interp.triple_to_grid import (
     _default_missing_value_for_dtype,
     _grid_to_triple,
     _triple_to_grid,
-    _triple_to_grid_2d,
     grid2triple,
     triple2grid,
-    triple_to_grid_2d,
 )
 
 triple_to_grid_module = importlib.import_module("skyborn.interp.triple_to_grid")
@@ -280,7 +278,7 @@ class TestPrivateWrapperBranches:
         assert grid.shape == (y_out.size, x_out.size)
         np.testing.assert_array_equal(values, original)
 
-    def test_triple_to_grid_chunked_multidim_warns_and_preserves_dask(
+    def test_triple_to_grid_chunked_multidim_preserves_dask_and_meta(
         self, small_rect_grid
     ):
         x_out, y_out, grid_da = small_rect_grid
@@ -292,11 +290,12 @@ class TestPrivateWrapperBranches:
         data_da = xr.DataArray(
             np.stack([grid_da.values.ravel(), grid_da.values.ravel() + 100.0], axis=0),
             dims=("time", "points"),
+            attrs={"units": "K", "long_name": "temperature"},
         ).chunk({"time": 1, "points": points})
 
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            grid = triple_to_grid(
+            grid_with_meta = triple_to_grid(
                 data_da,
                 x_in,
                 y_in,
@@ -305,11 +304,25 @@ class TestPrivateWrapperBranches:
                 method=1,
                 meta=True,
             )
+            grid_without_meta = triple_to_grid(
+                data_da,
+                x_in,
+                y_in,
+                x_out,
+                y_out,
+                method=1,
+                meta=False,
+            )
 
-        assert any("metadata is not yet supported" in str(w.message) for w in caught)
-        assert isinstance(grid, xr.DataArray)
-        assert hasattr(grid.data, "chunks")
-        assert grid.shape == (2, y_out.size, x_out.size)
+        assert caught == []
+        assert isinstance(grid_with_meta, xr.DataArray)
+        assert hasattr(grid_with_meta.data, "chunks")
+        assert grid_with_meta.shape == (2, y_out.size, x_out.size)
+        assert grid_with_meta.attrs == data_da.attrs
+        assert isinstance(grid_without_meta, xr.DataArray)
+        assert hasattr(grid_without_meta.data, "chunks")
+        assert grid_without_meta.shape == (2, y_out.size, x_out.size)
+        assert grid_without_meta.attrs == {}
 
     def test_triple_to_grid_dask_array_input_materializes_numpy(self, small_rect_grid):
         x_out, y_out, grid_da = small_rect_grid
@@ -418,17 +431,37 @@ class TestMetaAndWrappers:
         assert grid.shape == da.shape
         np.testing.assert_allclose(grid.values, expected, rtol=0.0, atol=1e-12)
 
-    def test_meta_warning(self, small_rect_grid):
+    def test_meta_controls_attrs_without_warnings(self, small_rect_grid):
         x_out, y_out, da = small_rect_grid
         X, Y = np.meshgrid(x_out, y_out, indexing="xy")
         x_in = X.ravel()
         y_in = Y.ravel()
-        z = da.values.ravel()
+        z_np = da.values.ravel()
+        z_xr = xr.DataArray(
+            z_np, dims=("points",), attrs={"units": "m", "source": "obs"}
+        )
+
         with warnings.catch_warnings(record=True) as w:
             warnings.simplefilter("always")
-            grid = triple_to_grid(z, x_in, y_in, x_out, y_out, method=1, meta=True)
-            assert any("metadata is not yet supported" in str(ww.message) for ww in w)
-            assert isinstance(grid, (np.ndarray, xr.DataArray))
+            grid_meta_true = triple_to_grid(
+                z_xr, x_in, y_in, x_out, y_out, method=1, meta=True
+            )
+            grid_meta_false = triple_to_grid(
+                z_xr, x_in, y_in, x_out, y_out, method=1, meta=False
+            )
+            grid_np = triple_to_grid(
+                z_np, x_in, y_in, x_out, y_out, method=1, meta=True
+            )
+
+        assert w == []
+        assert isinstance(grid_meta_true, xr.DataArray)
+        assert grid_meta_true.attrs == z_xr.attrs
+        assert isinstance(grid_meta_false, xr.DataArray)
+        assert grid_meta_false.attrs == {}
+        assert isinstance(grid_np, np.ndarray)
+        np.testing.assert_allclose(
+            grid_meta_true.values, grid_meta_false.values, rtol=0.0, atol=0.0
+        )
 
     def test_grid2triple_triple2grid_compat(self, small_rect_grid):
         x_out, y_out, da = small_rect_grid
@@ -450,15 +483,9 @@ class TestMetaAndWrappers:
             np.sort(grid_arr.ravel()), np.sort(da.values.ravel())
         )
 
-    def test_triple_to_grid_2d_warns(self):
-        with warnings.catch_warnings(record=True) as w:
-            warnings.simplefilter("always")
-            triple_to_grid_2d(None, None, None, None, None, None)
-            assert any("not yet implemented" in str(ww.message).lower() for ww in w)
-
-    def test_private_stub_triple_to_grid_2d_noop(self):
-        # Call the private stub to cover its placeholder line
-        _triple_to_grid_2d(None, None, None, None, None, None)
+    def test_triple_to_grid_2d_stubs_removed(self):
+        assert not hasattr(triple_to_grid_module, "triple_to_grid_2d")
+        assert not hasattr(triple_to_grid_module, "_triple_to_grid_2d")
 
 
 class TestGridToTripleValidation:

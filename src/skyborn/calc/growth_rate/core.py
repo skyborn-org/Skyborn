@@ -437,9 +437,6 @@ def _wrap_batch_baroc_output(
 def barot_growth_rate(
     u_barotropic: ProfileInput,
     lat: ProfileInput,
-    *,
-    radius: float = 6_371_000.0,
-    omega: float = 7.292e-5,
 ) -> float:
     r"""Compute the maximum barotropic normal-mode growth rate from ``U(lat)``.
 
@@ -451,14 +448,6 @@ def barot_growth_rate(
     lat : :class:`xarray.DataArray`, :class:`numpy.ndarray`
         One-dimensional latitude coordinate in degrees north. Values must be
         strictly monotonic.
-
-    radius : float, optional
-        Earth radius in meters. Only the default value is currently supported
-        by the compiled kernel.
-
-    omega : float, optional
-        Planetary rotation rate in ``s^-1``. Only the default value is
-        currently supported by the compiled kernel.
 
     Returns
     -------
@@ -488,6 +477,10 @@ def barot_growth_rate(
 
        \beta = \frac{2\Omega\cos(\phi)}{a}.
 
+    The compiled solver uses fixed Earth planetary constants: mean radius
+    :math:`a = 6{,}371{,}000.0\ \mathrm{m}` and rotation rate
+    :math:`\Omega = 7.292 \times 10^{-5}\ \mathrm{s}^{-1}`.
+
     The returned value is :math:`\max_k \operatorname{Im}(\lambda_k)`.
 
     References
@@ -497,12 +490,6 @@ def barot_growth_rate(
         Southern Hemisphere. Nature Climate Change, 12, 553-557.
         https://doi.org/10.1038/s41558-022-01368-8
     """
-
-    if radius != 6_371_000.0 or omega != 7.292e-5:
-        raise NotImplementedError(
-            "Custom `radius` and `omega` values are not implemented yet for "
-            "the compiled barotropic growth-rate kernel."
-        )
 
     u_values = _as_1d_float64(u_barotropic, "u_barotropic")
     lat_values = _as_1d_float64(lat, "lat")

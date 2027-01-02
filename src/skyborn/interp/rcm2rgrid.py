@@ -211,7 +211,6 @@ def rcm2rgrid(
         If set to True and the input array is an Xarray, the metadata
         from the input array will be copied to the output array;
         default is False.
-        Warning: This option is not currently supported.
 
     Returns
     -------
@@ -273,7 +272,7 @@ def rcm2rgrid(
     if is_input_xr:
         fo = xr.DataArray(
             fo,
-            attrs=fi.attrs,
+            attrs=fi.attrs if meta else {},
             dims=fi.dims,
             coords=_regridded_rectilinear_coords(fi, lat1d_data, lon1d_data),
         )
@@ -341,7 +340,6 @@ def rgrid2rcm(
         If set to True and the input array is an Xarray, the metadata
         from the input array will be copied to the output array;
         default is False.
-        Warning: this option is not currently supported.
 
     Returns
     -------
@@ -414,6 +412,6 @@ def rgrid2rcm(
 
     # If input was xarray.DataArray, convert output to xarray.DataArray as well
     if is_input_xr:
-        fo = xr.DataArray(fo, attrs=fi.attrs, dims=fi.dims)
+        fo = xr.DataArray(fo, attrs=fi.attrs if meta else {}, dims=fi.dims)
 
     return fo

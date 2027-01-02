@@ -55,7 +55,7 @@ class PreProcess:
         vector of size p) into two samples Z1 and Z2 (respectively of dimension nz1 x p and nz2 x p, with
         nz = nz1 + nz2). Further explanations in Ribes et al. (2012).
         :param method: str
-            type of sampling used, for now may be only 'regular'
+            Sampling method to split Z into Z1 and Z2. Supported method: 'regular' (default).
         :param frac: float
             fraction of realizations to put in Z2, the remaining is used in Z1
         :return:
@@ -76,7 +76,9 @@ class PreProcess:
             Z2 = self.Z[:, ind_z2 == 1]
             Z1 = self.Z[:, ind_z2 == 0]
         else:
-            raise NotImplementedError("Method not implemented yet")
+            raise ValueError(
+                f"Unsupported method {method!r}. Supported methods are: 'regular'."
+            )
 
         return Z1, Z2
 
@@ -122,13 +124,13 @@ class PreProcess:
         :param X: numpy.ndarray
             A n x p sample, meaning n iid realization of a random vector of size p.
         :param method: str
-            method to compute the regularized covariance matrix
+            Method to compute the regularized covariance matrix. Supported methods:
             - 'ledoit' uses Ledoit and Wolf (2003) estimate (default)
             - 'specified' uses specified values of alpha1 and alpha2
         :param alpha1: float
-            Specified value for alpha1 (not used if method different than 'specified')
+            Specified value for alpha1 (only used when method='specified')
         :param alpha2: float
-            Specified value for alpha1 (not used if method different than 'specified')
+            Specified value for alpha2 (only used when method='specified')
         :return:
         Cr: numpy.ndarray
             Regularized covariance matrix
@@ -162,7 +164,9 @@ class PreProcess:
                 alpha2 = a2 / d2
 
         elif method != "specified":
-            raise NotImplementedError("Method not implemented yet")
+            raise ValueError(
+                f"Unsupported method {method!r}. Supported methods are: 'ledoit', 'specified'."
+            )
 
         Cr = alpha1 * Ip + alpha2 * CE
 

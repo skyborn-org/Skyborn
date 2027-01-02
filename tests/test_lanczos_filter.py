@@ -1316,3 +1316,23 @@ class TestSkipnaAndMinPeriods:
             min_periods=1,
         )
         assert empty_out.shape == (2, 0)
+
+
+@pytest.mark.skipif(not HAS_XARRAY, reason="xarray not installed")
+def test_lanczos_filter_2d_docstring_example_runs():
+    """Executing the 2D docstring example in lanczos_filter succeeds without error."""
+    import doctest
+
+    doc = lanczos_filter.__doc__ or ""
+    assert "# 2D:" in doc and "# xarray:" in doc
+    section_2d = doc.split("# 2D:", 1)[1].split("# xarray:", 1)[0]
+    examples = doctest.DocTestParser().get_examples(section_2d)
+    assert len(examples) >= 3
+
+    ns = {"np": np, "lanczos_filter": lanczos_filter}
+    for ex in examples:
+        exec(compile(ex.source, "<lanczos_filter_2d_docstring>", "exec"), ns)
+
+    assert isinstance(ns["smooth_field"], xr.DataArray)
+    assert ns["smooth_field"].dims == ("lat", "lon")
+    assert ns["smooth_field"].shape == (180, 360)

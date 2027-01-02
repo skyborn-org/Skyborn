@@ -128,6 +128,7 @@ def _validity_check(lat2d, lon2d, fi, lat1d, lon1d):
 # This wrapper is excecuted in the __main__ python process, and should be
 # used for any tasks which would not benefit from parallel execution.
 
+
 # TODO: This function requires the input to have the coordinates in the rightmost two dimensions,
 #  but xarray.DataArrray inputs with coordinates anywhere could/should actually be fine
 def rcm2points(
@@ -184,7 +185,6 @@ def rcm2points(
     meta : :obj:`bool`
         If set to True and the input array is an Xarray, the metadata from the input array will be
         copied to the output array; default is False.
-        Warning: This option is not currently supported.
 
     Returns
     -------
@@ -218,6 +218,6 @@ def rcm2points(
 
     # If input was xarray.DataArray, convert output to xarray.DataArray as well
     if is_input_xr:
-        fo = xr.DataArray(fo, attrs=fi.attrs)
+        fo = xr.DataArray(fo, attrs=fi.attrs if meta else {})
 
     return fo

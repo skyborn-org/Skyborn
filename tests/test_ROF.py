@@ -838,7 +838,7 @@ class TestPreProcess:
         y, X, Z = sample_preprocessing_data
         preprocess = PreProcess(y, X, Z)
 
-        with pytest.raises(NotImplementedError):
+        with pytest.raises(ValueError, match=r"invalid.*regular"):
             preprocess.extract_Z2(method="invalid")
 
     def test_proj_fullrank(self, sample_preprocessing_data):
@@ -904,7 +904,7 @@ class TestPreProcess:
         Z1, Z2 = preprocess.extract_Z2(method="regular", frac=0.5)
         yc, Xc, Z1c, Z2c = preprocess.proj_fullrank(Z1, Z2)
 
-        with pytest.raises(NotImplementedError):
+        with pytest.raises(ValueError, match=r"invalid.*ledoit.*specified"):
             preprocess.creg(Z1c.T, method="invalid")
 
     def test_creg_zero_matrix(self, sample_preprocessing_data):
