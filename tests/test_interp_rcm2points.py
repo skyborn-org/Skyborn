@@ -497,6 +497,26 @@ class TestRcm2pointsEdgeCases:
         ):
             rcm2points(lat2d, lon2d, fi_xr, lat1d, lon1d)
 
+    def test_2d_3d_4d_multidimensional_support(
+        self, sample_curvilinear_grid, sample_field_2d, sample_points
+    ):
+        """Test rcm2points supports 2D, 3D, and 4D inputs consistently."""
+        lat2d, lon2d = sample_curvilinear_grid
+        lat1d, lon1d = sample_points
+
+        res_2d = rcm2points(lat2d, lon2d, sample_field_2d, lat1d, lon1d)
+        assert res_2d.shape == (len(lat1d),)
+
+        fi_3d = np.stack([sample_field_2d, sample_field_2d + 5.0], axis=0)
+        res_3d = rcm2points(lat2d, lon2d, fi_3d, lat1d, lon1d)
+        assert res_3d.shape == (2, len(lat1d))
+        np.testing.assert_allclose(res_3d[0], res_2d, equal_nan=True)
+
+        fi_4d = np.stack([fi_3d, fi_3d + 10.0], axis=0)
+        res_4d = rcm2points(lat2d, lon2d, fi_4d, lat1d, lon1d)
+        assert res_4d.shape == (2, 2, len(lat1d))
+        np.testing.assert_allclose(res_4d[0], res_3d, equal_nan=True)
+
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v", "--tb=short"])
