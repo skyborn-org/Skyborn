@@ -42,9 +42,9 @@
       <div class="topbar-right">
         <div class="seg-group" role="group" aria-label="Language switcher">
           <button type="button" id="lang-en" class="seg-btn hud-label is-active" data-lang="en" lang="en" aria-pressed="true">EN</button>
-          <button type="button" id="lang-zh" class="seg-btn hud-label" data-lang="zh" lang="zh-CN" aria-pressed="false">中文</button>
+          <button type="button" id="lang-zh" class="seg-btn hud-label" data-lang="zh" lang="zh" aria-pressed="false">中文</button>
         </div>
-        <button type="button" id="theme-toggle" class="tool-btn" aria-label="Toggle color theme" title="Toggle theme">
+        <button type="button" id="theme-toggle" class="tool-btn" aria-label="Toggle color theme" aria-pressed="false" title="Toggle theme">
           <span id="theme-icon" aria-hidden="true">◐</span>
         </button>
         <a class="github-cta hud-label" href="https://github.com/skyborn-org/skyborn-tutorials/blob/main/04_visualization_and_skyborn_plot/skyborn_plot_gallery.ipynb" target="_blank" rel="noopener noreferrer">
@@ -78,7 +78,7 @@
 <div class="nb-cell">
   <div class="nb-cell__bar">
     <span class="nb-cell__tag hud-label">IN [1] · PYTHON</span>
-    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" aria-label="Copy Python code cell 1" data-i18n="btn.copy">COPY</button>
   </div>
   <pre class="code-pre"><code class="nb-code">import warnings
 warnings.filterwarnings(&quot;ignore&quot;)
@@ -157,7 +157,7 @@ print(&quot;All datasets loaded for skyborn.plot gallery.&quot;)
 <div class="nb-cell">
   <div class="nb-cell__bar">
     <span class="nb-cell__tag hud-label">IN [2] · PYTHON</span>
-    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" aria-label="Copy Python code cell 2" data-i18n="btn.copy">COPY</button>
   </div>
   <pre class="code-pre"><code class="nb-code">u850_jan = ds_pl[&quot;u&quot;].sel(level=850).isel(time=0).astype(np.float64)
 v850_jan = ds_pl[&quot;v&quot;].sel(level=850).isel(time=0).astype(np.float64)
@@ -220,7 +220,7 @@ plt.show()</code></pre>
 <div class="nb-cell">
   <div class="nb-cell__bar">
     <span class="nb-cell__tag hud-label">IN [3] · PYTHON</span>
-    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" aria-label="Copy Python code cell 3" data-i18n="btn.copy">COPY</button>
   </div>
   <pre class="code-pre"><code class="nb-code"># Panel a: 200 hPa streamfunction; Panel b: DJF Meridional Mass Streamfunction (MSF)
 u200 = ds_pl[&quot;u&quot;].sel(level=200).isel(time=0, latitude=slice(None, None, 2), longitude=slice(None, None, 2)).astype(np.float64)
@@ -306,7 +306,7 @@ plt.show()
 <div class="nb-cell">
   <div class="nb-cell__bar">
     <span class="nb-cell__tag hud-label">IN [4] · PYTHON</span>
-    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" aria-label="Copy Python code cell 4" data-i18n="btn.copy">COPY</button>
   </div>
   <pre class="code-pre"><code class="nb-code">pr_ann = ds_gpcp[&quot;precip&quot;].sel(time=slice(&quot;1979-01-01&quot;, &quot;2023-12-31&quot;)).groupby(&quot;time.year&quot;).mean(&quot;time&quot;)
 mk_res = mann_kendall_multidim(pr_ann.values.astype(np.float64), axis=0, test=&quot;original&quot;, method=&quot;theilslopes&quot;)
@@ -365,7 +365,7 @@ plt.show()
 <div class="nb-cell">
   <div class="nb-cell__bar">
     <span class="nb-cell__tag hud-label">IN [5] · PYTHON</span>
-    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" aria-label="Copy Python code cell 5" data-i18n="btn.copy">COPY</button>
   </div>
   <pre class="code-pre"><code class="nb-code"># Seasonal cycle of Asian-Pacific 200 hPa jet speed (20N-45N, 110E-180E) across 2019 months
 jet_box = np.hypot(ds_pl[&quot;u&quot;].sel(level=200), ds_pl[&quot;v&quot;].sel(level=200)).sel(

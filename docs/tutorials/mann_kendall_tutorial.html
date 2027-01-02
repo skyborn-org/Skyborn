@@ -42,9 +42,9 @@
       <div class="topbar-right">
         <div class="seg-group" role="group" aria-label="Language switcher">
           <button type="button" id="lang-en" class="seg-btn hud-label is-active" data-lang="en" lang="en" aria-pressed="true">EN</button>
-          <button type="button" id="lang-zh" class="seg-btn hud-label" data-lang="zh" lang="zh-CN" aria-pressed="false">中文</button>
+          <button type="button" id="lang-zh" class="seg-btn hud-label" data-lang="zh" lang="zh" aria-pressed="false">中文</button>
         </div>
-        <button type="button" id="theme-toggle" class="tool-btn" aria-label="Toggle color theme" title="Toggle theme">
+        <button type="button" id="theme-toggle" class="tool-btn" aria-label="Toggle color theme" aria-pressed="false" title="Toggle theme">
           <span id="theme-icon" aria-hidden="true">◐</span>
         </button>
         <a class="github-cta hud-label" href="https://github.com/skyborn-org/skyborn-tutorials/blob/main/02_trends_and_attribution/mann_kendall_tutorial.ipynb" target="_blank" rel="noopener noreferrer">
@@ -83,7 +83,7 @@
 <div class="nb-cell">
   <div class="nb-cell__bar">
     <span class="nb-cell__tag hud-label">IN [1] · PYTHON</span>
-    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" aria-label="Copy Python code cell 1" data-i18n="btn.copy">COPY</button>
   </div>
   <pre class="code-pre"><code class="nb-code">import warnings
 warnings.filterwarnings(&quot;ignore&quot;)
@@ -155,7 +155,7 @@ Units:         mm/day</code></pre>
 <div class="nb-cell">
   <div class="nb-cell__bar">
     <span class="nb-cell__tag hud-label">IN [2] · PYTHON</span>
-    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" aria-label="Copy Python code cell 2" data-i18n="btn.copy">COPY</button>
   </div>
   <pre class="code-pre"><code class="nb-code">pr = pr_annual.values.astype(np.float64)
 years = pr_annual[&quot;year&quot;].values.astype(np.float64)
@@ -209,7 +209,7 @@ Wall time MK  (Skyborn vs SciPy): 0.0133s vs 9.7330s (733.2x)</code></pre>
 <div class="nb-cell">
   <div class="nb-cell__bar">
     <span class="nb-cell__tag hud-label">IN [3] · PYTHON</span>
-    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" aria-label="Copy Python code cell 3" data-i18n="btn.copy">COPY</button>
   </div>
   <pre class="code-pre"><code class="nb-code">labels = [
     &quot;Skyborn linear_regression&quot;,
@@ -244,7 +244,7 @@ plt.show()
 <div class="nb-cell">
   <div class="nb-cell__bar">
     <span class="nb-cell__tag hud-label">IN [4] · PYTHON</span>
-    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" aria-label="Copy Python code cell 4" data-i18n="btn.copy">COPY</button>
   </div>
   <pre class="code-pre"><code class="nb-code"># Compare OLS, Original MK, Yue-Wang prewhitened MK, and Seasonal MK (1979-2023)
 mk_yw = mann_kendall_multidim(pr, axis=0, alpha=0.05, method=&quot;theilslopes&quot;, test=&quot;yue_wang&quot;)
@@ -295,7 +295,7 @@ plt.show()
 <div class="nb-cell">
   <div class="nb-cell__bar">
     <span class="nb-cell__tag hud-label">IN [5] · PYTHON</span>
-    <button type="button" class="copy-btn nb-copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+    <button type="button" class="copy-btn nb-copy-btn hud-label" aria-label="Copy Python code cell 5" data-i18n="btn.copy">COPY</button>
   </div>
   <pre class="code-pre"><code class="nb-code"># Maritime Continent (10S-10N, 95E-150E) annual precipitation anomaly &amp; multi-percentile envelope
 mc = pr_monthly.sel(lat=slice(-10, 10), lon=slice(95, 150))

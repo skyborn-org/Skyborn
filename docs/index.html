@@ -44,9 +44,9 @@
       <div class="topbar-right">
         <div class="seg-group" role="group" aria-label="Language switcher">
           <button type="button" id="lang-en" class="seg-btn hud-label is-active" data-lang="en" lang="en" aria-pressed="true">EN</button>
-          <button type="button" id="lang-zh" class="seg-btn hud-label" data-lang="zh" lang="zh-CN" aria-pressed="false">中文</button>
+          <button type="button" id="lang-zh" class="seg-btn hud-label" data-lang="zh" lang="zh" aria-pressed="false">中文</button>
         </div>
-        <button type="button" id="theme-toggle" class="tool-btn" aria-label="Toggle color theme" title="Toggle theme">
+        <button type="button" id="theme-toggle" class="tool-btn" aria-label="Toggle color theme" aria-pressed="false" title="Toggle theme">
           <span id="theme-icon" aria-hidden="true">◐</span>
         </button>
         <a class="github-cta hud-label" href="https://github.com/skyborn-org/Skyborn" target="_blank" rel="noopener noreferrer">
@@ -104,16 +104,16 @@
           <div id="hero-stage" class="stage-shell" aria-label="Interactive kernel preview">
             <div class="stage-bar">
               <div class="stage-presets" role="tablist" aria-label="Kernel preview presets">
-                <button type="button" class="stage-preset-btn hud-label is-active" role="tab" aria-selected="true" data-stage="spharm" data-i18n="stage.p1">S2N Spharm</button>
-                <button type="button" class="stage-preset-btn hud-label" role="tab" aria-selected="false" data-stage="mk" data-i18n="stage.p2">Mann–Kendall</button>
-                <button type="button" class="stage-preset-btn hud-label" role="tab" aria-selected="false" data-stage="plot" data-i18n="stage.p3">Curly Vector</button>
-                <button type="button" class="stage-preset-btn hud-label" role="tab" aria-selected="false" data-stage="thermo" data-i18n="stage.p4">GPI &amp; Regrid</button>
+                <button type="button" id="stage-tab-spharm" class="stage-preset-btn hud-label is-active" role="tab" aria-selected="true" aria-controls="stage-split" tabindex="0" data-stage="spharm" data-i18n="stage.p1">S2N Spharm</button>
+                <button type="button" id="stage-tab-mk" class="stage-preset-btn hud-label" role="tab" aria-selected="false" aria-controls="stage-split" tabindex="-1" data-stage="mk" data-i18n="stage.p2">Mann–Kendall</button>
+                <button type="button" id="stage-tab-plot" class="stage-preset-btn hud-label" role="tab" aria-selected="false" aria-controls="stage-split" tabindex="-1" data-stage="plot" data-i18n="stage.p3">Curly Vector</button>
+                <button type="button" id="stage-tab-thermo" class="stage-preset-btn hud-label" role="tab" aria-selected="false" aria-controls="stage-split" tabindex="-1" data-stage="thermo" data-i18n="stage.p4">GPI &amp; Regrid</button>
               </div>
               <span id="stage-status" class="stage-status hud-label" data-i18n="stage.auto">AUTO-CYCLING · HOVER TO PAUSE</span>
               <div id="stage-progress" class="stage-progress is-running" aria-hidden="true"></div>
             </div>
 
-            <div id="stage-split" class="stage-split">
+            <div id="stage-split" class="stage-split" role="tabpanel" aria-labelledby="stage-tab-spharm">
               <!-- Populated by app.js -->
             </div>
           </div>
@@ -407,16 +407,16 @@
           <div class="code-shell">
             <div class="code-tabs-bar">
               <div class="code-tabs" role="tablist" aria-label="Code examples">
-                <button type="button" class="code-tab hud-label is-active" role="tab" aria-selected="true" data-tab="spharm" data-i18n="tab.spharm">Spharm &amp; Wind</button>
-                <button type="button" class="code-tab hud-label" role="tab" aria-selected="false" data-tab="mk" data-i18n="tab.mk">Mann–Kendall</button>
-                <button type="button" class="code-tab hud-label" role="tab" aria-selected="false" data-tab="plot" data-i18n="tab.plot">Curly Vector</button>
-                <button type="button" class="code-tab hud-label" role="tab" aria-selected="false" data-tab="interp" data-i18n="tab.interp">GridFill &amp; Interp</button>
-                <button type="button" class="code-tab hud-label" role="tab" aria-selected="false" data-tab="thermo" data-i18n="tab.thermo">GPI &amp; CAPE</button>
+                <button type="button" id="code-tab-spharm" class="code-tab hud-label is-active" role="tab" aria-selected="true" aria-controls="code-display" tabindex="0" data-tab="spharm" data-i18n="tab.spharm">Spharm &amp; Wind</button>
+                <button type="button" id="code-tab-mk" class="code-tab hud-label" role="tab" aria-selected="false" aria-controls="code-display" tabindex="-1" data-tab="mk" data-i18n="tab.mk">Mann–Kendall</button>
+                <button type="button" id="code-tab-plot" class="code-tab hud-label" role="tab" aria-selected="false" aria-controls="code-display" tabindex="-1" data-tab="plot" data-i18n="tab.plot">Curly Vector</button>
+                <button type="button" id="code-tab-interp" class="code-tab hud-label" role="tab" aria-selected="false" aria-controls="code-display" tabindex="-1" data-tab="interp" data-i18n="tab.interp">GridFill &amp; Interp</button>
+                <button type="button" id="code-tab-thermo" class="code-tab hud-label" role="tab" aria-selected="false" aria-controls="code-display" tabindex="-1" data-tab="thermo" data-i18n="tab.thermo">GPI &amp; CAPE</button>
               </div>
-              <button type="button" id="copy-code-btn" class="copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+              <button type="button" id="copy-code-btn" class="copy-btn hud-label" aria-label="Copy Spharm &amp; Wind code example" data-i18n="btn.copy">COPY</button>
             </div>
 
-            <pre class="code-pre"><code id="code-display"></code></pre>
+            <pre class="code-pre"><code id="code-display" role="tabpanel" aria-labelledby="code-tab-spharm"></code></pre>
             <div id="code-foot" class="code-foot"></div>
           </div>
         </div>
@@ -556,12 +556,12 @@
               <h3 class="split-panel__head hud-label" data-i18n="get.pkgHead">PYTHON PACKAGE &amp; EXTRAS</h3>
               <div class="install-box">
                 <code id="install-cmd" class="install-cmd">pip install skyborn</code>
-                <button type="button" id="copy-install-btn" class="invert-block hud-label" data-i18n="btn.copy">COPY</button>
+                <button type="button" id="copy-install-btn" class="invert-block hud-label" aria-label="Copy pip install skyborn command" data-i18n="btn.copy">COPY</button>
               </div>
               <div class="install-alt">
                 <div class="install-alt__bar">
                   <span class="hud-label" data-i18n="get.altLabel">OPTIONAL EXTRAS &amp; SOURCE INSTALL</span>
-                  <button type="button" id="copy-alt-btn" class="copy-btn hud-label" data-i18n="btn.copy">COPY</button>
+                  <button type="button" id="copy-alt-btn" class="copy-btn hud-label" aria-label="Copy optional extras and source install commands" data-i18n="btn.copy">COPY</button>
                 </div>
                 <pre class="install-alt__pre"><code id="install-alt-cmd">pip install "skyborn[cdo]"    # Bundled CDO CLI binary
 pip install "skyborn[grib]"   # Optional cfgrib + eccodes
