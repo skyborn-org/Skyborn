@@ -11,14 +11,15 @@
   var I18N = {
     en: {
       'nav.menu': 'Menu',
+      'nav.home': 'HOME',
       'nav.overview': 'OVERVIEW',
       'nav.ecosystem': 'ECOSYSTEM',
       'nav.architecture': 'ARCHITECTURE',
       'nav.benchmarks': 'BENCHMARKS',
       'nav.code': 'CODE',
       'nav.tutorials': 'TUTORIALS',
-      'nav.api': 'API ↗',
-      'nav.changelog': 'CHANGELOG ↗',
+      'nav.api': 'API REFERENCE',
+      'nav.changelog': 'CHANGELOG',
       'nav.getit': 'GET IT',
       'eye.skyborn': '01 / SKYBORN',
       'eye.skybornMeta': 'PURE PYTHON + PURE RUST · V0.5.4',
@@ -103,9 +104,11 @@
       'get.chgBtn': 'CHANGELOG →',
       'get.repoBtn': 'GITHUB REPO ↗',
       'foot.copy': 'SKYBORN V0.5.4 · BSD-3-CLAUSE · SKYBORN-ORG',
-      'foot.api': 'API',
+      'foot.home': 'HOME',
+      'foot.api': 'API REFERENCE',
       'foot.tut': 'TUTORIALS',
       'foot.chg': 'CHANGELOG',
+      'foot.github': 'GITHUB',
       'foot.issues': 'ISSUES',
       'foot.top': 'TOP ↑',
       /* Subpages */
@@ -124,14 +127,15 @@
     },
     zh: {
       'nav.menu': '菜单',
+      'nav.home': '首页',
       'nav.overview': '概览',
       'nav.ecosystem': '生态架构',
       'nav.architecture': '内核流水线',
       'nav.benchmarks': '性能基准',
       'nav.code': '代码示例',
       'nav.tutorials': '教程图库',
-      'nav.api': 'API 文档 ↗',
-      'nav.changelog': '更新日志 ↗',
+      'nav.api': 'API 参考',
+      'nav.changelog': '更新日志',
       'nav.getit': '快速安装',
       'eye.skyborn': '01 / SKYBORN',
       'eye.skybornMeta': '纯 PYTHON 编排 + 纯 RUST 内核 · V0.5.4',
@@ -216,9 +220,11 @@
       'get.chgBtn': '更新日志 →',
       'get.repoBtn': 'GITHUB 仓库 ↗',
       'foot.copy': 'SKYBORN V0.5.4 · BSD-3-CLAUSE · SKYBORN-ORG',
-      'foot.api': 'API 文档',
-      'foot.tut': '教程中心',
+      'foot.home': '首页',
+      'foot.api': 'API 参考',
+      'foot.tut': '教程图库',
       'foot.chg': '更新日志',
+      'foot.github': 'GITHUB',
       'foot.issues': '问题反馈',
       'foot.top': '顶部 ↑',
       /* Subpages */
@@ -984,6 +990,11 @@
     for (var n = 0; n < navLinks.length; n++) {
       var isMatch = navLinks[n].getAttribute('data-section') === SECTIONS[activeIdx].id;
       navLinks[n].classList.toggle('is-active', isMatch);
+      if (isMatch) {
+        navLinks[n].setAttribute('aria-current', 'location');
+      } else {
+        navLinks[n].removeAttribute('aria-current');
+      }
     }
 
     for (var b = 0; b < rulerState.anchorBtns.length; b++) {

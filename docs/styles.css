@@ -356,6 +356,24 @@ pre {
   color: var(--invert-fg);
 }
 
+.section-subbar {
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.section-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.section-nav::-webkit-scrollbar {
+  display: none;
+}
+
 .topbar-right {
   display: flex;
   align-items: stretch;
