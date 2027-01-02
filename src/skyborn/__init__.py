@@ -84,6 +84,9 @@ _OBJECT_EXPORTS = {
     # Historical gridfill aliases.
     "fill": ("skyborn.gridfill.gridfill", "fill"),
     "gridfill_fill": ("skyborn.gridfill.gridfill", "fill"),
+    # Scoped Rayon worker pool controls.
+    "get_workers": ("skybornbackend", "get_workers"),
+    "set_workers": ("skybornbackend", "set_workers"),
 }
 
 __all__ = sorted((*_SUBMODULE_EXPORTS, *_OBJECT_EXPORTS, "__version__"))
