@@ -328,6 +328,200 @@ class TestAttributionModel:
         assert "Forcing no 1 only" in caplog.text
         assert "Forcing no 2 only" in caplog.text
 
+    @staticmethod
+    def _direct_ribes_baseline(X, y, Cxi, Cy):
+        """Reference Ribes calculation using explicit matrix inversions."""
+        nt, nf = X.shape
+        X_sum = X.sum(axis=1)
+        Cx = Cxi.sum(axis=0)
+        C_tot_inv = np.linalg.inv(Cy + Cx)
+
+        y_star_hat = y + np.linalg.multi_dot([Cy, C_tot_inv, (X_sum - y)])
+        Xi_star_hat = np.zeros_like(X)
+        for i in range(nf):
+            Xi_star_hat[:, i] = X[:, i] + np.linalg.multi_dot(
+                [Cxi[i], C_tot_inv, (y - X_sum)]
+            )
+
+        Cy_star_hat = np.linalg.inv(np.linalg.inv(Cy) + np.linalg.inv(Cx))
+        Cxi_star_hat = np.zeros_like(Cxi)
+        for i in range(nf):
+            Cxi_temp = Cxi * 1.0
+            Cxi_temp[i] = 0.0
+            Cxi_sum = Cxi_temp.sum(axis=0)
+            Cxi_star_hat[i] = np.linalg.inv(
+                np.linalg.inv(Cxi[i]) + np.linalg.inv(Cy + Cxi_sum)
+            )
+
+        d_int = float(np.squeeze(np.linalg.multi_dot([y.T, np.linalg.inv(Cy), y])))
+        d_all = float(
+            np.squeeze(np.linalg.multi_dot([(y - X_sum).T, C_tot_inv, (y - X_sum)]))
+        )
+        d_ind = [
+            float(
+                np.squeeze(
+                    np.linalg.multi_dot(
+                        [
+                            (y - X[:, i]).T,
+                            np.linalg.inv(Cy + Cxi[i]),
+                            (y - X[:, i]),
+                        ]
+                    )
+                )
+            )
+            for i in range(nf)
+        ]
+        return y_star_hat, Xi_star_hat, Cy_star_hat, Cxi_star_hat, d_int, d_all, d_ind
+
+    def test_ribes_matches_direct_inverse_and_avoids_inv_and_mutation(
+        self, caplog, capsys
+    ):
+        """Verify Woodbury/Cholesky Ribes matches direct inverse within 1e-12 without np.linalg.inv."""
+        rng = np.random.default_rng(123)
+        nt, nf = 40, 4
+        y = rng.standard_normal(nt)
+        X = rng.standard_normal((nt, nf))
+
+        A_y = rng.standard_normal((nt, nt))
+        Cy = A_y @ A_y.T + 0.5 * np.eye(nt)
+        Cxi = np.zeros((nf, nt, nt))
+        for i in range(nf):
+            A_i = rng.standard_normal((nt, nt))
+            Cxi[i] = A_i @ A_i.T + 0.5 * np.eye(nt)
+
+        ref = self._direct_ribes_baseline(X, y, Cxi, Cy)
+        ref_y, ref_Xi, ref_Cy, ref_Cxi, ref_d_int, ref_d_all, ref_d_ind = ref
+
+        X_orig = X.copy()
+        y_orig = y.copy()
+        Cy_orig = Cy.copy()
+        Cxi_orig = Cxi.copy()
+
+        model = AttributionModel(X, y)
+        with (
+            patch(
+                "numpy.linalg.inv",
+                side_effect=AssertionError("ribes must not call np.linalg.inv"),
+            ),
+            caplog.at_level(logging.INFO, logger="skyborn.ROF.model"),
+        ):
+            result = model.ribes(Cxi, Cy)
+
+        assert capsys.readouterr().out == ""
+        y_star_hat, Xi_star_hat, Cy_star_hat, Cxi_star_hat = result
+
+        assert np.max(np.abs(y_star_hat - ref_y)) < 1e-12
+        assert np.max(np.abs(Xi_star_hat - ref_Xi)) < 1e-12
+        assert np.max(np.abs(Cy_star_hat - ref_Cy)) < 1e-12
+        assert np.max(np.abs(Cxi_star_hat - ref_Cxi)) < 1e-12
+
+        # Verify caller arrays were not mutated
+        np.testing.assert_array_equal(X, X_orig)
+        np.testing.assert_array_equal(y, y_orig)
+        np.testing.assert_array_equal(Cy, Cy_orig)
+        np.testing.assert_array_equal(Cxi, Cxi_orig)
+
+        # Verify chi-square p-values, likelihoods, and formatted log lines match baseline
+        tests = result.hypothesis_tests
+        expected_lines = [
+            (
+                "Internal variability only",
+                float(chi2_test(ref_d_int, nt)),
+                float(np.exp(ref_d_int / -2.0)),
+                tests.internal_variability,
+            ),
+            (
+                "All forcings",
+                float(chi2_test(ref_d_all, nt)),
+                float(np.exp(ref_d_all / -2.0)),
+                tests.all_forcings,
+            ),
+        ]
+        for i, d_i in enumerate(ref_d_ind):
+            expected_lines.append(
+                (
+                    f"Forcing no {i + 1} only",
+                    float(chi2_test(d_i, nt)),
+                    float(np.exp(d_i / -2.0)),
+                    tests.individual_forcings[i],
+                )
+            )
+
+        for name, exp_p, exp_ml, diag in expected_lines:
+            assert abs(diag.pvalue - exp_p) < 1e-6
+            assert abs(diag.maximum_likelihood - exp_ml) < 1e-6
+            assert f"{name:>30s}: {exp_p:.7f} ({exp_ml:.7f})" in caplog.text
+
+    @pytest.mark.parametrize("mode", ["asymmetric", "indefinite"])
+    def test_ribes_lu_fallback_non_spd_matrices(self, mode):
+        """Verify LU fallback produces accurate results on non-SPD invertible covariances."""
+        rng = np.random.default_rng(77)
+        nt, nf = 15, 3
+        y = rng.standard_normal(nt)
+        X = rng.standard_normal((nt, nf))
+
+        if mode == "asymmetric":
+            Cy = np.eye(nt) * 4.0 + 0.05 * rng.standard_normal((nt, nt))
+            Cxi = np.zeros((nf, nt, nt))
+            for i in range(nf):
+                Cxi[i] = np.eye(nt) * 3.0 + 0.05 * rng.standard_normal((nt, nt))
+        else:
+            # Symmetric indefinite invertible matrices (negative eigenvalues fail Cholesky)
+            signs = np.where(np.arange(nt) % 2 == 0, 1.0, -1.0)
+            Q, _ = np.linalg.qr(rng.standard_normal((nt, nt)))
+            Cy = Q @ np.diag(signs * 3.0) @ Q.T
+            Cxi = np.zeros((nf, nt, nt))
+            for i in range(nf):
+                Cxi[i] = Q @ np.diag(signs * (2.0 + 0.5 * i)) @ Q.T
+
+        ref = self._direct_ribes_baseline(X, y, Cxi, Cy)
+        ref_y, ref_Xi, ref_Cy, ref_Cxi, ref_d_int, ref_d_all, ref_d_ind = ref
+
+        model = AttributionModel(X, y)
+        result = model.ribes(Cxi, Cy)
+        y_star_hat, Xi_star_hat, Cy_star_hat, Cxi_star_hat = result
+
+        assert np.max(np.abs(y_star_hat - ref_y)) < 1e-12
+        assert np.max(np.abs(Xi_star_hat - ref_Xi)) < 1e-12
+        assert np.max(np.abs(Cy_star_hat - ref_Cy)) < 1e-12
+        assert np.max(np.abs(Cxi_star_hat - ref_Cxi)) < 1e-12
+
+        tests = result.hypothesis_tests
+        np.testing.assert_allclose(
+            tests.internal_variability.statistic, ref_d_int, atol=1e-11, rtol=1e-11
+        )
+        np.testing.assert_allclose(
+            tests.all_forcings.statistic, ref_d_all, atol=1e-11, rtol=1e-11
+        )
+        for i, d_i in enumerate(ref_d_ind):
+            np.testing.assert_allclose(
+                tests.individual_forcings[i].statistic, d_i, atol=1e-11, rtol=1e-11
+            )
+
+    def test_ribes_singular_covariance_raises_linalg_error(self):
+        """Verify truly singular covariance matrices raise np.linalg.LinAlgError."""
+        rng = np.random.default_rng(99)
+        nt, nf = 8, 2
+        y = rng.standard_normal(nt)
+        X = rng.standard_normal((nt, nf))
+        model = AttributionModel(X, y)
+
+        # Case 1: Singular C_tot = Cy + Cx
+        singular = np.zeros((nt, nt))
+        singular[0, 0] = 1.0
+        Cxi_sing = np.stack([singular, singular], axis=0)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            with pytest.raises(np.linalg.LinAlgError):
+                model.ribes(Cxi_sing, singular)
+
+        # Case 2: Non-singular C_tot, but singular Cy
+        Cxi_spd = np.stack([np.eye(nt), np.eye(nt)], axis=0)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            with pytest.raises(np.linalg.LinAlgError):
+                model.ribes(Cxi_spd, singular)
+
 
 class TestPreProcess:
     """Test the PreProcess class."""
