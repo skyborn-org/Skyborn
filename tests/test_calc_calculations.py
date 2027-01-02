@@ -201,66 +201,131 @@ class TestLinearRegression:
         # With only one point, can't compute meaningful statistics
 
     def test_linear_regression_with_nans(self):
-        """Test linear regression with NaN values."""
-        np.random.seed(42)
-        n_time, n_lat, n_lon = 60, 15, 20
+        """Test linear regression with pairwise NaN masking against scipy.stats.linregress."""
+        from scipy.stats import linregress
 
-        # Create predictor with some NaN values
-        predictor = np.random.randn(n_time)
-        predictor[5:10] = np.nan  # Add NaN to predictor
+        rng = np.random.default_rng(42)
+        n_time, n_lat, n_lon = 60, 6, 8
 
-        # Create data with some NaN values
-        data = np.random.randn(n_time, n_lat, n_lon)
-        data[:8, :3, :3] = np.nan  # Add NaN block to data
-        data[50:55, 10:12, 15:18] = np.nan  # Add another NaN region
+        # Use a non-zero mean predictor so zero-imputation of NaNs would visibly bias slopes
+        predictor = 10.0 + rng.standard_normal(n_time)
+        predictor[5:10] = np.nan
 
-        # Add some known relationships where there are no NaNs
-        for lat in range(8, 12):
-            for lon in range(10, 15):
-                # Create valid data points only where both data and predictor are finite
-                valid_mask = ~np.isnan(predictor)
-                data[valid_mask, lat, lon] = 0.7 * predictor[
-                    valid_mask
-                ] + 0.3 * np.random.randn(np.sum(valid_mask))
+        data = rng.standard_normal((n_time, n_lat, n_lon))
+        # Partial-NaN blocks with plenty of valid pairs remaining
+        data[:8, :2, :2] = np.nan
+        data[50:55, 3:5, 4:6] = np.nan
 
-        slopes, p_values = linear_regression(data, predictor)
+        # Strong linear relationship across a region (including partial-NaN overlap)
+        valid_pred = ~np.isnan(predictor)
+        for lat in range(2, 5):
+            for lon in range(2, 6):
+                data[valid_pred, lat, lon] = (
+                    0.7 * predictor[valid_pred]
+                    + 1.5
+                    + 0.3 * rng.standard_normal(int(np.sum(valid_pred)))
+                )
+        # Re-apply partial NaN block so (3:5, 4:6) tests known-slope partial-NaN cells
+        data[50:55, 3:5, 4:6] = np.nan
 
-        # Check shapes
+        # Insufficient-data cells: 0 (all-NaN), 1, and 2 valid pairs
+        data[:, 5, 0] = np.nan
+        data[:, 5, 1] = np.nan
+        data[0, 5, 1] = 3.14  # 1 valid pair (step 0 has finite predictor)
+        data[:, 5, 2] = np.nan
+        data[[0, 1], 5, 2] = [1.0, 2.0]  # 2 valid pairs
+
+        # Cell with constant predictor over its valid pairs (zero predictor variance)
+        predictor_const_test = predictor.copy()
+        predictor_const_test[[0, 1, 2]] = 5.0
+        data[:, 5, 3] = np.nan
+        data[[0, 1, 2], 5, 3] = [1.0, 2.0, 3.0]
+
+        # Cell with constant data and varying predictor (slope=0, p=1)
+        data[:, 5, 4] = 4.2
+        data[12:15, 5, 4] = np.nan
+
+        data_snapshot = data.copy()
+        pred_snapshot = predictor_const_test.copy()
+
+        slopes, p_values = linear_regression(data, predictor_const_test)
+
+        # Caller inputs must not be mutated
+        assert_array_equal(data, data_snapshot)
+        assert_array_equal(predictor_const_test, pred_snapshot)
+
         assert slopes.shape == (n_lat, n_lon)
         assert p_values.shape == (n_lat, n_lon)
 
-        # Areas with too many NaNs should be NaN in results
-        assert np.all(np.isnan(slopes[:3, :3]))
-        assert np.all(np.isnan(p_values[:3, :3]))
+        # Insufficient-data and zero-predictor-variance cells must be NaN
+        for col in (0, 1, 2, 3):
+            assert np.isnan(slopes[5, col])
+            assert np.isnan(p_values[5, col])
 
-        # Areas with sufficient valid data should have finite results
-        valid_region = slopes[8:12, 10:15]
-        valid_p_region = p_values[8:12, 10:15]
+        # Constant-data cell with valid varying predictor: slope == 0, p == 1
+        assert slopes[5, 4] == pytest.approx(0.0, abs=1e-10)
+        assert p_values[5, 4] == pytest.approx(1.0, abs=1e-10)
 
-        # At least some points should have valid results
-        has_valid_slopes = np.any(~np.isnan(valid_region))
-        has_valid_p_values = np.any(~np.isnan(valid_p_region))
+        # Every cell with >= 3 valid pairs and nonzero predictor variance must match SciPy
+        for lat in range(n_lat):
+            for lon in range(n_lon):
+                if lat == 5 and lon in (0, 1, 2, 3):
+                    continue
+                valid_pair = (~np.isnan(data[:, lat, lon])) & (
+                    ~np.isnan(predictor_const_test)
+                )
+                assert np.sum(valid_pair) >= 3
+                res = linregress(
+                    predictor_const_test[valid_pair], data[valid_pair, lat, lon]
+                )
+                assert np.isfinite(slopes[lat, lon])
+                assert np.isfinite(p_values[lat, lon])
+                assert slopes[lat, lon] == pytest.approx(res.slope, abs=1e-10)
+                assert p_values[lat, lon] == pytest.approx(res.pvalue, abs=1e-10)
 
-        assert (
-            has_valid_slopes
-        ), "Should have some valid slope estimates in regions with sufficient data"
-        assert (
-            has_valid_p_values
-        ), "Should have some valid p-values in regions with sufficient data"
+    def test_linear_regression_predictor_nans_only_matches_scipy(self):
+        """Predictor-only NaNs should filter steps without zero-imputation bias."""
+        from scipy.stats import linregress
 
-        # Valid slopes should be finite and reasonable
-        finite_slopes = valid_region[~np.isnan(valid_region)]
-        finite_p_values = valid_p_region[~np.isnan(valid_p_region)]
+        rng = np.random.default_rng(123)
+        n_time, n_lat, n_lon = 40, 4, 5
 
-        if len(finite_slopes) > 0:
-            assert np.all(np.isfinite(finite_slopes))
-            # Should detect positive correlation
-            assert np.mean(finite_slopes) > 0.3
+        predictor = 20.0 + rng.standard_normal(n_time)
+        predictor[[2, 7, 15, 30, 35]] = np.nan
+        data = 1.25 * np.where(np.isnan(predictor), 0.0, predictor)[
+            :, None, None
+        ] + 0.2 * rng.standard_normal((n_time, n_lat, n_lon))
+        # Put extreme values at NaN-predictor steps; they must be completely ignored
+        data[np.isnan(predictor)] = 1e6
 
-        if len(finite_p_values) > 0:
-            assert np.all(np.isfinite(finite_p_values))
-            assert np.all(finite_p_values >= 0.0)
-            assert np.all(finite_p_values <= 1.0)
+        data_snapshot = data.copy()
+        pred_snapshot = predictor.copy()
+
+        slopes, p_values = linear_regression(data, predictor)
+
+        assert_array_equal(data, data_snapshot)
+        assert_array_equal(predictor, pred_snapshot)
+
+        valid = ~np.isnan(predictor)
+        for lat in range(n_lat):
+            for lon in range(n_lon):
+                res = linregress(predictor[valid], data[valid, lat, lon])
+                assert slopes[lat, lon] == pytest.approx(res.slope, abs=1e-10)
+                assert p_values[lat, lon] == pytest.approx(res.pvalue, abs=1e-10)
+
+        # Fewer than 3 valid predictor steps -> all NaN
+        pred_too_few = np.full(n_time, np.nan)
+        pred_too_few[:2] = [1.0, 2.0]
+        slopes_few, p_few = linear_regression(data, pred_too_few)
+        assert np.all(np.isnan(slopes_few))
+        assert np.all(np.isnan(p_few))
+
+        # Constant predictor over valid steps -> all NaN
+        pred_const = np.full(n_time, 5.0)
+        pred_const[0] = np.nan
+        slopes_const, p_const = linear_regression(data, pred_const)
+        assert np.all(np.isnan(slopes_const))
+        assert np.all(np.isnan(p_const))
 
     def test_linear_regression_output_types(self, sample_regression_data):
         """Test that outputs are numpy arrays regardless of input type."""
