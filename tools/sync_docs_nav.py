@@ -42,7 +42,8 @@ def load_manifest(manifest_path: pathlib.Path) -> dict[str, Any]:
             for field in ("id", "href", "i18nKey", "en", "zh"):
                 if not isinstance(item.get(field), str) or not item[field]:
                     raise ValueError(
-                        f"Manifest '{manifest_path}' {section} item missing string field '{field}'."
+                        f"Manifest '{manifest_path}' {section} item "
+                        f"missing string field '{field}'."
                     )
     return data
 
@@ -327,7 +328,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--check",
         action="store_true",
-        help="Verify all docs HTML pages and app.js I18N match the manifest without writing.",
+        help=(
+            "Verify all docs HTML pages and app.js I18N "
+            "match the manifest without writing."
+        ),
     )
     args = parser.parse_args(argv)
 
