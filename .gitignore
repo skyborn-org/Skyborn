@@ -83,6 +83,7 @@ openspec/
 !/tools/check_docs_contrast.mjs
 !/tools/check_docs_integrity.py
 !/tools/generate_api_docs.py
+!/tools/sync_docs_nav.py
 /analyze_coverage.py
 /check_lanczos_coverage.py
 /compile_and_test.bat
