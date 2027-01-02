@@ -1,7 +1,11 @@
+import logging
+
 import numpy as np
 import pandas as pd
 
 from .utils import unproject_vectors
+
+logger = logging.getLogger(__name__)
 
 __all__ = ["calculate_trend", "calculate_uncertainty", "all_trends"]
 
@@ -83,11 +87,14 @@ def all_trends(
         ["Observation", trend, confidence_interval[0], confidence_interval[1]]
     )
 
-    print("-" * 60)
-    print("Trends from the analysis ...")
-    print(
-        "%30s: %.3f (%.3f, %.3f)"
-        % ("Observation", trend, confidence_interval[0], confidence_interval[1])
+    logger.info("-" * 60)
+    logger.info("Trends from the analysis ...")
+    logger.info(
+        "%30s: %.3f (%.3f, %.3f)",
+        "Observation",
+        trend,
+        confidence_interval[0],
+        confidence_interval[1],
     )
 
     nf = Xi_star_hat.shape[1]
@@ -96,14 +103,12 @@ def all_trends(
         confidence_interval = calculate_uncertainty(
             Xi_star_hat[:, i], Cxi_star_hat[i], alpha=0.05
         )
-        print(
-            "%30s: %.3f (%.3f, %.3f)"
-            % (
-                "Forcing no %d only" % (i + 1),
-                trend,
-                confidence_interval[0],
-                confidence_interval[1],
-            )
+        logger.info(
+            "%30s: %.3f (%.3f, %.3f)",
+            f"Forcing no {i + 1} only",
+            trend,
+            confidence_interval[0],
+            confidence_interval[1],
         )
 
         trends_list.append(

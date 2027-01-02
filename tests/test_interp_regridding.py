@@ -5,6 +5,8 @@ This module tests the regridding and interpolation functionality
 in the skyborn.interp.regridding module.
 """
 
+import sys
+
 import numpy as np
 import pytest
 import xarray as xr
@@ -299,6 +301,46 @@ class TestNearestRegridder:
         )
 
         assert_array_equal(result, expected)
+
+    def test_nearest_regridder_object_dtype_preserves_refcounts(self, sample_grids):
+        """Object-dtype arrays must fall back safely and keep refcounts valid."""
+        source_grid, target_grid = sample_grids
+        regridder = NearestRegridder(source_grid, target_grid)
+
+        sentinel = object()
+        source_data = np.empty(source_grid.shape, dtype=object)
+        source_data[...] = sentinel
+        before = sys.getrefcount(sentinel)
+
+        result = regridder.regrid_array(source_data)
+
+        assert result.dtype == object
+        assert result.shape == target_grid.shape
+        assert all(item is sentinel for item in result.ravel())
+        assert sys.getrefcount(sentinel) >= before + result.size
+
+    def test_nearest_regridder_structured_object_dtype_preserves_refcounts(
+        self, sample_grids
+    ):
+        """Structured dtypes with nested object fields must fall back safely."""
+        source_grid, target_grid = sample_grids
+        regridder = NearestRegridder(source_grid, target_grid)
+
+        sentinel = object()
+        struct_dtype = np.dtype([("id", "i4"), ("obj", object)])
+        source_data = np.empty(source_grid.shape, dtype=struct_dtype)
+        source_data["id"] = np.arange(source_data.size, dtype="i4").reshape(
+            source_grid.shape
+        )
+        source_data["obj"] = sentinel
+        before = sys.getrefcount(sentinel)
+
+        result = regridder.regrid_array(source_data)
+
+        assert result.dtype == struct_dtype
+        assert result.shape == target_grid.shape
+        assert all(item is sentinel for item in result["obj"].ravel())
+        assert sys.getrefcount(sentinel) >= before + result.size
 
     def test_nearest_neighbor_indices_match_balltree_reference(self):
         """Nearest indices should agree with the BallTree haversine reference."""

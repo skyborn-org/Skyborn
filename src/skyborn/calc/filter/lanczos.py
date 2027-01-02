@@ -96,9 +96,9 @@ def lanczos_weights(
     )
 
     if ierr != 0:
-        # Error already raised by C wrapper
+        # Error already raised by backend wrapper
         raise RuntimeError(
-            f"Fortran compute_lanczos_weights failed with error code {ierr}"
+            f"skyborn-backend compute_lanczos_weights failed with error code {ierr}"
         )
 
     return weights
@@ -132,15 +132,30 @@ def _apply_1d_filter(
     filtered : ndarray
         Filtered data with same shape as input
     """
-    if boundary == "constant":
-        raise NotImplementedError(
-            "constant boundary mode not yet implemented in Fortran backend"
+    valid_boundaries = ("reflect", "periodic", "constant")
+    if boundary not in valid_boundaries:
+        valid_str = ", ".join(repr(mode) for mode in valid_boundaries)
+        raise ValueError(
+            f"Unknown boundary mode {boundary!r}. Valid options are: {valid_str}."
         )
-    if boundary not in ("reflect", "periodic"):
-        raise ValueError(f"Unknown boundary mode: {boundary}")
 
     data_arr = np.asarray(data, dtype=np.float64)
     weights_arr = np.ascontiguousarray(weights, dtype=np.float64)
+
+    if boundary == "constant":
+        from scipy.ndimage import convolve1d
+
+        norm_axis = axis if axis >= 0 else data_arr.ndim + axis
+        return np.asarray(
+            convolve1d(
+                data_arr,
+                weights_arr,
+                axis=norm_axis,
+                mode="constant",
+                cval=float(fill_value),
+            ),
+            dtype=np.float64,
+        )
 
     if data_arr.ndim == 1:
         data_1d = np.ascontiguousarray(data_arr, dtype=np.float64)
