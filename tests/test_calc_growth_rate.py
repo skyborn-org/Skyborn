@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import inspect
+
 import numpy as np
 import pytest
 import xarray as xr
@@ -1094,15 +1096,18 @@ class TestGrowthRate:
         assert np.isfinite(result)
         assert abs(result) < 1e-10
 
-    def test_barot_growth_rate_rejects_custom_planetary_constants(self):
-        """The compiled barotropic kernel should reject unsupported radius/omega values."""
+    def test_barot_growth_rate_signature_exposes_only_supported_parameters(self):
+        """barot_growth_rate should only expose supported u_barotropic and lat parameters."""
 
-        with pytest.raises(NotImplementedError, match="not implemented yet"):
-            barot_growth_rate(
-                np.array([10.0, 20.0, 15.0], dtype=np.float64),
-                np.array([30.0, 45.0, 60.0], dtype=np.float64),
-                radius=7_000_000.0,
-            )
+        params = tuple(inspect.signature(barot_growth_rate).parameters)
+        assert params == ("u_barotropic", "lat")
+
+        u = np.array([10.0, 20.0, 15.0], dtype=np.float64)
+        lat = np.array([30.0, 45.0, 60.0], dtype=np.float64)
+        with pytest.raises(TypeError):
+            barot_growth_rate(u, lat, radius=7_000_000.0)
+        with pytest.raises(TypeError):
+            barot_growth_rate(u, lat, omega=1.0e-4)
 
     def test_baroc_growth_rate_matches_reference_on_solver_grid_from_tropopause(self):
         """Compiled baroclinic growth should match the Chemke-style NumPy port."""

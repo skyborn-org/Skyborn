@@ -6,6 +6,8 @@ inputs, validation errors, chunking checks, and round-trip consistency.
 Target: 95%+ coverage for rcm2rgrid.py
 """
 
+import warnings
+
 import numpy as np
 import pytest
 import xarray as xr
@@ -51,7 +53,7 @@ class TestRcm2rgridBasic:
 
         assert isinstance(fo, xr.DataArray)
         assert fo.dims == fi.dims
-        assert fo.attrs == fi.attrs
+        assert fo.attrs == {}
         assert np.allclose(fo.coords[fi.dims[-2]], lat1d)
         assert np.allclose(fo.coords[fi.dims[-1]], lon1d)
         np.testing.assert_allclose(fo.values, fi.values, rtol=0, atol=0)
@@ -98,13 +100,31 @@ class TestRcm2rgridBasic:
 
         assert isinstance(fo, xr.DataArray)
         assert fo.dims == ("time", "nlat", "nlon")
-        assert fo.attrs == fi.attrs
+        assert fo.attrs == {}
         np.testing.assert_allclose(fo.coords["time"], np.array([0, 1]))
         np.testing.assert_allclose(fo.coords["nlat"], lat1d)
         np.testing.assert_allclose(fo.coords["nlon"], lon1d)
         assert fo.coords["member"].item() == "r1i1p1f1"
         assert "TLAT" not in fo.coords
         assert "TLONG" not in fo.coords
+
+    def test_meta_controls_attrs_without_warnings(self, rect_grid, curv_field):
+        lat1d, lon1d, lat2d, lon2d = rect_grid
+        fi = curv_field
+
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            fo_true = rcm2rgrid(lat2d, lon2d, fi, lat1d, lon1d, meta=True)
+            fo_false = rcm2rgrid(lat2d, lon2d, fi, lat1d, lon1d, meta=False)
+
+        assert caught == []
+        assert isinstance(fo_true, xr.DataArray)
+        assert fo_true.dims == fi.dims
+        assert fo_true.attrs == fi.attrs
+        assert isinstance(fo_false, xr.DataArray)
+        assert fo_false.dims == fi.dims
+        assert fo_false.attrs == {}
+        np.testing.assert_allclose(fo_true.values, fo_false.values, rtol=0, atol=0)
 
 
 class TestRcm2rgridCurvilinearRegression:
@@ -232,7 +252,26 @@ class TestRgrid2rcmBasic:
         fo_curv = rgrid2rcm(lat1d, lon1d, da_rect, lat2d, lon2d)
         assert isinstance(fo_curv, xr.DataArray)
         assert fo_curv.dims == da_rect.dims
+        assert fo_curv.attrs == {}
         np.testing.assert_allclose(fo_curv.values, da_rect.values, rtol=0, atol=0)
+
+    def test_meta_controls_attrs_without_warnings(self, rect_grid, curv_field):
+        lat1d, lon1d, lat2d, lon2d = rect_grid
+        da_rect = curv_field
+
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            fo_true = rgrid2rcm(lat1d, lon1d, da_rect, lat2d, lon2d, meta=True)
+            fo_false = rgrid2rcm(lat1d, lon1d, da_rect, lat2d, lon2d, meta=False)
+
+        assert caught == []
+        assert isinstance(fo_true, xr.DataArray)
+        assert fo_true.dims == da_rect.dims
+        assert fo_true.attrs == da_rect.attrs
+        assert isinstance(fo_false, xr.DataArray)
+        assert fo_false.dims == da_rect.dims
+        assert fo_false.attrs == {}
+        np.testing.assert_allclose(fo_true.values, fo_false.values, rtol=0, atol=0)
 
     def test_identity_numpy(self, rect_grid):
         lat1d, lon1d, lat2d, lon2d = rect_grid

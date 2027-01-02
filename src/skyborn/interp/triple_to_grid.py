@@ -229,12 +229,6 @@ def _triple_to_grid_eager(
     return flat_grid.reshape(out_shape)
 
 
-# TODO: Revisit for implementing this function after deprecating legacy ncomp-style aliases
-def _triple_to_grid_2d(x_in, y_in, data, x_out, y_out, msg_py):
-    # ''' signature:  grid = _triple2grid(x_in, y_in,data,x_out,y_out,msg_py)
-    pass
-
-
 # Outer Wrappers <funcname>()
 # These Wrappers are excecuted in the __main__ python process, and should be
 # used for any tasks which would not benefit from parallel execution.
@@ -463,7 +457,6 @@ def triple_to_grid(
         If set to True and the input array is an Xarray,
         the metadata from the input array will be copied to the
         output array; default is False.
-        Warning: This option is not yet supported for this function.
 
     Returns
     -------
@@ -586,14 +579,8 @@ def triple_to_grid(
             msg_py=missing_value,
         )
 
-        if meta:
-            warnings.warn(
-                "WARNING triple_to_grid: Retention of metadata is not yet supported; "
-                "it will thus be ignored in the output!"
-            )
-
         if is_input_xr:
-            return xr.DataArray(grid)
+            return xr.DataArray(grid, attrs=data.attrs if meta else {})
         return grid
 
     # NOTE: Auto-chunking, regardless of what chunk sizes were given by the user, seems
@@ -649,29 +636,14 @@ def triple_to_grid(
     grid_shape = data.shape[:-1] + (y_out.shape[0],) + (x_out.shape[0],)
     grid = grid.reshape(grid_shape)
 
-    if meta:
-        # grid = xr.DataArray(grid, attrs=data.attrs, dims=data.dims, coords=grid_coords)
-        warnings.warn(
-            "WARNING triple_to_grid: Retention of metadata is not yet supported; "
-            "it will thus be ignored in the output!"
-        )
-    # else:
-    #     grid = xr.DataArray(grid, coords=grid_coords)
-
     # If input was xarray.DataArray, convert output to xarray.DataArray as well
     if is_input_xr:
-        grid = xr.DataArray(grid)
-    # Else if input was numpy.ndarray, convert Dask output to numpy.ndarray with `.compute()
+        grid = xr.DataArray(grid, attrs=data.attrs if meta else {})
+    # Else if input was numpy.ndarray, convert Dask output to numpy.ndarray with `.compute()`
     else:
         grid = grid.compute()
 
     return grid
-
-
-# TODO: Revisit for implementing this function after deprecating legacy ncomp-style aliases
-def triple_to_grid_2d(x_in, y_in, data, x_out, y_out, msg_py):
-
-    warnings.warn("triple_to_grid_2d function not yet implemented!!! ")
 
 
 # Transparent wrappers for legacy ncomp-style backwards compatibility

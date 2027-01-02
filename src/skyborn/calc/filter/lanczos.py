@@ -466,10 +466,11 @@ def lanczos_filter(
     >>> smoothed = lanczos_filter(data, cutoff_freq=0.1, window=61)
 
     >>> # 2D: Spatial smoothing of a field
-    >>> field = np.random.randn(180, 360)  # lat x lon
+    >>> import xarray as xr
+    >>> field = xr.DataArray(np.random.randn(180, 360), dims=["lat", "lon"])
     >>> smooth_field = lanczos_filter(
     ...     field,
-    ...     cutoff_freq={'lat': 1/500, 'lon': 1/500},
+    ...     cutoff_freq={'lat': 0.1, 'lon': 0.1},
     ...     dim=['lat', 'lon']
     ... )
 

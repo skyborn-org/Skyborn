@@ -6,6 +6,7 @@ Target: 95%+ coverage for rcm2points.py
 """
 
 import importlib
+import warnings
 
 import numpy as np
 import pytest
@@ -492,18 +493,32 @@ class TestRcm2pointsEdgeCases:
         assert np.all((result >= fi_min - 1) | np.isnan(result))
         assert np.all((result <= fi_max + 1) | np.isnan(result))
 
-    def test_meta_false_returns_numpy(
+    def test_meta_controls_xarray_attrs_without_warnings(
         self, sample_curvilinear_grid, sample_field_3d, sample_points
     ):
-        """Test meta=False returns numpy array even with xarray input."""
+        """Test meta=True copies attrs and meta=False omits attrs without warnings."""
         lat2d, lon2d = sample_curvilinear_grid
         lat1d, lon1d = sample_points
 
-        fi_xr = xr.DataArray(sample_field_3d, dims=["time", "lat", "lon"])
+        fi_xr = xr.DataArray(
+            sample_field_3d,
+            dims=["time", "lat", "lon"],
+            attrs={"units": "K", "long_name": "temperature"},
+        )
 
-        result = rcm2points(lat2d, lon2d, fi_xr, lat1d, lon1d, meta=False)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            res_false = rcm2points(lat2d, lon2d, fi_xr, lat1d, lon1d, meta=False)
+            res_true = rcm2points(lat2d, lon2d, fi_xr, lat1d, lon1d, meta=True)
 
-        assert isinstance(result, (np.ndarray, xr.DataArray))
+        assert caught == []
+        assert isinstance(res_false, xr.DataArray)
+        assert res_false.attrs == {}
+        assert isinstance(res_true, xr.DataArray)
+        assert res_true.attrs == fi_xr.attrs
+        np.testing.assert_allclose(
+            res_true.values, res_false.values, rtol=0.0, atol=0.0, equal_nan=True
+        )
 
     def test_chunked_spatial_dimensions_raise_chunk_error(
         self, sample_curvilinear_grid, sample_field_3d, sample_points
