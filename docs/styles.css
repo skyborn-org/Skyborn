@@ -12,7 +12,7 @@
   --ink: #101014;
   --ink-strong: #000000;
   --muted: rgba(16, 16, 20, 0.64);
-  --faint: rgba(16, 16, 20, 0.66);
+  --faint: rgba(16, 16, 20, 0.70);
   --line: rgba(16, 16, 20, 0.16);
   --line-strong: rgba(16, 16, 20, 0.52);
   --accent: #1d4ed8;
@@ -61,7 +61,7 @@
   --syn-cmt: rgba(242, 241, 238, 0.58);
   --canvas-paper: #18191e;
   --canvas-ink: #f2f1ee;
-  --canvas-muted: rgba(242, 241, 238, 0.56);
+  --canvas-muted: rgba(242, 241, 238, 0.64);
   color-scheme: dark;
 }
 
