@@ -7,6 +7,7 @@ on:
       - "docs/**"
       - "tools/check_docs_contrast.mjs"
       - "tools/check_docs_integrity.py"
+      - "tools/sync_docs_nav.py"
       - ".github/workflows/docs-pages.yml"
   pull_request:
     branches: [main, dev]
@@ -14,6 +15,7 @@ on:
       - "docs/**"
       - "tools/check_docs_contrast.mjs"
       - "tools/check_docs_integrity.py"
+      - "tools/sync_docs_nav.py"
       - ".github/workflows/docs-pages.yml"
   workflow_dispatch:
 
@@ -38,6 +40,8 @@ jobs:
           python-version: "3.12"
       - name: Verify static documentation site
         run: python -B tools/check_docs_integrity.py
+      - name: Verify docs navigation consistency
+        run: python -B tools/sync_docs_nav.py --check
 
   contrast-check:
     name: Docs WCAG Contrast Check (axe-core)
