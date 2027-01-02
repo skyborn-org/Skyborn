@@ -4,9 +4,13 @@ from __future__ import annotations
 
 import importlib
 import sys
-import tomllib
 from contextlib import contextmanager
 from pathlib import Path
+
+try:
+    import tomllib
+except ModuleNotFoundError:  # pragma: no cover - Python 3.10 fallback
+    import tomli as tomllib  # type: ignore[no-redef]
 
 import numpy as np
 import pytest
