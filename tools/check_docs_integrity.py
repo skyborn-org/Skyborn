@@ -21,6 +21,7 @@ REQUIRED_FILES: tuple[str, ...] = (
     "index.html",
     "api.html",
     "tutorials.html",
+    "migration.html",
     "changelog.html",
     "styles.css",
     "app.js",

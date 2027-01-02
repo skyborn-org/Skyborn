@@ -36,6 +36,7 @@
           <a href="index.html" class="nav-link hud-label" data-i18n="nav.home">HOME</a>
           <a href="api.html" class="nav-link hud-label" data-i18n="nav.api">API REFERENCE</a>
           <a href="tutorials.html" class="nav-link hud-label is-active" aria-current="page" data-i18n="nav.tutorials">TUTORIALS</a>
+          <a href="migration.html" class="nav-link hud-label" data-i18n="nav.migration">MIGRATION</a>
           <a href="changelog.html" class="nav-link hud-label" data-i18n="nav.changelog">CHANGELOG</a>
           <!-- NAV:TOPBAR:END -->
         </nav>
@@ -70,6 +71,22 @@
           <div class="section-head">
             <h1 class="display-title" data-i18n="tutpage.title">Applied <span class="accent">climate workflows.</span></h1>
             <p class="section-lead" data-i18n="tutpage.lead">Curated scientific notebooks pairing Skyborn computational cores with skyborn.plot publication figures.</p>
+          </div>
+
+          <div class="mig-callout">
+            <div class="mig-callout__head">
+              <h2 class="mig-callout__title" data-en="Quick Start with Synthetic Data" data-zh="使用内置合成数据快速上手">Quick Start with Synthetic Data</h2>
+              <span class="cell-badge">SKYBORN.DATASETS · ZERO NETWORK</span>
+            </div>
+            <p class="mig-callout__desc" data-en="Want to test Skyborn before downloading external ERA5 or GPCP NetCDF files? Load a deterministic, CF-annotated <code>xarray.Dataset</code> offline with <code>skyborn.datasets</code> (<code>example_wind</code>, <code>example_masked_field</code>, <code>example_monthly_series</code>, <code>example_emergent_constraint</code>)." data-zh="想在下载外部 ERA5 或 GPCP NetCDF 文件之前立即体验 Skyborn？通过 <code>skyborn.datasets</code> 一行加载离线、可复现的 CF-1.8 <code>xarray.Dataset</code>（支持 <code>example_wind</code>、<code>example_masked_field</code>、<code>example_monthly_series</code>、<code>example_emergent_constraint</code>）。">Want to test Skyborn before downloading external ERA5 or GPCP NetCDF files? Load a deterministic, CF-annotated <code>xarray.Dataset</code> offline with <code>skyborn.datasets</code> (<code>example_wind</code>, <code>example_masked_field</code>, <code>example_monthly_series</code>, <code>example_emergent_constraint</code>).</p>
+            <pre class="mig-callout__code"><code>import skyborn
+from skyborn.windspharm.xarray import VectorWind
+
+ds = skyborn.datasets.example_wind()
+sf, vp = VectorWind(ds["u"], ds["v"]).sfvp()</code></pre>
+            <div class="mig-callout__actions">
+              <a class="cell-link" href="migration.html" data-en="NCL / METPY / GEOCAT MIGRATION GUIDE →" data-zh="查看 NCL / METPY / GEOCAT 迁移指南 →">NCL / METPY / GEOCAT MIGRATION GUIDE →</a>
+            </div>
           </div>
 
           <div class="hairline-grid hairline-grid--two">
@@ -219,6 +236,7 @@
           <a href="index.html" data-i18n="foot.home">HOME</a>
           <a href="api.html" data-i18n="foot.api">API REFERENCE</a>
           <a href="tutorials.html" data-i18n="foot.tut">TUTORIALS</a>
+          <a href="migration.html" data-i18n="foot.migration">MIGRATION</a>
           <a href="changelog.html" data-i18n="foot.chg">CHANGELOG</a>
           <a href="https://github.com/skyborn-org/Skyborn" target="_blank" rel="noopener noreferrer"><span data-i18n="foot.github">GITHUB</span><span class="sr-only" data-en=" (opens in new tab)" data-zh="（在新标签页打开）"> (opens in new tab)</span></a>
           <!-- NAV:FOOTER:END -->

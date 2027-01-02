@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light" data-zh-body="true" data-title-key="title.migration">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Migration Guide — Skyborn v0.5.4</title>
+  <meta name="description" content="Side-by-side migration guide and function mappings for scientists moving from NCL, MetPy, GeoCAT, windspharm, and pymannkendall to Skyborn." />
+  <link rel="icon" type="image/svg+xml" href="assets/skyborn-tile-icon.svg?v=0.5.2" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&family=Geist+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="styles.css?v=0.5.4" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('skyborn-theme');
+        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.setAttribute('data-theme', saved || (prefersDark ? 'dark' : 'light'));
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content" data-en="Skip to main content" data-zh="跳转到主要内容">Skip to main content</a>
+
+  <header class="topbar">
+    <div class="rail topbar-inner">
+      <div class="topbar-left">
+        <a href="index.html" class="brand-cell" aria-label="Skyborn home">
+          <img src="assets/skyborn-tile-icon.svg?v=0.5.2" alt="Skyborn" width="26" height="26" />
+        </a>
+        <nav class="topbar-nav" aria-label="Primary navigation">
+          <!-- NAV:TOPBAR:START -->
+          <a href="index.html" class="nav-link hud-label" data-i18n="nav.home">HOME</a>
+          <a href="api.html" class="nav-link hud-label" data-i18n="nav.api">API REFERENCE</a>
+          <a href="tutorials.html" class="nav-link hud-label" data-i18n="nav.tutorials">TUTORIALS</a>
+          <a href="migration.html" class="nav-link hud-label is-active" aria-current="page" data-i18n="nav.migration">MIGRATION</a>
+          <a href="changelog.html" class="nav-link hud-label" data-i18n="nav.changelog">CHANGELOG</a>
+          <!-- NAV:TOPBAR:END -->
+        </nav>
+      </div>
+
+      <div class="topbar-right">
+        <div class="seg-group" role="group" aria-label="Language switcher">
+          <button type="button" id="lang-en" class="seg-btn hud-label is-active" data-lang="en" lang="en" aria-pressed="true">EN</button>
+          <button type="button" id="lang-zh" class="seg-btn hud-label" data-lang="zh" lang="zh" aria-pressed="false">中文</button>
+        </div>
+        <button type="button" id="theme-toggle" class="tool-btn" aria-label="Toggle color theme" aria-pressed="false" title="Toggle theme">
+          <span id="theme-icon" aria-hidden="true">◐</span>
+        </button>
+        <a class="github-cta hud-label" href="https://github.com/skyborn-org/Skyborn" target="_blank" rel="noopener noreferrer">
+          <span>GITHUB</span>
+          <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content" tabindex="-1">
+    <section id="mig-top" class="section-band section-band--hero" data-anchor-label="OVERVIEW" data-anchor-label-zh="迁移概览">
+      <div class="rail">
+        <div class="eyebrow-bar">
+          <span class="eyebrow-bar__left hud-label" data-i18n="mig.eye">MIGRATION GUIDE</span>
+          <span class="eyebrow-bar__right hud-label" data-i18n="mig.eyeMeta">NCL · METPY · GEOCAT · WINDSPHARM · PYMANNKENDALL</span>
+        </div>
+
+        <div class="section-body section-body--subpage">
+          <div class="section-head">
+            <h1 class="display-title" data-i18n="mig.title">Migrate to <span class="accent">Skyborn in minutes.</span></h1>
+            <p class="section-lead" data-i18n="mig.lead">Side-by-side function mappings and offline runnable snippets powered by skyborn.datasets for scientists switching from NCL, MetPy, GeoCAT, windspharm, and pymannkendall.</p>
+          </div>
+
+          <nav class="mig-jump-bar" aria-label="Migration sections">
+            <a class="mig-jump-link" href="#from-ncl">01 · NCL</a>
+            <a class="mig-jump-link" href="#from-metpy">02 · METPY</a>
+            <a class="mig-jump-link" href="#from-geocat">03 · GEOCAT</a>
+            <a class="mig-jump-link" href="#from-windspharm">04 · WINDSPHARM</a>
+            <a class="mig-jump-link" href="#from-pymannkendall">05 · PYMANNKENDALL</a>
+          </nav>
+
+          <div class="mig-callout">
+            <div class="mig-callout__head">
+              <h2 class="mig-callout__title" data-en="Zero-Network Sample Data with skyborn.datasets" data-zh="基于 skyborn.datasets 的零网络合成示例数据">Zero-Network Sample Data with skyborn.datasets</h2>
+              <span class="cell-badge">OFFLINE · DETERMINISTIC · CF-1.8</span>
+            </div>
+            <p class="mig-callout__desc" data-en="Every Skyborn snippet below runs offline immediately after <code>pip install skyborn</code> with no external ERA5, GPCP, or NetCDF downloads required. Call <code>skyborn.datasets.list_datasets()</code> to inspect all built-in generators." data-zh="下方所有 Skyborn 示例均在 <code>pip install skyborn</code> 后即可离线直接运行，无需提前下载 ERA5、GPCP 或本地 NetCDF 文件。调用 <code>skyborn.datasets.list_datasets()</code> 可查看全部内置合成数据生成器。">Every Skyborn snippet below runs offline immediately after <code>pip install skyborn</code> with no external ERA5, GPCP, or NetCDF downloads required. Call <code>skyborn.datasets.list_datasets()</code> to inspect all built-in generators.</p>
+            <pre class="mig-callout__code"><code>import skyborn
+
+print(skyborn.datasets.list_datasets())
+# ['example_emergent_constraint', 'example_masked_field', 'example_monthly_series', 'example_wind']
+
+ds = skyborn.datasets.example_wind()  # CF-1.8 xarray.Dataset with u, v, z (latitude, longitude)</code></pre>
+            <div class="mig-callout__actions">
+              <a class="cell-link" href="tutorials.html" data-en="EXPLORE TUTORIAL GALLERY →" data-zh="浏览应用教程图库 →">EXPLORE TUTORIAL GALLERY →</a>
+              <a class="cell-link" href="api.html" data-en="OPEN FULL API REFERENCE →" data-zh="查看完整 API 参考 →">OPEN FULL API REFERENCE →</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="from-ncl" class="section-band" data-anchor-label="NCL" data-anchor-label-zh="NCL 迁移">
+      <div class="rail">
+        <div class="rail-ticks" aria-hidden="true"><span class="tick tick--left"></span><span class="tick tick--right"></span></div>
+        <div class="eyebrow-bar">
+          <h2 class="eyebrow-bar__left hud-label" data-en="01 / FROM NCL (NCAR COMMAND LANGUAGE)" data-zh="01 / 从 NCL 迁移">01 / FROM NCL (NCAR COMMAND LANGUAGE)</h2>
+          <span class="eyebrow-bar__right hud-label">SPHARM · GRIDFILL · CURLY VECTOR · TRENDS · INTERP</span>
+        </div>
+        <div class="section-body">
+          <p class="mig-note" data-en="Replace legacy NCL spectral wind diagnostics, Poisson gap filling, curly-vector maps, and Mann–Kendall trend routines with Pure-Rust accelerated Skyborn calls on CF-annotated xarray objects." data-zh="将传统 NCL 球谐风场诊断、Poisson 缺测填充、弯曲矢量绘图与 Mann–Kendall 趋势检验直接替换为由纯 Rust 驱动的 Skyborn xarray 接口。">Replace legacy NCL spectral wind diagnostics, Poisson gap filling, curly-vector maps, and Mann–Kendall trend routines with Pure-Rust accelerated Skyborn calls on CF-annotated xarray objects.</p>
+
+          <div class="param-table-wrap" style="margin-top: 14px;">
+            <table class="param-table">
+              <thead>
+                <tr>
+                  <th scope="col" data-en="NCL Function" data-zh="NCL 函数">NCL Function</th>
+                  <th scope="col" data-en="Skyborn Equivalent" data-zh="Skyborn 等价接口">Skyborn Equivalent</th>
+                  <th scope="col" data-en="Notes" data-zh="说明">Notes</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="param-name">uv2sfvpf / uv2sfvpG</td>
+                  <td class="param-type">skyborn.windspharm.xarray.VectorWind.sfvp()</td>
+                  <td data-en="Computes streamfunction &amp; velocity potential on regular or Gaussian grids; supports S2N and float32/float64." data-zh="支持规则/高斯网格的流函数与速度势计算，兼容南向北（S2N）与 float32/float64。">Computes streamfunction &amp; velocity potential on regular or Gaussian grids; supports S2N and float32/float64.</td>
+                </tr>
+                <tr>
+                  <td class="param-name">uv2dvF / uv2vrF</td>
+                  <td class="param-type">VectorWind.divergence() / VectorWind.vorticity()</td>
+                  <td data-en="Preserves xarray coordinates and CF units automatically." data-zh="自动保留 xarray 坐标与 CF 单位属性。">Preserves xarray coordinates and CF units automatically.</td>
+                </tr>
+                <tr>
+                  <td class="param-name">poisson_grid_fill</td>
+                  <td class="param-type">skyborn.gridfill.xarray.gridfill()</td>
+                  <td data-en="Spherical PDE &amp; spectral gap filling, plus gridfill_vector() for (u, v) pairs and legacy planar fill()." data-zh="球面 PDE 与谱方法缺测填充，同时提供矢量风场 gridfill_vector() 及平面 Poisson fill()。">Spherical PDE &amp; spectral gap filling, plus gridfill_vector() for (u, v) pairs and legacy planar fill().</td>
+                </tr>
+                <tr>
+                  <td class="param-name">gsn_csm_vector_map (vcGlyphStyle=&quot;CurlyVector&quot;)</td>
+                  <td class="param-type">skyborn.plot.curly_vector()</td>
+                  <td data-en="NCL-style curved vector streamlines with ref_magnitude, ref_length_px, avoid_overlap, and cyclic wrapping." data-zh="NCL 风格弯曲矢量绘图，支持 ref_magnitude、跨子图 ref_length_px、防重叠与周期经度。">NCL-style curved vector streamlines with ref_magnitude, ref_length_px, avoid_overlap, and cyclic wrapping.</td>
+                </tr>
+                <tr>
+                  <td class="param-name">trend_manken</td>
+                  <td class="param-type">skyborn.calc.mann_kendall.mann_kendall_xarray()</td>
+                  <td data-en="Vectorized Rust batch kernel for (time, lat, lon) with Original, Hamed–Rao, Yue–Wang, and Seasonal variants." data-zh="针对 (time, lat, lon) 的纯 Rust 批量内核，支持 Original、Hamed–Rao、Yue–Wang 与季节性检验。">Vectorized Rust batch kernel for (time, lat, lon) with Original, Hamed–Rao, Yue–Wang, and Seasonal variants.</td>
+                </tr>
+                <tr>
+                  <td class="param-name">vinth2p</td>
+                  <td class="param-type">skyborn.interp.interp_hybrid_to_pressure()</td>
+                  <td data-en="Hybrid-sigma to isobaric level interpolation powered by skyborn-backend." data-zh="基于 skyborn-backend 的混合坐标到等压面高速插值。">Hybrid-sigma to isobaric level interpolation powered by skyborn-backend.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="mig-compare">
+            <div class="mig-pane">
+              <div class="mig-pane__head">
+                <span class="hud-label" data-en="BEFORE · NCL" data-zh="迁移前 · NCL">BEFORE · NCL</span>
+                <span class="mig-pane__tag">uv2sfvpf + poisson_grid_fill</span>
+              </div>
+              <pre class="code-pre"><code>; Legacy NCL script requiring local NetCDF file
+f  = addfile("era5_200hpa.nc", "r")
+u  = f-&gt;u
+v  = f-&gt;v
+
+sf = new(dimsizes(u), typeof(u))
+vp = new(dimsizes(u), typeof(u))
+uv2sfvpf(u, v, sf, vp)
+
+poisson_grid_fill(temp_masked, True, 1, 1500, 1e-2, 0.6, 0)</code></pre>
+            </div>
+            <div class="mig-pane">
+              <div class="mig-pane__head">
+                <span class="hud-label" data-en="AFTER · SKYBORN (RUNNABLE OFFLINE)" data-zh="迁移后 · SKYBORN（离线可运行）">AFTER · SKYBORN (RUNNABLE OFFLINE)</span>
+                <span class="mig-pane__tag">skyborn.datasets + Rust</span>
+              </div>
+              <pre class="code-pre"><code>import skyborn
+from skyborn.gridfill.xarray import gridfill
+from skyborn.windspharm.xarray import VectorWind
+
+ds = skyborn.datasets.example_wind()
+sf, vp = VectorWind(ds["u"], ds["v"]).sfvp()
+
+masked = skyborn.datasets.example_masked_field()
+temp_filled = gridfill(masked["temperature"])</code></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="from-metpy" class="section-band" data-anchor-label="METPY" data-anchor-label-zh="MetPy 迁移">
+      <div class="rail">
+        <div class="rail-ticks" aria-hidden="true"><span class="tick tick--left"></span><span class="tick tick--right"></span></div>
+        <div class="eyebrow-bar">
+          <h2 class="eyebrow-bar__left hud-label" data-en="02 / FROM METPY" data-zh="02 / 从 METPY 迁移">02 / FROM METPY</h2>
+          <span class="eyebrow-bar__right hud-label">DATASETS · KINEMATICS · THERMODYNAMICS</span>
+        </div>
+        <div class="section-body">
+          <p class="mig-note" data-en="Skyborn complements MetPy with global spherical-harmonic kinematics, Rust-accelerated gridded CAPE/GPI/geostrophic diagnostics, and zero-network synthetic datasets." data-zh="Skyborn 为 MetPy 用户提供全球球谐运动学、纯 Rust 加速的网格化 CAPE/GPI/地转风诊断，以及零网络合成示例数据。">Skyborn complements MetPy with global spherical-harmonic kinematics, Rust-accelerated gridded CAPE/GPI/geostrophic diagnostics, and zero-network synthetic datasets.</p>
+
+          <div class="param-table-wrap" style="margin-top: 14px;">
+            <table class="param-table">
+              <thead>
+                <tr>
+                  <th scope="col" data-en="MetPy Function" data-zh="MetPy 函数">MetPy Function</th>
+                  <th scope="col" data-en="Skyborn Equivalent" data-zh="Skyborn 等价接口">Skyborn Equivalent</th>
+                  <th scope="col" data-en="Notes" data-zh="说明">Notes</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="param-name">metpy.cbook.example_data()</td>
+                  <td class="param-type">skyborn.datasets.example_wind()</td>
+                  <td data-en="Zero-network CF-1.8 xarray.Dataset generators for wind, masked fields, monthly series, and ensembles." data-zh="零网络 CF-1.8 合成数据集，涵盖风场、缺测场、月序列与多模式集合。">Zero-network CF-1.8 xarray.Dataset generators for wind, masked fields, monthly series, and ensembles.</td>
+                </tr>
+                <tr>
+                  <td class="param-name">metpy.calc.vorticity / divergence</td>
+                  <td class="param-type">VectorWind(u, v).vorticity() / divergence()</td>
+                  <td data-en="Global spectral accuracy on the sphere without finite-difference pole singularities." data-zh="球面谱精度计算，避免有限差分在极区的奇点误差。">Global spectral accuracy on the sphere without finite-difference pole singularities.</td>
+                </tr>
+                <tr>
+                  <td class="param-name">metpy.calc.geostrophic_wind</td>
+                  <td class="param-type">skyborn.calc.geostrophic_wind()</td>
+                  <td data-en="Supports multi-dimensional NumPy and xarray geopotential fields via skyborn.calc.geostrophic." data-zh="支持多维 NumPy 与 xarray 位势场的批量地转风计算。">Supports multi-dimensional NumPy and xarray geopotential fields via skyborn.calc.geostrophic.</td>
+                </tr>
+                <tr>
+                  <td class="param-name">metpy.calc.cape_cin</td>
+                  <td class="param-type">skyborn.calc.calculate_cape_cin() / potential_intensity()</td>
+                  <td data-en="Pure-Rust batched profiles (up to 49× faster CAPE on global grids)." data-zh="纯 Rust 批量廓线内核（全球网格 CAPE 提速最高 49 倍）。">Pure-Rust batched profiles (up to 49× faster CAPE on global grids).</td>
+                </tr>
+                <tr>
+                  <td class="param-name">metpy.calc.potential_temperature</td>
+                  <td class="param-type">skyborn.calculate_potential_temperature()</td>
+                  <td data-en="Lightweight core helper with zero mandatory Pint/MetPy overhead." data-zh="轻量级核心函数，无需强制引入 Pint/MetPy 开销。">Lightweight core helper with zero mandatory Pint/MetPy overhead.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="mig-compare">
+            <div class="mig-pane">
+              <div class="mig-pane__head">
+                <span class="hud-label" data-en="BEFORE · METPY" data-zh="迁移前 · METPY">BEFORE · METPY</span>
+                <span class="mig-pane__tag">metpy.cbook + metpy.calc</span>
+              </div>
+              <pre class="code-pre"><code>import metpy.calc as mpcalc
+from metpy.cbook import example_data
+
+ds = example_data()
+vrt = mpcalc.vorticity(ds["u"], ds["v"])
+div = mpcalc.divergence(ds["u"], ds["v"])</code></pre>
+            </div>
+            <div class="mig-pane">
+              <div class="mig-pane__head">
+                <span class="hud-label" data-en="AFTER · SKYBORN (RUNNABLE OFFLINE)" data-zh="迁移后 · SKYBORN（离线可运行）">AFTER · SKYBORN (RUNNABLE OFFLINE)</span>
+                <span class="mig-pane__tag">skyborn.datasets + VectorWind</span>
+              </div>
+              <pre class="code-pre"><code>import skyborn
+from skyborn.windspharm.xarray import VectorWind
+
+ds = skyborn.datasets.example_wind()
+vw = VectorWind(ds["u"], ds["v"])
+vrt = vw.vorticity()
+div = vw.divergence()</code></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="from-geocat" class="section-band" data-anchor-label="GEOCAT" data-anchor-label-zh="GeoCAT 迁移">
+      <div class="rail">
+        <div class="rail-ticks" aria-hidden="true"><span class="tick tick--left"></span><span class="tick tick--right"></span></div>
+        <div class="eyebrow-bar">
+          <h2 class="eyebrow-bar__left hud-label" data-en="03 / FROM GEOCAT (GEOCAT-COMP &amp; GEOCAT-DATAFILES)" data-zh="03 / 从 GEOCAT 迁移">03 / FROM GEOCAT (GEOCAT-COMP &amp; GEOCAT-DATAFILES)</h2>
+          <span class="eyebrow-bar__right hud-label">INTERP · REGRIDDING · OFFLINE FIXTURES</span>
+        </div>
+        <div class="section-body">
+          <p class="mig-note" data-en="Move GeoCAT vertical interpolation, curvilinear WRF remapping, and sample-data workflows onto Skyborn's Pure-Rust interpolation kernels and offline synthetic generators." data-zh="将 GeoCAT 垂直层插值、WRF 曲线网格重映射与示例数据工作流迁移至 Skyborn 纯 Rust 插值引擎与离线合成数据生成器。">Move GeoCAT vertical interpolation, curvilinear WRF remapping, and sample-data workflows onto Skyborn's Pure-Rust interpolation kernels and offline synthetic generators.</p>
+
+          <div class="param-table-wrap" style="margin-top: 14px;">
+            <table class="param-table">
+              <thead>
+                <tr>
+                  <th scope="col" data-en="GeoCAT Function" data-zh="GeoCAT 函数">GeoCAT Function</th>
+                  <th scope="col" data-en="Skyborn Equivalent" data-zh="Skyborn 等价接口">Skyborn Equivalent</th>
+                  <th scope="col" data-en="Notes" data-zh="说明">Notes</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="param-name">geocat.datafiles.get(fname)</td>
+                  <td class="param-type">skyborn.datasets.load_dataset(name)</td>
+                  <td data-en="Generates CF-1.8 fixtures procedurally in memory—no Pooch cache or internet access required on HPC clusters." data-zh="纯内存生成 CF-1.8 示例数据，在离线 HPC 集群上无需 Pooch 缓存或外网下载。">Generates CF-1.8 fixtures procedurally in memory—no Pooch cache or internet access required on HPC clusters.</td>
+                </tr>
+                <tr>
+                  <td class="param-name">geocat.comp.interp_hybrid_to_pressure</td>
+                  <td class="param-type">skyborn.interp.interp_hybrid_to_pressure()</td>
+                  <td data-en="Up to 9.3× faster via Rust skyborn-backend with xarray metadata preservation." data-zh="基于 Rust skyborn-backend 提速最高 9.3 倍，完整保留 xarray 元数据。">Up to 9.3× faster via Rust skyborn-backend with xarray metadata preservation.</td>
+                </tr>
+                <tr>
+                  <td class="param-name">geocat.comp.rcm2points / rcm2rgrid</td>
+                  <td class="param-type">skyborn.interp.rcm2points() / rcm2rgrid()</td>
+                  <td data-en="Drop-in curvilinear WRF-to-points and WRF-to-rectilinear grid remapping." data-zh="即插即用的 WRF 曲线网格到站点及规则网格插值接口。">Drop-in curvilinear WRF-to-points and WRF-to-rectilinear grid remapping.</td>
+                </tr>
+                <tr>
+                  <td class="param-name">geocat.comp.triple_to_grid</td>
+                  <td class="param-type">skyborn.interp.triple_to_grid()</td>
+                  <td data-en="Scattered station observations to regular grid interpolation." data-zh="离散站点观测数据到规则网格的快速插值。">Scattered station observations to regular grid interpolation.</td>
+                </tr>
+                <tr>
+                  <td class="param-name">geocat.comp.interpolation (regrid)</td>
+                  <td class="param-type">skyborn.interp.ConservativeRegridder / BilinearRegridder</td>
+                  <td data-en="Reusable Rust regridding plans with up to 25× conservative regridding speedup." data-zh="可复用的 Rust 重网格计划，守恒重网格提速最高 25 倍。">Reusable Rust regridding plans with up to 25× conservative regridding speedup.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="mig-compare">
+            <div class="mig-pane">
+              <div class="mig-pane__head">
+                <span class="hud-label" data-en="BEFORE · GEOCAT" data-zh="迁移前 · GEOCAT">BEFORE · GEOCAT</span>
+                <span class="mig-pane__tag">geocat.datafiles + geocat.comp</span>
+              </div>
+              <pre class="code-pre"><code>import geocat.datafiles as gdf
+import xarray as xr
+
+# Requires network download / pooch cache
+ds = xr.open_dataset(gdf.get("netcdf_files/uv300.nc"))</code></pre>
+            </div>
+            <div class="mig-pane">
+              <div class="mig-pane__head">
+                <span class="hud-label" data-en="AFTER · SKYBORN (RUNNABLE OFFLINE)" data-zh="迁移后 · SKYBORN（离线可运行）">AFTER · SKYBORN (RUNNABLE OFFLINE)</span>
+                <span class="mig-pane__tag">skyborn.datasets + skyborn.spharm</span>
+              </div>
+              <pre class="code-pre"><code>import skyborn
+from skyborn.spharm import SpharmTransform
+
+ds = skyborn.datasets.load_dataset("example_wind")
+st = SpharmTransform(ds.sizes["longitude"], ds.sizes["latitude"], gridtype="regular")
+z_smoothed = st.spectogrd(st.grdtospec(ds["z"].values, ntrunc=21))</code></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="from-windspharm" class="section-band" data-anchor-label="WINDSPHARM" data-anchor-label-zh="windspharm 迁移">
+      <div class="rail">
+        <div class="rail-ticks" aria-hidden="true"><span class="tick tick--left"></span><span class="tick tick--right"></span></div>
+        <div class="eyebrow-bar">
+          <h2 class="eyebrow-bar__left hud-label" data-en="04 / FROM WINDSPHARM" data-zh="04 / 从 WINDSPHARM 迁移">04 / FROM WINDSPHARM</h2>
+          <span class="eyebrow-bar__right hud-label">DROP-IN API · ZERO FORTRAN · S2N · REDUCED GAUSSIAN</span>
+        </div>
+        <div class="section-body">
+          <p class="mig-note" data-en="<code>skyborn.windspharm</code> is a drop-in replacement for legacy <code>windspharm</code>: swap the import prefix and immediately gain zero-compiler Pure-Rust wheels, native South-to-North (<code>S2N</code>) grids, <code>float32</code>/<code>float64</code> precision modes, and <code>ReducedVectorWind</code>." data-zh="<code>skyborn.windspharm</code> 完全兼容传统 <code>windspharm</code> 接口：只需替换导入前缀即可获得免编译纯 Rust 轮子、原生南向北（<code>S2N</code>）网格、<code>float32</code>/<code>float64</code> 精度模式与 <code>ReducedVectorWind</code>。"><code>skyborn.windspharm</code> is a drop-in replacement for legacy <code>windspharm</code>: swap the import prefix and immediately gain zero-compiler Pure-Rust wheels, native South-to-North (<code>S2N</code>) grids, <code>float32</code>/<code>float64</code> precision modes, and <code>ReducedVectorWind</code>.</p>
+
+          <div class="param-table-wrap" style="margin-top: 14px;">
+            <table class="param-table">
+              <thead>
+                <tr>
+                  <th scope="col" data-en="windspharm Symbol" data-zh="windspharm 接口">windspharm Symbol</th>
+                  <th scope="col" data-en="Skyborn Equivalent" data-zh="Skyborn 等价接口">Skyborn Equivalent</th>
+                  <th scope="col" data-en="Enhancements" data-zh="增强特性">Enhancements</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="param-name">windspharm.xarray.VectorWind</td>
+                  <td class="param-type">skyborn.windspharm.xarray.VectorWind</td>
+                  <td data-en="Identical methods (sfvp, helmholtz, vorticity, divergence, rossbywavesource) plus precision=&quot;single&quot;|&quot;double&quot; and missing_policy." data-zh="方法完全兼容（sfvp、helmholtz、vorticity、divergence、rossbywavesource），新增 precision 与 missing_policy 参数。">Identical methods (sfvp, helmholtz, vorticity, divergence, rossbywavesource) plus precision=&quot;single&quot;|&quot;double&quot; and missing_policy.</td>
+                </tr>
+                <tr>
+                  <td class="param-name">windspharm.standard.VectorWind</td>
+                  <td class="param-type">skyborn.windspharm.standard.VectorWind</td>
+                  <td data-en="Zero-copy C-order NumPy arrays powered by skyborn-spharm (_spharm_rs) with no Fortran toolchain." data-zh="基于 skyborn-spharm (_spharm_rs) 的零拷贝 C-order NumPy 变换，零 Fortran 依赖。">Zero-copy C-order NumPy arrays powered by skyborn-spharm (_spharm_rs) with no Fortran toolchain.</td>
+                </tr>
+                <tr>
+                  <td class="param-name">pyspharm.Spharmt</td>
+                  <td class="param-type">skyborn.spharm.SpharmTransform / Spharmt</td>
+                  <td data-en="Supports F480 (960×1920) grids and O80–O1280 packed ReducedGaussianTransform." data-zh="支持 F480 (960×1920) 高分辨率网格与 O80–O1280 约化高斯网格。">Supports F480 (960×1920) grids and O80–O1280 packed ReducedGaussianTransform.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="mig-compare">
+            <div class="mig-pane">
+              <div class="mig-pane__head">
+                <span class="hud-label" data-en="BEFORE · WINDSPHARM" data-zh="迁移前 · WINDSPHARM">BEFORE · WINDSPHARM</span>
+                <span class="mig-pane__tag">windspharm.xarray (Fortran)</span>
+              </div>
+              <pre class="code-pre"><code>import xarray as xr
+from windspharm.xarray import VectorWind
+
+ds = xr.open_dataset("era5_pl_2019_uvz.nc")
+vw = VectorWind(ds["u"], ds["v"])
+u_chi, v_chi, u_psi, v_psi = vw.helmholtz()
+rws = vw.rossbywavesource(truncation=21)</code></pre>
+            </div>
+            <div class="mig-pane">
+              <div class="mig-pane__head">
+                <span class="hud-label" data-en="AFTER · SKYBORN (RUNNABLE OFFLINE)" data-zh="迁移后 · SKYBORN（离线可运行）">AFTER · SKYBORN (RUNNABLE OFFLINE)</span>
+                <span class="mig-pane__tag">skyborn.windspharm.xarray (Rust)</span>
+              </div>
+              <pre class="code-pre"><code>import skyborn
+from skyborn.windspharm.xarray import VectorWind
+
+ds = skyborn.datasets.example_wind()
+vw = VectorWind(ds["u"], ds["v"])
+u_chi, v_chi, u_psi, v_psi = vw.helmholtz()
+rws = vw.rossbywavesource(truncation=21)</code></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="from-pymannkendall" class="section-band" data-anchor-label="PYMANNKENDALL" data-anchor-label-zh="pymannkendall 迁移">
+      <div class="rail">
+        <div class="rail-ticks" aria-hidden="true"><span class="tick tick--left"></span><span class="tick tick--right"></span></div>
+        <div class="eyebrow-bar">
+          <h2 class="eyebrow-bar__left hud-label" data-en="05 / FROM PYMANNKENDALL" data-zh="05 / 从 PYMANNKENDALL 迁移">05 / FROM PYMANNKENDALL</h2>
+          <span class="eyebrow-bar__right hud-label">UP TO 633× FASTER · EXACT PARITY · MULTIDIM XARRAY</span>
+        </div>
+        <div class="section-body">
+          <p class="mig-note" data-en="Eliminate slow Python loops over latitude and longitude grids. <code>skyborn.calc.mann_kendall</code> provides exact <code>tau</code>/<code>z</code> numerical parity with <code>pymannkendall</code> while accelerating Hamed–Rao up to 633× in Rust across 1D and N-D arrays." data-zh="彻底告别低效的经纬度双层 Python 循环。<code>skyborn.calc.mann_kendall</code> 与 <code>pymannkendall</code> 保持 <code>tau</code>/<code>z</code> 严格数值一致，并在纯 Rust 内核上对 Hamed–Rao 检验提速最高 633 倍。">Eliminate slow Python loops over latitude and longitude grids. <code>skyborn.calc.mann_kendall</code> provides exact <code>tau</code>/<code>z</code> numerical parity with <code>pymannkendall</code> while accelerating Hamed–Rao up to 633× in Rust across 1D and N-D arrays.</p>
+
+          <div class="param-table-wrap" style="margin-top: 14px;">
+            <table class="param-table">
+              <thead>
+                <tr>
+                  <th scope="col" data-en="pymannkendall Function" data-zh="pymannkendall 函数">pymannkendall Function</th>
+                  <th scope="col" data-en="Skyborn Equivalent" data-zh="Skyborn 等价接口">Skyborn Equivalent</th>
+                  <th scope="col" data-en="Notes" data-zh="说明">Notes</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td class="param-name">mk.original_test(x)</td>
+                  <td class="param-type">mann_kendall_xarray(da, dim=&quot;time&quot;, test=&quot;original&quot;)</td>
+                  <td data-en="Also available as 1D/N-D mann_kendall_test(arr, test=&quot;original&quot;)." data-zh="同样支持 1D/多维 mann_kendall_test(arr, test=&quot;original&quot;)。">Also available as 1D/N-D mann_kendall_test(arr, test=&quot;original&quot;).</td>
+                </tr>
+                <tr>
+                  <td class="param-name">mk.hamed_rao_modification_test(x)</td>
+                  <td class="param-type">mann_kendall_xarray(da, dim=&quot;time&quot;, test=&quot;hamed_rao&quot;)</td>
+                  <td data-en="Autocorrelation-adjusted variance up to 633× faster on global grids." data-zh="自相关修正方差检验，全球网格提速最高 633 倍。">Autocorrelation-adjusted variance up to 633× faster on global grids.</td>
+                </tr>
+                <tr>
+                  <td class="param-name">mk.yue_wang_modification_test(x)</td>
+                  <td class="param-type">mann_kendall_xarray(da, dim=&quot;time&quot;, test=&quot;yue_wang&quot;)</td>
+                  <td data-en="Supports optional lag parameter matching pymannkendall." data-zh="支持与 pymannkendall 一致的可选 lag 参数。">Supports optional lag parameter matching pymannkendall.</td>
+                </tr>
+                <tr>
+                  <td class="param-name">mk.seasonal_test(x, period=12)</td>
+                  <td class="param-type">mann_kendall_xarray(da, dim=&quot;time&quot;, test=&quot;seasonal&quot;, period=12)</td>
+                  <td data-en="Handles monthly/seasonal gridded DataArrays in a single vectorized call." data-zh="单次向量化调用即可完成整幅月/季网格场的季节性检验。">Handles monthly/seasonal gridded DataArrays in a single vectorized call.</td>
+                </tr>
+                <tr>
+                  <td class="param-name">mk.partial_test(x, y)</td>
+                  <td class="param-type">partial_mann_kendall_xarray(da, covariate, dim=&quot;time&quot;)</td>
+                  <td data-en="Partial Mann–Kendall test removing covariate influence across grids." data-zh="支持网格场协变量剔除的偏 Mann–Kendall 检验。">Partial Mann–Kendall test removing covariate influence across grids.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="mig-compare">
+            <div class="mig-pane">
+              <div class="mig-pane__head">
+                <span class="hud-label" data-en="BEFORE · PYMANNKENDALL" data-zh="迁移前 · PYMANNKENDALL">BEFORE · PYMANNKENDALL</span>
+                <span class="mig-pane__tag">nested Python loops</span>
+              </div>
+              <pre class="code-pre"><code>import numpy as np
+import pymannkendall as mk
+
+# Slow Python loop over every (lat, lon) grid cell
+slopes = np.empty((nlat, nlon))
+pvals = np.empty((nlat, nlon))
+for i in range(nlat):
+    for j in range(nlon):
+        res = mk.hamed_rao_modification_test(precip[:, i, j])
+        slopes[i, j], pvals[i, j] = res.slope, res.p</code></pre>
+            </div>
+            <div class="mig-pane">
+              <div class="mig-pane__head">
+                <span class="hud-label" data-en="AFTER · SKYBORN (RUNNABLE OFFLINE)" data-zh="迁移后 · SKYBORN（离线可运行）">AFTER · SKYBORN (RUNNABLE OFFLINE)</span>
+                <span class="mig-pane__tag">skyborn.datasets + Rust batch</span>
+              </div>
+              <pre class="code-pre"><code>import skyborn
+from skyborn.calc.mann_kendall import mann_kendall_xarray
+
+ds = skyborn.datasets.example_monthly_series()
+res = mann_kendall_xarray(ds["precip"], dim="time", test="hamed_rao")
+slopes, pvals = res["trend"], res["p"]</code></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="rail">
+      <div class="rail-ticks" aria-hidden="true"><span class="tick tick--left"></span><span class="tick tick--right"></span></div>
+      <div class="footer-inner">
+        <div class="footer-brand">
+          <img src="assets/skyborn-tile-icon.svg?v=0.5.2" alt="Skyborn icon" width="20" height="20" />
+          <span class="hud-label" data-i18n="foot.copy">SKYBORN V0.5.4 · BSD-3-CLAUSE · SKYBORN-ORG</span>
+        </div>
+        <div class="footer-links hud-label">
+          <!-- NAV:FOOTER:START -->
+          <a href="index.html" data-i18n="foot.home">HOME</a>
+          <a href="api.html" data-i18n="foot.api">API REFERENCE</a>
+          <a href="tutorials.html" data-i18n="foot.tut">TUTORIALS</a>
+          <a href="migration.html" data-i18n="foot.migration">MIGRATION</a>
+          <a href="changelog.html" data-i18n="foot.chg">CHANGELOG</a>
+          <a href="https://github.com/skyborn-org/Skyborn" target="_blank" rel="noopener noreferrer"><span data-i18n="foot.github">GITHUB</span><span class="sr-only" data-en=" (opens in new tab)" data-zh="（在新标签页打开）"> (opens in new tab)</span></a>
+          <!-- NAV:FOOTER:END -->
+          <a href="#mig-top" data-i18n="foot.top">TOP ↑</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <aside aria-label="Page navigation and scroll ruler">
+    <nav id="ruler-labels" class="ruler-labels" aria-label="Section shortcuts"></nav>
+    <div id="scroll-ruler" class="scroll-ruler" role="scrollbar" aria-label="Page scroll ruler" aria-controls="main-content" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+      <div id="ruler-track" class="ruler-track" aria-hidden="true">
+        <div id="ruler-viewport-band" class="ruler-viewport-band"></div>
+        <div id="ruler-tape" class="ruler-tape"></div>
+        <div id="ruler-scrub-bar" class="ruler-scrub-bar" aria-hidden="true"></div>
+        <div id="ruler-needle" class="ruler-needle"><div id="ruler-odometer" class="ruler-odometer" aria-hidden="true"></div></div>
+      </div>
+    </div>
+  </aside>
+
+  <script src="app.js?v=0.5.4"></script>
+</body>
+</html>

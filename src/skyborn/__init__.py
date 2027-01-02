@@ -20,6 +20,7 @@ _SUBMODULE_EXPORTS = {
     "calc",
     "causality",
     "cdo",
+    "datasets",
     "gradients",
     "gridfill",
     "interp",
@@ -100,6 +101,7 @@ if TYPE_CHECKING:
     from skyborn import calc as calc
     from skyborn import causality as causality
     from skyborn import cdo as cdo
+    from skyborn import datasets as datasets
     from skyborn import gradients as gradients
     from skyborn import gridfill as gridfill
     from skyborn import interp as interp

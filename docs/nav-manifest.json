@@ -25,6 +25,14 @@
       "activeFor": ["tutorials.html", "tutorials/*"]
     },
     {
+      "id": "migration",
+      "href": "migration.html",
+      "i18nKey": "nav.migration",
+      "en": "MIGRATION",
+      "zh": "迁移指南",
+      "activeFor": ["migration.html"]
+    },
+    {
       "id": "changelog",
       "href": "changelog.html",
       "i18nKey": "nav.changelog",
@@ -54,6 +62,13 @@
       "i18nKey": "foot.tut",
       "en": "TUTORIALS",
       "zh": "教程图库"
+    },
+    {
+      "id": "migration",
+      "href": "migration.html",
+      "i18nKey": "foot.migration",
+      "en": "MIGRATION",
+      "zh": "迁移指南"
     },
     {
       "id": "changelog",
