@@ -5,50 +5,63 @@ from __future__ import annotations
 import importlib
 import sys
 import types
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .._package_alias import register_subpackage_alias
 
+if TYPE_CHECKING:
+    from skybornplot import (
+        GradientFillBetween,
+        LicPlotSet,
+        ProjectedRasterPlotSet,
+        RepelLabelSet,
+        SplitVerticalAxes,
+        StreamlinePlotSet,
+        __version__,
+        add_centered_axes,
+        add_equal_axes,
+        arrow_contour,
+        arrow_contour_clabel,
+        create_figure,
+        createFigure,
+        curly_vector,
+        curly_vector_key,
+        geo_raster,
+        gradient_fill_between,
+        healpix_plot,
+        lic_plot,
+        raster_pcolormesh,
+        reduced_gg_plot,
+        repel_labels,
+        scatter,
+        shadow_contourf,
+        split_vertical_axes,
+        streamline,
+    )
+
 register_subpackage_alias("skyborn.plot", "skybornplot")
 
-_LAZY_EXPORTS: dict[str, tuple[str, str]] = {
-    "GradientFillBetween": ("skybornplot.plotting", "GradientFillBetween"),
-    "add_equal_axes": ("skybornplot.plotting", "add_equal_axes"),
-    "add_centered_axes": ("skybornplot.plotting", "add_centered_axes"),
-    "arrow_contour": ("skybornplot.contour", "arrow_contour"),
-    "arrow_contour_clabel": ("skybornplot.contour", "arrow_contour_clabel"),
-    "createFigure": ("skybornplot.plotting", "createFigure"),
-    "curly_vector": ("skybornplot.vector", "curly_vector"),
-    "curly_vector_key": ("skybornplot.vector", "curly_vector_key"),
-    "gradient_fill_between": ("skybornplot.plotting", "gradient_fill_between"),
-    "scatter": ("skybornplot.scatter", "scatter"),
-    "shadow_contourf": ("skybornplot.contour", "shadow_contourf"),
-}
+import skybornplot as _skybornplot
 
-__all__ = list(_LAZY_EXPORTS)
+__all__: list[str] = list(_skybornplot.__all__)
+
+_GUARDED_EXPORTS: frozenset[str] = frozenset(
+    getattr(_skybornplot, "_LAZY_EXPORTS", __all__)
+)
 
 
 class _SkybornPlotCompatModule(types.ModuleType):
     """Keep exported callables from being shadowed by same-named submodule imports."""
 
     def __setattr__(self, name: str, value: Any) -> None:
-        if name in _LAZY_EXPORTS and isinstance(value, types.ModuleType):
+        if name in _GUARDED_EXPORTS and isinstance(value, types.ModuleType):
             return
         super().__setattr__(name, value)
 
 
 def __getattr__(name: str) -> Any:
-    target = _LAZY_EXPORTS.get(name)
-    if target is not None:
-        module_name, attr_name = target
-        module = importlib.import_module(module_name)
-        value = getattr(module, attr_name)
-        globals()[name] = value
-        return value
-
-    skybornplot_mod = importlib.import_module("skybornplot")
     try:
-        value = getattr(skybornplot_mod, name)
+        value = getattr(_skybornplot, name)
     except AttributeError:
         try:
             mod = importlib.import_module(f"skyborn.plot.{name}")

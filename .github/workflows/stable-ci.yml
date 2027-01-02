@@ -63,7 +63,7 @@ jobs:
 
       - name: Run unit tests
         run: |
-          python -B -m pytest -o addopts= -p no:cacheprovider --ignore=tests/test_gradients.py -k "not test_vorticity_with_metpy_crs" -q
+          python -B -m pytest -o addopts= -p no:cacheprovider -q
           BAD=$(find src tests tools -name "__pycache__" -o -name "*.pyc" -o -name ".pytest_cache")
           if [ -n "$BAD" ]; then
             echo "Unexpected bytecode or cache artifacts found:" >&2
@@ -107,7 +107,7 @@ jobs:
       - name: Run cross-OS smoke suite
         shell: bash
         run: |
-          python -B -m pytest -o addopts= -p no:cacheprovider --ignore=tests/test_gradients.py -k "not test_vorticity_with_metpy_crs" -q
+          python -B -m pytest -o addopts= -p no:cacheprovider -q
 
   hygiene-check:
     name: Hygiene, Typing, Actionlint & Guardrails
