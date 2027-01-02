@@ -300,6 +300,24 @@ class TestRoundTrip:
         rect = rcm2rgrid(lat2d, lon2d, curv, lat1d, lon1d)
         np.testing.assert_allclose(rect.values, fi3.values, rtol=0, atol=0)
 
+    def test_2d_3d_4d_multidimensional_support(self, rect_grid):
+        lat1d, lon1d, lat2d, lon2d = rect_grid
+        ny, nx = lat2d.shape
+        base = (np.arange(ny)[:, None] * 10 + np.arange(nx)[None, :]).astype(np.float64)
+
+        fi_2d = base
+        fi_3d = np.stack([base, base + 100.0], axis=0)
+        fi_4d = np.stack([fi_3d, fi_3d + 1000.0], axis=0)
+
+        for fi in (fi_2d, fi_3d, fi_4d):
+            rect = rcm2rgrid(lat2d, lon2d, fi, lat1d, lon1d)
+            assert rect.shape == fi.shape
+            np.testing.assert_allclose(rect, fi, rtol=0, atol=0)
+
+            curv = rgrid2rcm(lat1d, lon1d, fi, lat2d, lon2d)
+            assert curv.shape == fi.shape
+            np.testing.assert_allclose(curv, fi, rtol=0, atol=0)
+
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v", "--tb=short"])
