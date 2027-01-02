@@ -26,6 +26,18 @@ if sys.version_info >= (3, 11):
 else:
 
     def _load_toml(text: str) -> dict[str, Any]:  # pragma: no cover
+        try:
+            import tomli
+
+            return dict(tomli.loads(text))
+        except ModuleNotFoundError:
+            pass
+        try:
+            from pip._vendor import tomli as pip_tomli
+
+            return dict(pip_tomli.loads(text))
+        except ModuleNotFoundError:
+            pass
         import toml
 
         return dict(toml.loads(text))
