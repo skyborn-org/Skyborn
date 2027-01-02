@@ -316,7 +316,7 @@
     },
     plot: {
       en: {
-        cmd: 'from skyborn.plot import curly_vector, curly_vector_key\ncv = curly_vector(ds, x="lon", y="lat", u="u", v="v",\n    ax=ax, transform=ccrs.PlateCarree(),\n    density=0.9, ref_magnitude=25.0, ref_length=0.1)\ncurly_vector_key(cv, ax=ax, label="25 m/s")',
+        cmd: 'from skyborn.plot import curly_vector, curly_vector_key\ncv = curly_vector(ds, x="lon", y="lat", u="u", v="v",\n    ax=ax, transform=ccrs.PlateCarree(),\n    density=0.9, ref_magnitude=25.0, ref_length=0.1)\ncurly_vector_key(cv, ax=ax, U=25.0, label="25 m/s")',
         out: '✓ Rust-traced curved streamline glyphs\n✓ Cross-panel ref_length_px scaling + Cartopy wrap',
         title: 'skyborn.plot · NCL Curly Vector',
         m1k: 'Contour Arrows', m1v: '24.80× faster',
@@ -326,7 +326,7 @@
         note: 'Backed by skyborn-plot (_plot_rs) · color_along_curve, avoid_overlap & Cartopy native'
       },
       zh: {
-        cmd: 'from skyborn.plot import curly_vector, curly_vector_key\ncv = curly_vector(ds, x="lon", y="lat", u="u", v="v",\n    ax=ax, transform=ccrs.PlateCarree(),\n    density=0.9, ref_magnitude=25.0, ref_length=0.1)\ncurly_vector_key(cv, ax=ax, label="25 m/s")',
+        cmd: 'from skyborn.plot import curly_vector, curly_vector_key\ncv = curly_vector(ds, x="lon", y="lat", u="u", v="v",\n    ax=ax, transform=ccrs.PlateCarree(),\n    density=0.9, ref_magnitude=25.0, ref_length=0.1)\ncurly_vector_key(cv, ax=ax, U=25.0, label="25 m/s")',
         out: '✓ Rust 批量流线积分与候选题点抽稀\n✓ 支持跨子图 ref_length_px 统一比例尺与 Cartopy',
         title: 'skyborn.plot · NCL 弯曲矢量',
         m1k: '等值线箭头核', m1v: '提速 24.80×',
@@ -410,10 +410,11 @@
         '',
         'fig = plt.figure(figsize=(10, 5.5))',
         'ax = fig.add_subplot(1, 1, 1, projection=ccrs.Robinson(central_longitude=180))',
+        'ax.set_global()',
         '',
         'cv = curly_vector(ds, x="lon", y="lat", u="u_div", v="v_div", ax=ax,',
         '    transform=ccrs.PlateCarree(), density=0.9, ref_magnitude=6.0, ref_length=0.1)',
-        'curly_vector_key(cv, ax=ax, label="6 m s$^{-1}$", loc="upper right")',
+        'curly_vector_key(cv, ax=ax, U=6.0, label="6 m s$^{-1}$", loc="upper right")',
         '',
         'cs = arrow_contour(ax, lon, lat, psi * 1e-6, levels=[-40, -20, 20, 40], transform=ccrs.PlateCarree())',
         'arrow_contour_clabel(cs, inline=True, fontsize=8)',
