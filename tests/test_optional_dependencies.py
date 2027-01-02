@@ -94,8 +94,8 @@ def test_pyproject_core_and_optional_dependencies():
         "xarray",
         "scipy",
         "skyborn-plot>=0.2.7",
-        "skyborn-spharm>=0.2.2",
-        "skyborn-backend>=0.2.4",
+        "skyborn-spharm>=0.2.4",
+        "skyborn-backend>=0.2.5",
     ]
 
     extras = pyproject["project"]["optional-dependencies"]
