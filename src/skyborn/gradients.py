@@ -115,59 +115,75 @@ def _calculate_gradient_numpy(
     else:
         distances = coordinates
 
-    # Create output array with the same shape as input
-    gradient = np.zeros_like(field, dtype=float)
-
-    # Handle edge case: single point (no gradient can be computed)
+    # Handle edge case: single point or empty axis (no gradient can be computed)
     n = field.shape[axis]
     if n < 2:
-        return gradient
+        return np.zeros_like(field, dtype=float)
+
+    # Every element is overwritten below when n >= 2, so avoid zero-filling
+    gradient = np.empty_like(field, dtype=float)
 
     ndim = field.ndim
 
-    # Forward difference for left boundary
+    # Forward difference for left boundary (dimension-preserving slices stay views in 1D)
     sl_0: list[Any] = [slice(None)] * ndim
-    sl_0[axis] = 0
+    sl_0[axis] = slice(0, 1)
     sl_1: list[Any] = [slice(None)] * ndim
-    sl_1[axis] = 1
-    gradient[tuple(sl_0)] = (field[tuple(sl_1)] - field[tuple(sl_0)]) / (
-        distances[1] - distances[0]
-    )
+    sl_1[axis] = slice(1, 2)
+    out_0 = gradient[tuple(sl_0)]
+    np.subtract(field[tuple(sl_1)], field[tuple(sl_0)], out=out_0)
+    out_0 /= distances[1] - distances[0]
 
     # Backward difference for right boundary
     sl_m1: list[Any] = [slice(None)] * ndim
-    sl_m1[axis] = -1
+    sl_m1[axis] = slice(-1, None)
     sl_m2: list[Any] = [slice(None)] * ndim
-    sl_m2[axis] = -2
-    gradient[tuple(sl_m1)] = (field[tuple(sl_m1)] - field[tuple(sl_m2)]) / (
-        distances[-1] - distances[-2]
-    )
+    sl_m2[axis] = slice(-2, -1)
+    out_m1 = gradient[tuple(sl_m1)]
+    np.subtract(field[tuple(sl_m1)], field[tuple(sl_m2)], out=out_m1)
+    out_m1 /= distances[-1] - distances[-2]
 
     if n > 2:
-        sl_prev: list[Any] = [slice(None)] * ndim
-        sl_prev[axis] = slice(0, n - 2)
-        sl_curr: list[Any] = [slice(None)] * ndim
-        sl_curr[axis] = slice(1, n - 1)
-        sl_next: list[Any] = [slice(None)] * ndim
-        sl_next[axis] = slice(2, n)
-
         dx = np.diff(distances)
         if np.allclose(dx, dx[0]):
+            sl_prev: list[Any] = [slice(None)] * ndim
+            sl_prev[axis] = slice(0, n - 2)
+            sl_curr: list[Any] = [slice(None)] * ndim
+            sl_curr[axis] = slice(1, n - 1)
+            sl_next: list[Any] = [slice(None)] * ndim
+            sl_next[axis] = slice(2, n)
             inv_2h = 1.0 / (2.0 * dx[0])
-            gradient[tuple(sl_curr)] = (
-                field[tuple(sl_next)] - field[tuple(sl_prev)]
-            ) * inv_2h
+            out_curr = gradient[tuple(sl_curr)]
+            np.subtract(field[tuple(sl_next)], field[tuple(sl_prev)], out=out_curr)
+            out_curr *= inv_2h
         else:
-            bshape = [1] * ndim
-            bshape[axis] = n - 2
-            h1 = dx[:-1].reshape(bshape)
-            h2 = dx[1:].reshape(bshape)
+            h1 = dx[:-1]
+            h2 = dx[1:]
             h_sum = h1 + h2
-            gradient[tuple(sl_curr)] = (
-                (-h2 / (h1 * h_sum)) * field[tuple(sl_prev)]
-                + ((h2 - h1) / (h1 * h2)) * field[tuple(sl_curr)]
-                + (h1 / (h2 * h_sum)) * field[tuple(sl_next)]
-            )
+            c_prev = -h2 / (h1 * h_sum)
+            c_curr = (h2 - h1) / (h1 * h2)
+            c_next = h1 / (h2 * h_sum)
+            if ndim == 1:
+                gradient[1:-1] = (
+                    c_prev * field[:-2] + c_curr * field[1:-1] + c_next * field[2:]
+                )
+            else:
+                scratch_shape = field.shape[:axis] + field.shape[axis + 1 :]
+                scratch = np.empty(scratch_shape, dtype=float)
+                sl_km1: list[Any] = [slice(None)] * ndim
+                sl_k: list[Any] = [slice(None)] * ndim
+                sl_kp1: list[Any] = [slice(None)] * ndim
+                for i in range(n - 2):
+                    k = i + 1
+                    sl_km1[axis] = k - 1
+                    sl_k[axis] = k
+                    sl_kp1[axis] = k + 1
+                    out_k = gradient[tuple(sl_k)]
+                    np.multiply(field[tuple(sl_km1)], c_prev[i], out=out_k)
+                    np.multiply(field[tuple(sl_k)], c_curr[i], out=scratch)
+                    out_k += scratch
+                    np.multiply(field[tuple(sl_kp1)], c_next[i], out=scratch)
+                    out_k += scratch
 
     return gradient
 
@@ -401,7 +417,8 @@ def calculate_zonal_gradient(
         inv_cos = np.where(np.abs(cos_lat) > 1e-12, 1.0 / cos_lat, 0.0)
         bshape = [1] * field.ndim
         bshape[lat_idx] = lat_arr.size
-        return _wrap_xarray_like(field, grad_lon * inv_cos.reshape(bshape))
+        grad_lon *= inv_cos.reshape(bshape)
+        return _wrap_xarray_like(field, grad_lon)
 
     resolved_lon_axis = -1 if lon_axis is None else lon_axis
     resolved_lat_axis = -2 if lat_axis is None else lat_axis
@@ -430,4 +447,5 @@ def calculate_zonal_gradient(
     inv_cos = np.where(np.abs(cos_lat) > 1e-12, 1.0 / cos_lat, 0.0)
     bshape = [1] * field_arr.ndim
     bshape[int(resolved_lat_axis)] = lat_arr.size
-    return grad_lon * inv_cos.reshape(bshape)
+    grad_lon *= inv_cos.reshape(bshape)
+    return grad_lon
