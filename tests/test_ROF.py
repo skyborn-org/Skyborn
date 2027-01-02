@@ -1095,7 +1095,7 @@ class TestTrendAnalysis:
         np.testing.assert_array_equal(actual_global, expected_global)
 
         # Identical series and covariances produce identical analytical intervals
-        # (allowing 1-ULP BLAS reduction difference between contiguous y and strided Xi[:, 0]).
+        # (allowing 1-ULP BLAS difference between contiguous y and strided Xi[:, 0]).
         obs_bounds = df_int_1.loc[0, ["trend_min", "trend_max"]].to_numpy(dtype=float)
         f1_bounds = df_int_1.loc[1, ["trend_min", "trend_max"]].to_numpy(dtype=float)
         f2_bounds = df_int_1.loc[2, ["trend_min", "trend_max"]].to_numpy(dtype=float)
