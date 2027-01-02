@@ -57,6 +57,8 @@
       'arch.title': 'Pure-Python facade, <span class="accent">Rust speed.</span>',
       'arch.lead': 'Every skyborn.* call preserves familiar NumPy and xarray ergonomics while dispatching hot loops to compiled Rust cores.',
       'arch.plateCap': 'FIG 01 · SKYBORN ECOSYSTEM ARCHITECTURE — PY3-NONE-ANY ORCHESTRATION OVER THREE RUST CRATES',
+      'arch.descToggle': 'TEXT DESCRIPTION OF ARCHITECTURE DIAGRAM',
+      'arch.descBody': '<p>Skyborn v0.5.4 is packaged as a pure-Python <code>py3-none-any</code> wheel (Hatchling, Python 3.10+) with zero Fortran or C compiler requirements, integrating NumPy, xarray, Dask, Matplotlib, and Cartopy across four top-level namespace groups (<code>skyborn.calc</code> &amp; <code>ROF</code>, <code>skyborn.interp</code> &amp; <code>gridfill</code>, <code>skyborn.spharm</code> / <code>windspharm</code>, and <code>skyborn.plot</code> &amp; <code>cdo</code>).</p><ul><li><strong>skyborn-backend</strong> (Pure Rust <code>_backend_rs</code>, PyO3 + Rayon): Mann–Kendall v2 &amp; Theil–Sen batch trends, GPI/CAPE/DCAPE/SRH thermodynamics, Poisson &amp; <code>SphericalPlan</code> gridfill, hybrid-to-pressure and bilinear/conservative regridding, Eady growth rate, Lanczos filtering, and causality.</li><li><strong>skyborn-spharm</strong> (Pure Rust <code>_spharm_rs</code>, faer + rustfft): zero-copy C-order &amp; S2N spherical harmonic transforms, native float32/float64 with f64 tables, F480 (960×1920) high-resolution grids, reduced Gaussian O80–O1280 grids, and drop-in <code>Spharmt</code> &amp; <code>VectorWind</code> APIs.</li><li><strong>skyborn-plot</strong> (Pure Rust <code>_plot_rs</code>, PyO3 + Rayon): NCL-style <code>curly_vector</code> integration, batched glyph tracing &amp; thinning, swept &amp; open contour arrowheads, <code>ref_length_px</code> cross-panel key scaling, and Cartopy maps &amp; vertical profiles.</li><li><strong>Optional [cdo]</strong> (<code>pip install "skyborn[cdo]"</code> → <code>skyborn-cdo</code>): bundled CDO CLI binary for Linux x86_64, macOS arm64, and Windows AMD64.</li></ul>',
       'eye.benchmarks': '04 / BENCHMARKS',
       'eye.benchmarksMeta': 'PURE-RUST CORES · ZERO-COPY PYTHON',
       'bench.title': 'Up to 633× faster. <span class="accent">Exact parity.</span>',
@@ -70,6 +72,8 @@
       'bench.s4Label': 'LANCZOS 1D & COLD PLOT',
       'bench.s4Sub': '23.92× batch · 16.90× lazy plot import',
       'bench.plateCap': 'FIG 02 · PURE-RUST KERNELS & ZERO-COPY PYTHON BENCHMARKS',
+      'bench.descToggle': 'TEXT DESCRIPTION OF BENCHMARK CHART',
+      'bench.descBody': '<p>Two-panel benchmark summary comparing median wall-clock timings for Skyborn Pure-Rust core kernels (left, logarithmic milliseconds) and vectorized Python / lazy import gains (right, speedup multiplier).</p><ul><li><strong>Pure-Rust Core Kernels:</strong> MK Hamed–Rao (60×500): 0.63 ms vs. 400.96 ms (633.3×); MK Original (60×2000): 2.59 ms vs. 1465.5 ms (566.9×); CAPE Grid (11×64×128): 7.74 ms vs. 382.03 ms (49.39×); GPI Gridded (8×32×64): 1.30 ms vs. 37.44 ms (28.80×); Conservative Regrid (12×360×181): 2.92 ms vs. 74.39 ms (25.46×).</li><li><strong>Vectorized Python &amp; Lazy Import Gains:</strong> ROF Monte Carlo (n=4000): 11.37 vs. 6231.2 ms (548.20×); ROF Ledoit–Wolf creg (200×39): 0.158 vs. 8.20 ms (52.05×); Lanczos 1D Batch (2000×365): 6.78 vs. 162.26 ms (23.92×); cold <code>import skyborn.plot</code>: 95.5 vs. 1613.9 ms (16.90×); Lanczos 3D Reflect (12×73×144): 1.64 vs. 23.61 ms (14.44×); 4D Regrid Bilinear / Conservative: 2.77 vs. 12.03 ms (4.34× / 3.56×).</li><li><strong>Additional highlights:</strong> Geostrophic wind 3.16×; Spharm F480 S2N transform 70.47 ms (error 3.53e−9 vs. f64).</li></ul>',
       'bench.note': 'MEDIAN WALL-CLOCK SPEEDUPS VERIFIED WITH FULL NUMERICAL PARITY AGAINST REFERENCE IMPLEMENTATIONS AND PRIOR RELEASES',
       'btab.kernel': 'Kernel / Workload',
       'btab.skyborn': 'Skyborn Rust',
@@ -195,6 +199,8 @@
       'arch.title': 'Python 易用接口，<span class="accent">Rust 极致算力。</span>',
       'arch.lead': '保留熟悉的 NumPy 与 xarray 科学工作流，将全部计算密集与几何追踪热路径无缝下沉至 Rust。',
       'arch.plateCap': 'FIG 01 · SKYBORN 生态架构 — PY3-NONE-ANY 编排层与三大纯 RUST 核心包',
+      'arch.descToggle': '架构图文字说明',
+      'arch.descBody': '<p>Skyborn v0.5.4 以纯 Python <code>py3-none-any</code> 包发布（Hatchling，Python 3.10+，无需 Fortran/C 编译器），整合 NumPy、xarray、Dask、Matplotlib 与 Cartopy，对外提供四大命名空间组（<code>skyborn.calc</code> 与 <code>ROF</code>、<code>skyborn.interp</code> 与 <code>gridfill</code>、<code>skyborn.spharm</code> / <code>windspharm</code>、<code>skyborn.plot</code> 与 <code>cdo</code>）。</p><ul><li><strong>skyborn-backend</strong>（纯 Rust <code>_backend_rs</code>，PyO3 + Rayon）：Mann–Kendall v2 与 Theil–Sen 批量趋势、GPI/CAPE/DCAPE/SRH 热力学、Poisson 与 <code>SphericalPlan</code> 缺测填充、混合坐标转气压层及双线性/守恒重网格、Eady 增长率、Lanczos 滤波与因果分析。</li><li><strong>skyborn-spharm</strong>（纯 Rust <code>_spharm_rs</code>，faer + rustfft）：零拷贝 C-order 与 S2N 球谐变换、原生 float32/float64、F480（960×1920）高分辨率网格、O80–O1280 约化高斯网格及 <code>Spharmt</code> / <code>VectorWind</code> 接口。</li><li><strong>skyborn-plot</strong>（纯 Rust <code>_plot_rs</code>，PyO3 + Rayon）：NCL 风格 <code>curly_vector</code> 曲线矢量、批量图元追踪与抽稀、方向箭头等值线、跨子图 <code>ref_length_px</code> 比例尺及 Cartopy 地图与垂直剖面。</li><li><strong>可选 [cdo]</strong>（<code>pip install "skyborn[cdo]"</code> → <code>skyborn-cdo</code>）：内置支持 Linux x86_64、macOS arm64 与 Windows AMD64 的 CDO 命令行工具。</li></ul>',
       'eye.benchmarks': '04 / 性能基准',
       'eye.benchmarksMeta': '纯 RUST 内核 · 零拷贝 PYTHON',
       'bench.title': '最高提速 633 倍，<span class="accent">数值严格对齐。</span>',
@@ -208,6 +214,8 @@
       'bench.s4Label': 'LANCZOS 与 PLOT 冷启动',
       'bench.s4Sub': '批处理 23.92× · 惰性导入 16.90×',
       'bench.plateCap': 'FIG 02 · 纯 RUST 内核与零拷贝 PYTHON 性能基准',
+      'bench.descToggle': '性能基准图文字说明',
+      'bench.descBody': '<p>双面板性能基准汇总图，左侧以对数毫秒尺度对比纯 Rust 核心算子中位耗时，右侧展示向量化 Python 与惰性导入加速比。</p><ul><li><strong>纯 Rust 核心算子：</strong>MK Hamed–Rao（60×500）：0.63 ms 对比 400.96 ms（633.3×）；MK Original（60×2000）：2.59 ms 对比 1465.5 ms（566.9×）；CAPE 网格（11×64×128）：7.74 ms 对比 382.03 ms（49.39×）；GPI 网格（8×32×64）：1.30 ms 对比 37.44 ms（28.80×）；守恒重网格（12×360×181）：2.92 ms 对比 74.39 ms（25.46×）。</li><li><strong>向量化 Python 与惰性导入：</strong>ROF 蒙特卡洛（n=4000）：11.37 对比 6231.2 ms（548.20×）；ROF Ledoit–Wolf creg（200×39）：0.158 对比 8.20 ms（52.05×）；Lanczos 1D 批处理（2000×365）：6.78 对比 162.26 ms（23.92×）；<code>import skyborn.plot</code> 冷启动：95.5 对比 1613.9 ms（16.90×）；Lanczos 3D 反射（12×73×144）：1.64 对比 23.61 ms（14.44×）；4D 双线性/守恒重网格：2.77 对比 12.03 ms（4.34× / 3.56×）。</li><li><strong>其他指标：</strong>地转风 3.16×；Spharm F480 S2N 变换 70.47 ms（相对 f64 误差 3.53e−9）。</li></ul>',
       'bench.note': '所有中位耗时加速比均在严格数值一致性校验下对比参考实现与早期版本实测',
       'btab.kernel': '计算核 / 负载规模',
       'btab.skyborn': 'Skyborn Rust',
@@ -959,7 +967,9 @@
         'header.topbar .github-cta:not([data-i18n]):not([data-zh]), footer.site-footer a:not([data-i18n]):not([data-zh])'
       );
       for (var u = 0; u < untranslatedChrome.length; u++) {
-        setDynamicLang(untranslatedChrome[u], 'en');
+        if (!untranslatedChrome[u].querySelector('[data-i18n], [data-zh]')) {
+          setDynamicLang(untranslatedChrome[u], 'en');
+        }
       }
 
       var introContainers = document.querySelectorAll('main .eyebrow-bar, main .section-head');
@@ -983,7 +993,9 @@
         'main pre:not(.stage-out), #install-cmd, main .data-table tbody, main .spec-list, main .cell-link:not([data-i18n]):not([data-zh]), header.topbar .github-cta:not([data-i18n]):not([data-zh]), footer.site-footer a:not([data-i18n]):not([data-zh])'
       );
       for (var e = 0; e < englishContainers.length; e++) {
-        setDynamicLang(englishContainers[e], 'en');
+        if (!englishContainers[e].querySelector('[data-i18n], [data-zh]')) {
+          setDynamicLang(englishContainers[e], 'en');
+        }
       }
 
       var mainSections = document.querySelectorAll('main section');
@@ -1092,9 +1104,15 @@
 
     var zhNodes = document.querySelectorAll('[data-en][data-zh]');
     for (var j = 0; j < zhNodes.length; j++) {
-      zhNodes[j].innerHTML = state.lang === 'zh'
+      var localizedText = state.lang === 'zh'
         ? zhNodes[j].getAttribute('data-zh')
         : zhNodes[j].getAttribute('data-en');
+      var titleLink = zhNodes[j].querySelector('a.tut-title-link');
+      if (titleLink) {
+        titleLink.innerHTML = localizedText;
+      } else {
+        zhNodes[j].innerHTML = localizedText;
+      }
     }
 
     var placeholderNodes = document.querySelectorAll('[data-i18n-placeholder]');

@@ -1088,7 +1088,7 @@ def generate_api_html(manifest_path: pathlib.Path = DEFAULT_MANIFEST_PATH) -> st
         '    <div class="rail topbar-inner">',
         '      <div class="topbar-left">',
         '        <a href="index.html" class="brand-cell" aria-label="Skyborn home">',
-        f'          <img src="{icon_src}" alt="Skyborn" width="26" height="26" />',
+        f'          <img src="{icon_src}" alt="" width="26" height="26" />',
         "        </a>",
         '        <nav class="topbar-nav" aria-label="Primary navigation">',
         topbar_nav_html,
@@ -1121,6 +1121,7 @@ def generate_api_html(manifest_path: pathlib.Path = DEFAULT_MANIFEST_PATH) -> st
         ),
         "          <span>GITHUB</span>",
         '          <span aria-hidden="true">↗</span>',
+        '          <span class="sr-only"> (opens in new tab)</span>',
         "        </a>",
         "      </div>",
         "    </div>",
@@ -1226,7 +1227,7 @@ def generate_api_html(manifest_path: pathlib.Path = DEFAULT_MANIFEST_PATH) -> st
         ),
         '      <div class="footer-inner">',
         '        <div class="footer-brand">',
-        f'          <img src="{icon_src}" alt="Skyborn icon" width="20" height="20" />',
+        f'          <img src="{icon_src}" alt="" width="20" height="20" />',
         (
             '          <span class="hud-label" data-i18n="foot.copy">'
             f"SKYBORN V{ver_upper} · BSD-3-CLAUSE · SKYBORN-ORG</span>"

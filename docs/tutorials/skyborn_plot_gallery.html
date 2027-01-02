@@ -29,7 +29,7 @@
     <div class="rail topbar-inner">
       <div class="topbar-left">
         <a href="../index.html" class="brand-cell" aria-label="Skyborn home">
-          <img src="../assets/skyborn-tile-icon.svg?v=0.5.2" alt="Skyborn" width="26" height="26" />
+          <img src="../assets/skyborn-tile-icon.svg?v=0.5.2" alt="" width="26" height="26" />
         </a>
         <nav class="topbar-nav" aria-label="Primary navigation">
           <!-- NAV:TOPBAR:START -->
@@ -51,6 +51,7 @@
         <a class="github-cta hud-label" href="https://github.com/skyborn-org/skyborn-tutorials/blob/main/04_visualization_and_skyborn_plot/skyborn_plot_gallery.ipynb" target="_blank" rel="noopener noreferrer">
           <span>NOTEBOOK</span>
           <span aria-hidden="true">↗</span>
+          <span class="sr-only"> (opens in new tab)</span>
         </a>
       </div>
     </div>
@@ -212,7 +213,7 @@ cb.ax.tick_params(labelsize=8.0)
 
 save_figure(fig, &quot;plot_gallery_curly_vector_calibrated.png&quot;)
 plt.show()</code></pre>
-  <figure class="nb-fig"><img src="../assets/figures/plot_gallery_curly_vector_calibrated.png" alt="plot_gallery_curly_vector_calibrated.png" loading="lazy" /></figure>
+  <figure class="nb-fig"><img src="../assets/figures/plot_gallery_curly_vector_calibrated.png" alt="Multi-panel 850 hPa wind speed map with NCL-style curly_vector streamlines and curly_vector_key calibrated to a uniform 135-pixel reference length across unequal subplot domains" loading="lazy" /><figcaption class="nb-fig__caption">Figure 1. Cross-subplot ref_length_px calibration of 850 hPa curly_vector streamlines and curly_vector_key (135 px reference scale) across unequal map domains.</figcaption></figure>
 </div>
 <div class="nb-md">
 <h2>2. Directional <code>arrow_contour</code> &amp; <code>arrow_contour_clabel</code> on Horizontal &amp; Vertical Circulations</h2>
@@ -298,7 +299,7 @@ ax2.set_title(&quot;b   DJF Hadley &amp; Ferrel overturning (arrow_contour)&quot
 save_figure(fig, &quot;plot_gallery_arrow_contour_circulation.png&quot;)
 plt.show()
 </code></pre>
-  <figure class="nb-fig"><img src="../assets/figures/plot_gallery_arrow_contour_circulation.png" alt="plot_gallery_arrow_contour_circulation.png" loading="lazy" /></figure>
+  <figure class="nb-fig"><img src="../assets/figures/plot_gallery_arrow_contour_circulation.png" alt="Two-panel atmospheric circulation plot using directional arrow_contour and arrow_contour_clabel: (a) January 2019 200 hPa horizontal streamfunction contours with flow arrows, and (b) DJF meridional Hadley and Ferrel overturning streamfunction cells in latitude-pressure coordinates" loading="lazy" /><figcaption class="nb-fig__caption">Figure 2. Directional arrow_contour and arrow_contour_clabel applied to (a) January 2019 200 hPa horizontal streamfunction and (b) DJF Hadley and Ferrel meridional overturning circulation.</figcaption></figure>
 </div>
 <div class="nb-md">
 <h2>3. <code>shadow_contourf</code> + Display-Space-Thinned <code>scatter</code> Stippling</h2>
@@ -358,7 +359,7 @@ cb.ax.tick_params(labelsize=8.0)
 save_figure(fig, &quot;plot_gallery_shadow_and_scatter.png&quot;)
 plt.show()
 </code></pre>
-  <figure class="nb-fig"><img src="../assets/figures/plot_gallery_shadow_and_scatter.png" alt="plot_gallery_shadow_and_scatter.png" loading="lazy" /></figure>
+  <figure class="nb-fig"><img src="../assets/figures/plot_gallery_shadow_and_scatter.png" alt="Two-panel GPCP precipitation trend map rendered with shadow_contourf and display-space-thinned scatter stippling at identical density=1.15: (a) global view and (b) Tropical Pacific zoomed inset maintaining uniform dot spacing" loading="lazy" /><figcaption class="nb-fig__caption">Figure 3. Global GPCP precipitation trends (a) and Tropical Pacific inset (b) rendered with shadow_contourf and display-space-thinned scatter stippling at uniform density=1.15.</figcaption></figure>
 </div>
 <div class="nb-md">
 <h2>4. <code>gradient_fill_between</code> Seasonal Envelope &amp; <code>add_centered_axes</code> F480 IVT Comparison</h2>
@@ -426,7 +427,7 @@ cb.ax.tick_params(labelsize=8.0)
 save_figure(fig, &quot;plot_gallery_gradient_fill_and_axes.png&quot;)
 plt.show()
 </code></pre>
-  <figure class="nb-fig"><img src="../assets/figures/plot_gallery_gradient_fill_and_axes.png" alt="plot_gallery_gradient_fill_and_axes.png" loading="lazy" /></figure>
+  <figure class="nb-fig"><img src="../assets/figures/plot_gallery_gradient_fill_and_axes.png" alt="Three-panel atmospheric visualization: (a) 2019 monthly East Asian 200 hPa jet mean and 10th-to-90th percentile envelope shaded with gradient_fill_between, (b) January 2020 and (c) July 2020 F480 integrated vapor transport maps sharing a centered colorbar via add_centered_axes" loading="lazy" /><figcaption class="nb-fig__caption">Figure 4. East Asian 200 hPa jet seasonal envelope with gradient_fill_between (a) paired with January 2020 (b) and July 2020 (c) F480 integrated vapor transport sharing a centered colorbar via add_centered_axes.</figcaption></figure>
 </div>
           </div>
         </div>
@@ -439,7 +440,7 @@ plt.show()
       <div class="rail-ticks" aria-hidden="true"><span class="tick tick--left"></span><span class="tick tick--right"></span></div>
       <div class="footer-inner">
         <div class="footer-brand">
-          <img src="../assets/skyborn-tile-icon.svg?v=0.5.2" alt="Skyborn icon" width="20" height="20" />
+          <img src="../assets/skyborn-tile-icon.svg?v=0.5.2" alt="" width="20" height="20" />
           <span class="hud-label" data-i18n="foot.copy">SKYBORN V0.5.4 · BSD-3-CLAUSE · SKYBORN-ORG</span>
         </div>
         <div class="footer-links hud-label">
@@ -448,9 +449,9 @@ plt.show()
           <a href="../api.html" data-i18n="foot.api">API REFERENCE</a>
           <a href="../tutorials.html" data-i18n="foot.tut">TUTORIALS</a>
           <a href="../changelog.html" data-i18n="foot.chg">CHANGELOG</a>
-          <a href="https://github.com/skyborn-org/Skyborn" target="_blank" rel="noopener noreferrer" data-i18n="foot.github">GITHUB</a>
+          <a href="https://github.com/skyborn-org/Skyborn" target="_blank" rel="noopener noreferrer"><span data-i18n="foot.github">GITHUB</span><span class="sr-only" data-en=" (opens in new tab)" data-zh="（在新标签页打开）"> (opens in new tab)</span></a>
           <!-- NAV:FOOTER:END -->
-          <a href="https://github.com/skyborn-org/skyborn-tutorials/blob/main/04_visualization_and_skyborn_plot/skyborn_plot_gallery.ipynb" target="_blank" rel="noopener noreferrer">SOURCE IPYNB <span aria-hidden="true">↗</span></a>
+          <a href="https://github.com/skyborn-org/skyborn-tutorials/blob/main/04_visualization_and_skyborn_plot/skyborn_plot_gallery.ipynb" target="_blank" rel="noopener noreferrer">SOURCE IPYNB <span aria-hidden="true">↗</span><span class="sr-only"> (opens in new tab)</span></a>
           <a href="#nb-top" data-i18n="foot.top">TOP ↑</a>
         </div>
       </div>

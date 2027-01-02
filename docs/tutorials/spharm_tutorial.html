@@ -29,7 +29,7 @@
     <div class="rail topbar-inner">
       <div class="topbar-left">
         <a href="../index.html" class="brand-cell" aria-label="Skyborn home">
-          <img src="../assets/skyborn-tile-icon.svg?v=0.5.2" alt="Skyborn" width="26" height="26" />
+          <img src="../assets/skyborn-tile-icon.svg?v=0.5.2" alt="" width="26" height="26" />
         </a>
         <nav class="topbar-nav" aria-label="Primary navigation">
           <!-- NAV:TOPBAR:START -->
@@ -51,6 +51,7 @@
         <a class="github-cta hud-label" href="https://github.com/skyborn-org/skyborn-tutorials/blob/main/01_circulation_and_windspharm/spharm_tutorial.ipynb" target="_blank" rel="noopener noreferrer">
           <span>NOTEBOOK</span>
           <span aria-hidden="true">↗</span>
+          <span class="sr-only"> (opens in new tab)</span>
         </a>
       </div>
     </div>
@@ -330,7 +331,7 @@ ax2.set_title(&quot;b   Global moisture-flux power spectrum ($T_{479}$)&quot;, l
 
 save_figure(fig, &quot;spharm_f480_moisture_spectrum.png&quot;)
 plt.show()</code></pre>
-  <figure class="nb-fig"><img src="../assets/figures/spharm_f480_moisture_spectrum.png" alt="spharm_f480_moisture_spectrum.png" loading="lazy" /></figure>
+  <figure class="nb-fig"><img src="../assets/figures/spharm_f480_moisture_spectrum.png" alt="Two-panel F480 (960 by 1920) Gaussian spherical harmonic analysis: (a) global map of January 2020 ERA5 atmospheric rivers and moisture transport, and (b) log-log global moisture-flux spherical harmonic power spectrum up to total wavenumber T479" loading="lazy" /><figcaption class="nb-fig__caption">Figure 1. ERA5 F480 (960 × 1920) January 2020 atmospheric rivers (a) and global moisture-flux spherical harmonic power spectrum through T479 (b).</figcaption></figure>
 </div>
 <div class="nb-md">
 <h2>4. Spectral Truncation &amp; Isotropic Smoothing (<code>specsmooth</code>) on 500 hPa Geopotential</h2>
@@ -431,7 +432,7 @@ cb3.ax.tick_params(labelsize=8.0)
 save_figure(fig, &quot;spharm_spectral_truncation_z500.png&quot;)
 plt.show()
 </code></pre>
-  <figure class="nb-fig"><img src="../assets/figures/spharm_spectral_truncation_z500.png" alt="spharm_spectral_truncation_z500.png" loading="lazy" /></figure>
+  <figure class="nb-fig"><img src="../assets/figures/spharm_spectral_truncation_z500.png" alt="Three-panel map of 500 hPa geopotential height (dam) comparing the full field, spectrally smoothed T10 planetary-scale field produced by specsmooth, and regional eddy height anomalies (Full minus T10)" loading="lazy" /><figcaption class="nb-fig__caption">Figure 2. Spectral truncation and isotropic smoothing (specsmooth) of 500 hPa geopotential height showing full field, planetary-scale smoothed component, and regional eddy anomalies (Full − T10).</figcaption></figure>
 </div>
 <div class="nb-md">
 <h2>5. Spectral Regridding (<code>regrid</code>): <code>F480</code> Gaussian to <code>1° × 1°</code> Regular Grid</h2>
@@ -495,7 +496,7 @@ plt.show()
 </code></pre>
   <pre class="nb-out"><code>F480 global mean moisture div: +1.0417e-08 mm day^-1
 1x1  global mean moisture div: +4.3748e-06 mm day^-1</code></pre>
-<figure class="nb-fig"><img src="../assets/figures/spharm_spectral_regrid_f480_to_1deg.png" alt="spharm_spectral_regrid_f480_to_1deg.png" loading="lazy" /></figure>
+<figure class="nb-fig"><img src="../assets/figures/spharm_spectral_regrid_f480_to_1deg.png" alt="Side-by-side comparison of vertically integrated moisture divergence (mm/day) on the native F480 Gaussian grid (960 by 1920) versus spectrally regridded onto a 1-degree by 1-degree regular latitude-longitude grid" loading="lazy" /><figcaption class="nb-fig__caption">Figure 3. Spectral regridding of vertically integrated moisture divergence from the native F480 Gaussian grid (960 × 1920) to a 1° × 1° regular latitude–longitude grid.</figcaption></figure>
 </div>
 <div class="nb-md">
 <h2>6. Vector Calculus (<code>getpsichi</code>, <code>getgrad</code>, <code>lap</code>) &amp; Arbitrary-Point Geodesic Interpolation (<code>specintrp</code>)</h2>
@@ -606,7 +607,7 @@ ax2.set_title(&quot;b   specintrp onto getgeodesicpts(8) (642 nodes)&quot;, loc=
 
 save_figure(fig, &quot;spharm_psichi_grad_and_geodesic.png&quot;)
 plt.show()</code></pre>
-  <figure class="nb-fig"><img src="../assets/figures/spharm_psichi_grad_and_geodesic.png" alt="spharm_psichi_grad_and_geodesic.png" loading="lazy" /></figure>
+  <figure class="nb-fig"><img src="../assets/figures/spharm_psichi_grad_and_geodesic.png" alt="Two-panel spherical harmonic vector calculus and interpolation plot: (a) January 2019 rotational flow derived from getpsichi and getgrad, and (b) specintrp interpolation onto 642 icosahedral geodesic nodes from getgeodesicpts(8)" loading="lazy" /><figcaption class="nb-fig__caption">Figure 4. Rotational flow reconstructed via getpsichi and getgrad for January 2019 (a) and arbitrary-point specintrp interpolation onto 642 geodesic nodes (b).</figcaption></figure>
 </div>
 <div class="nb-md">
 <h2>7. Packed Reduced Gaussian Grids (<code>ReducedGaussianTransform</code>)</h2>
@@ -655,7 +656,7 @@ Reduced Gaussian batch round-trip max |error|: 9.16e-02</code></pre>
       <div class="rail-ticks" aria-hidden="true"><span class="tick tick--left"></span><span class="tick tick--right"></span></div>
       <div class="footer-inner">
         <div class="footer-brand">
-          <img src="../assets/skyborn-tile-icon.svg?v=0.5.2" alt="Skyborn icon" width="20" height="20" />
+          <img src="../assets/skyborn-tile-icon.svg?v=0.5.2" alt="" width="20" height="20" />
           <span class="hud-label" data-i18n="foot.copy">SKYBORN V0.5.4 · BSD-3-CLAUSE · SKYBORN-ORG</span>
         </div>
         <div class="footer-links hud-label">
@@ -664,9 +665,9 @@ Reduced Gaussian batch round-trip max |error|: 9.16e-02</code></pre>
           <a href="../api.html" data-i18n="foot.api">API REFERENCE</a>
           <a href="../tutorials.html" data-i18n="foot.tut">TUTORIALS</a>
           <a href="../changelog.html" data-i18n="foot.chg">CHANGELOG</a>
-          <a href="https://github.com/skyborn-org/Skyborn" target="_blank" rel="noopener noreferrer" data-i18n="foot.github">GITHUB</a>
+          <a href="https://github.com/skyborn-org/Skyborn" target="_blank" rel="noopener noreferrer"><span data-i18n="foot.github">GITHUB</span><span class="sr-only" data-en=" (opens in new tab)" data-zh="（在新标签页打开）"> (opens in new tab)</span></a>
           <!-- NAV:FOOTER:END -->
-          <a href="https://github.com/skyborn-org/skyborn-tutorials/blob/main/01_circulation_and_windspharm/spharm_tutorial.ipynb" target="_blank" rel="noopener noreferrer">SOURCE IPYNB <span aria-hidden="true">↗</span></a>
+          <a href="https://github.com/skyborn-org/skyborn-tutorials/blob/main/01_circulation_and_windspharm/spharm_tutorial.ipynb" target="_blank" rel="noopener noreferrer">SOURCE IPYNB <span aria-hidden="true">↗</span><span class="sr-only"> (opens in new tab)</span></a>
           <a href="#nb-top" data-i18n="foot.top">TOP ↑</a>
         </div>
       </div>
