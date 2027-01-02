@@ -16,6 +16,7 @@ import argparse
 import difflib
 import html
 import importlib
+import importlib.util
 import inspect
 import json
 import pathlib
@@ -29,7 +30,23 @@ sys.dont_write_bytecode = True
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 DEFAULT_MANIFEST_PATH = REPO_ROOT / "tools" / "api_signature_manifest.json"
 DEFAULT_OUTPUT_PATH = REPO_ROOT / "docs" / "api.html"
+DEFAULT_NAV_MANIFEST_PATH = REPO_ROOT / "docs" / "nav-manifest.json"
 SIG_PREVIEW_MAX_LEN = 96
+
+
+def _render_shared_nav() -> tuple[str, str]:
+    """Render shared topbar and footer navigation links via tools/sync_docs_nav.py."""
+    sync_path = REPO_ROOT / "tools" / "sync_docs_nav.py"
+    spec = importlib.util.spec_from_file_location("sync_docs_nav", sync_path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Unable to load navigation helper from {sync_path}")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules.setdefault("sync_docs_nav", mod)
+    spec.loader.exec_module(mod)
+    manifest = mod.load_manifest(DEFAULT_NAV_MANIFEST_PATH)
+    topbar_html: str = mod.render_topbar_links(manifest, "api.html", "          ")
+    footer_html: str = mod.render_footer_links(manifest, "api.html", "          ")
+    return topbar_html, footer_html
 
 # Single-pass inline rST / Sphinx markup tokenizer:
 #   1. Sphinx role: :func:`...`, :py:class:`...`, :meth:`label <target>`, etc.
@@ -1010,6 +1027,8 @@ def generate_api_html(manifest_path: pathlib.Path = DEFAULT_MANIFEST_PATH) -> st
     github_url = "https://github.com/skyborn-org/Skyborn"
     icon_src = "assets/skyborn-tile-icon.svg?v=0.5.2"
 
+    topbar_nav_html, footer_nav_html = _render_shared_nav()
+
     page_lines = [
         "<!DOCTYPE html>",
         '<html lang="en" data-theme="light">',
@@ -1050,22 +1069,7 @@ def generate_api_html(manifest_path: pathlib.Path = DEFAULT_MANIFEST_PATH) -> st
         f'          <img src="{icon_src}" alt="Skyborn" width="26" height="26" />',
         "        </a>",
         '        <nav class="topbar-nav" aria-label="Primary navigation">',
-        (
-            '          <a href="index.html" class="nav-link hud-label" '
-            'data-en="HOME" data-zh="首页">HOME</a>'
-        ),
-        (
-            '          <a href="api.html" class="nav-link hud-label is-active" '
-            'data-en="API REFERENCE" data-zh="API 参考">API REFERENCE</a>'
-        ),
-        (
-            '          <a href="tutorials.html" class="nav-link hud-label" '
-            'data-en="TUTORIALS" data-zh="教程图库">TUTORIALS</a>'
-        ),
-        (
-            '          <a href="changelog.html" class="nav-link hud-label" '
-            'data-en="CHANGELOG" data-zh="更新日志">CHANGELOG</a>'
-        ),
+        topbar_nav_html,
         "        </nav>",
         "      </div>",
         "",
@@ -1174,13 +1178,7 @@ def generate_api_html(manifest_path: pathlib.Path = DEFAULT_MANIFEST_PATH) -> st
         ),
         "        </div>",
         '        <div class="footer-links hud-label">',
-        '          <a href="index.html">HOME</a>',
-        '          <a href="tutorials.html" data-i18n="foot.tut">TUTORIALS</a>',
-        '          <a href="changelog.html" data-i18n="foot.chg">CHANGELOG</a>',
-        (
-            f'          <a href="{github_url}" target="_blank" '
-            'rel="noopener noreferrer">GITHUB</a>'
-        ),
+        footer_nav_html,
         '          <a href="#api-top" data-i18n="foot.top">TOP ↑</a>',
         "        </div>",
         "      </div>",
