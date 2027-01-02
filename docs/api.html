@@ -888,42 +888,42 @@
   <summary class="api-entry__summary">
     <div class="api-entry__main">
       <span class="api-entry__name">Grid</span>
-      <span class="api-entry__sig-preview">Grid(lon: np.ndarray, lat: np.ndarray)</span>
+      <span class="api-entry__sig-preview">Grid(lon: np.ndarray, lat: np.ndarray, lon_bounds: np.ndarray | None=None, lat_bounds: np.nda...</span>
     </div>
-    <span class="api-entry__meta"><span class="api-param-pill">2 PARAMS</span><span class="api-entry__chev" aria-hidden="true">▸</span></span>
+    <span class="api-entry__meta"><span class="api-param-pill">4 PARAMS</span><span class="api-entry__chev" aria-hidden="true">▸</span></span>
   </summary>
   <div class="api-entry__body">
-    <pre class="api-sig"><code>Grid(lon: np.ndarray, lat: np.ndarray)</code></pre>
+    <pre class="api-sig"><code>Grid(lon: np.ndarray, lat: np.ndarray, lon_bounds: np.ndarray | None=None, lat_bounds: np.ndarray | None=None)</code></pre>
     <p class="api-entry__desc">Representation of a rectilinear grid.</p>
-    <div class="param-table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Type &amp; Default</th><th>Description</th></tr></thead><tbody><tr><td class="param-name"><code>lon</code></td><td class="param-type">np.ndarray · required</td><td>—</td></tr><tr><td class="param-name"><code>lat</code></td><td class="param-type">np.ndarray · required</td><td>—</td></tr></tbody></table></div>
+    <div class="param-table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Type &amp; Default</th><th>Description</th></tr></thead><tbody><tr><td class="param-name"><code>lon</code></td><td class="param-type">np.ndarray · required</td><td>—</td></tr><tr><td class="param-name"><code>lat</code></td><td class="param-type">np.ndarray · required</td><td>—</td></tr><tr><td class="param-name"><code>lon_bounds</code></td><td class="param-type">np.ndarray | None · default: None</td><td>—</td></tr><tr><td class="param-name"><code>lat_bounds</code></td><td class="param-type">np.ndarray | None · default: None</td><td>—</td></tr></tbody></table></div>
   </div>
 </details>
 <details class="api-entry">
   <summary class="api-entry__summary">
     <div class="api-entry__main">
       <span class="api-entry__name">BilinearRegridder</span>
-      <span class="api-entry__sig-preview">BilinearRegridder(source: Grid, target: Grid)</span>
+      <span class="api-entry__sig-preview">BilinearRegridder(source: Grid, target: Grid, *, periodic: bool=False, unmapped_to_nan: bool=...</span>
     </div>
-    <span class="api-entry__meta"><span class="api-param-pill">2 PARAMS</span><span class="api-entry__chev" aria-hidden="true">▸</span></span>
+    <span class="api-entry__meta"><span class="api-param-pill">8 PARAMS</span><span class="api-entry__chev" aria-hidden="true">▸</span></span>
   </summary>
   <div class="api-entry__body">
-    <pre class="api-sig"><code>BilinearRegridder(source: Grid, target: Grid)</code></pre>
+    <pre class="api-sig"><code>BilinearRegridder(source: Grid, target: Grid, *, periodic: bool=False, unmapped_to_nan: bool=False, extrap_method: str | None=None, skipna: bool=False, na_thres: float=1.0, mask: Array | None=None)</code></pre>
     <p class="api-entry__desc">Regrid with bilinear interpolation.</p>
-    <div class="param-table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Type &amp; Default</th><th>Description</th></tr></thead><tbody><tr><td class="param-name"><code>source</code></td><td class="param-type">Grid · required</td><td>—</td></tr><tr><td class="param-name"><code>target</code></td><td class="param-type">Grid · required</td><td>—</td></tr></tbody></table></div>
+    <div class="param-table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Type &amp; Default</th><th>Description</th></tr></thead><tbody><tr><td class="param-name"><code>source</code></td><td class="param-type">Grid · required</td><td>—</td></tr><tr><td class="param-name"><code>target</code></td><td class="param-type">Grid · required</td><td>—</td></tr><tr><td class="param-name"><code>periodic</code></td><td class="param-type">bool · default: False</td><td>—</td></tr><tr><td class="param-name"><code>unmapped_to_nan</code></td><td class="param-type">bool · default: False</td><td>—</td></tr><tr><td class="param-name"><code>extrap_method</code></td><td class="param-type">str | None · default: None</td><td>—</td></tr><tr><td class="param-name"><code>skipna</code></td><td class="param-type">bool · default: False</td><td>—</td></tr><tr><td class="param-name"><code>na_thres</code></td><td class="param-type">float · default: 1.0</td><td>—</td></tr><tr><td class="param-name"><code>mask</code></td><td class="param-type">Array | None · default: None</td><td>—</td></tr></tbody></table></div>
   </div>
 </details>
 <details class="api-entry">
   <summary class="api-entry__summary">
     <div class="api-entry__main">
       <span class="api-entry__name">ConservativeRegridder</span>
-      <span class="api-entry__sig-preview">ConservativeRegridder(source: Grid, target: Grid)</span>
+      <span class="api-entry__sig-preview">ConservativeRegridder(source: Grid, target: Grid, *, periodic: bool=False, unmapped_to_nan: b...</span>
     </div>
-    <span class="api-entry__meta"><span class="api-param-pill">2 PARAMS</span><span class="api-entry__chev" aria-hidden="true">▸</span></span>
+    <span class="api-entry__meta"><span class="api-param-pill">8 PARAMS</span><span class="api-entry__chev" aria-hidden="true">▸</span></span>
   </summary>
   <div class="api-entry__body">
-    <pre class="api-sig"><code>ConservativeRegridder(source: Grid, target: Grid)</code></pre>
+    <pre class="api-sig"><code>ConservativeRegridder(source: Grid, target: Grid, *, periodic: bool=False, unmapped_to_nan: bool=False, extrap_method: str | None=None, skipna: bool=True, na_thres: float=1.0, mask: Array | None=None)</code></pre>
     <p class="api-entry__desc">Regrid with linear conservative regridding.</p>
-    <div class="param-table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Type &amp; Default</th><th>Description</th></tr></thead><tbody><tr><td class="param-name"><code>source</code></td><td class="param-type">Grid · required</td><td>—</td></tr><tr><td class="param-name"><code>target</code></td><td class="param-type">Grid · required</td><td>—</td></tr></tbody></table></div>
+    <div class="param-table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Type &amp; Default</th><th>Description</th></tr></thead><tbody><tr><td class="param-name"><code>source</code></td><td class="param-type">Grid · required</td><td>—</td></tr><tr><td class="param-name"><code>target</code></td><td class="param-type">Grid · required</td><td>—</td></tr><tr><td class="param-name"><code>periodic</code></td><td class="param-type">bool · default: False</td><td>—</td></tr><tr><td class="param-name"><code>unmapped_to_nan</code></td><td class="param-type">bool · default: False</td><td>—</td></tr><tr><td class="param-name"><code>extrap_method</code></td><td class="param-type">str | None · default: None</td><td>—</td></tr><tr><td class="param-name"><code>skipna</code></td><td class="param-type">bool · default: True</td><td>—</td></tr><tr><td class="param-name"><code>na_thres</code></td><td class="param-type">float · default: 1.0</td><td>—</td></tr><tr><td class="param-name"><code>mask</code></td><td class="param-type">Array | None · default: None</td><td>—</td></tr></tbody></table></div>
   </div>
 </details>
 <details class="api-entry">
@@ -946,12 +946,12 @@
       <span class="api-entry__name">regrid_dataset</span>
       <span class="api-entry__sig-preview">regrid_dataset(dataset: xarray.Dataset, target_grid: Grid, method: str=&#x27;bilinear&#x27;, lon_dim: s...</span>
     </div>
-    <span class="api-entry__meta"><span class="api-param-pill">5 PARAMS</span><span class="api-entry__chev" aria-hidden="true">▸</span></span>
+    <span class="api-entry__meta"><span class="api-param-pill">11 PARAMS</span><span class="api-entry__chev" aria-hidden="true">▸</span></span>
   </summary>
   <div class="api-entry__body">
-    <pre class="api-sig"><code>regrid_dataset(dataset: xarray.Dataset, target_grid: Grid, method: str=&#x27;bilinear&#x27;, lon_dim: str | None=None, lat_dim: str | None=None)</code></pre>
+    <pre class="api-sig"><code>regrid_dataset(dataset: xarray.Dataset, target_grid: Grid, method: str=&#x27;bilinear&#x27;, lon_dim: str | None=None, lat_dim: str | None=None, *, periodic: bool=False, unmapped_to_nan: bool=False, extrap_method: str | None=None, skipna: bool | None=None, na_thres: float=1.0, mask: Array | xarray.DataArray | str | None=None)</code></pre>
     <p class="api-entry__desc">Convenience function to regrid a dataset with optimized performance.</p>
-    <div class="param-table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Type &amp; Default</th><th>Description</th></tr></thead><tbody><tr><td class="param-name"><code>dataset</code></td><td class="param-type">xarray.Dataset · required</td><td>Input xarray Dataset</td></tr><tr><td class="param-name"><code>target_grid</code></td><td class="param-type">Grid · required</td><td>Target grid for regridding</td></tr><tr><td class="param-name"><code>method</code></td><td class="param-type">str · default: &#x27;bilinear&#x27;</td><td>Interpolation method (&#x27;nearest&#x27;, &#x27;bilinear&#x27;, &#x27;conservative&#x27;)</td></tr><tr><td class="param-name"><code>lon_dim</code></td><td class="param-type">str | None · default: None</td><td>Name of longitude dimension (auto-detected if None)</td></tr><tr><td class="param-name"><code>lat_dim</code></td><td class="param-type">str | None · default: None</td><td>Name of latitude dimension (auto-detected if None)</td></tr></tbody></table></div>
+    <div class="param-table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Type &amp; Default</th><th>Description</th></tr></thead><tbody><tr><td class="param-name"><code>dataset</code></td><td class="param-type">xarray.Dataset · required</td><td>Input xarray Dataset</td></tr><tr><td class="param-name"><code>target_grid</code></td><td class="param-type">Grid · required</td><td>Target grid for regridding</td></tr><tr><td class="param-name"><code>method</code></td><td class="param-type">str · default: &#x27;bilinear&#x27;</td><td>Interpolation method (&#x27;nearest&#x27;, &#x27;bilinear&#x27;, &#x27;conservative&#x27;)</td></tr><tr><td class="param-name"><code>lon_dim</code></td><td class="param-type">str | None · default: None</td><td>Name of longitude dimension (auto-detected if None)</td></tr><tr><td class="param-name"><code>lat_dim</code></td><td class="param-type">str | None · default: None</td><td>Name of latitude dimension (auto-detected if None)</td></tr><tr><td class="param-name"><code>periodic</code></td><td class="param-type">bool · default: False</td><td>Whether source longitude is periodic across 360 degrees</td></tr><tr><td class="param-name"><code>unmapped_to_nan</code></td><td class="param-type">bool · default: False</td><td>If True, mark out-of-domain target cells as NaN</td></tr><tr><td class="param-name"><code>extrap_method</code></td><td class="param-type">str | None · default: None</td><td>Extrapolation method (None or &#x27;nearest_s2d&#x27;)</td></tr><tr><td class="param-name"><code>skipna</code></td><td class="param-type">bool | None · default: None</td><td>Whether to ignore NaN/masked source cells (defaults to True for conservative, False for bilinear)</td></tr><tr><td class="param-name"><code>na_thres</code></td><td class="param-type">float · default: 1.0</td><td>Maximum missing weight fraction in [0.0, 1.0] before masking a target cell as NaN when skipna=True</td></tr><tr><td class="param-name"><code>mask</code></td><td class="param-type">Array | xarray.DataArray | str | None · default: None</td><td>Optional 2D source mask (array, DataArray, or variable name in dataset)</td></tr></tbody></table></div>
     <div class="api-returns"><strong>Returns</strong>Regridded xarray Dataset with preserved dimension order</div>
   </div>
 </details>
