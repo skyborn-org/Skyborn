@@ -5,6 +5,7 @@ This module tests the climate attribution analysis functionality,
 including attribution models, data preprocessing, trend analysis, and utility functions.
 """
 
+import logging
 import warnings
 from unittest.mock import MagicMock, Mock, patch
 
@@ -13,21 +14,25 @@ import pandas as pd
 import pytest
 from scipy import stats
 
+import skyborn
 from skyborn.ROF import (
     SSM,
     AttributionModel,
+    Chi2HypothesisTest,
     Cm_estimate,
     Cv_estimate,
+    OLSResult,
     PreProcess,
+    RibesHypothesisTests,
+    RibesResult,
     all_trends,
     calculate_trend,
     calculate_uncertainty,
     chi2_test,
     get_nruns,
-    project_vectors,
-    speco,
-    unproject_vectors,
 )
+from skyborn.ROF import model as rof_model
+from skyborn.ROF import project_vectors, speco, unproject_vectors
 
 
 class TestAttributionModel:
@@ -85,22 +90,22 @@ class TestAttributionModel:
         np.testing.assert_array_equal(model.y, y)
         np.testing.assert_array_equal(model.X, X)
 
-    def test_ols_method(self, sample_data, sample_matrices):
+    def test_ols_method(self, sample_data, sample_matrices, capsys):
         """Test OLS attribution method."""
         y, X = sample_data
         Cf, Proj, Z2 = sample_matrices
 
         model = AttributionModel(X, y)
 
-        # Suppress print statements during testing
-        with patch("builtins.print"):
-            result = model.ols(Cf, Proj, Z2, cons_test="AT99")
+        result = model.ols(Cf, Proj, Z2, cons_test="AT99")
+        assert capsys.readouterr().out == ""
 
         # Check return structure
         assert isinstance(result, dict)
-        assert "beta_hat" in result
-        assert "beta_hat_inf" in result
-        assert "beta_hat_sup" in result
+        assert isinstance(result, OLSResult)
+        assert set(result.keys()) == {"beta_hat", "beta_hat_inf", "beta_hat_sup"}
+        assert len(list(result.values())) == 3
+        assert all(isinstance(v, np.ndarray) for v in result.values())
 
         # Check array shapes
         assert len(result["beta_hat"]) == X.shape[1]
@@ -111,6 +116,19 @@ class TestAttributionModel:
         assert np.all(result["beta_hat_inf"] <= result["beta_hat"])
         assert np.all(result["beta_hat"] <= result["beta_hat_sup"])
 
+        # Check structured consistency diagnostics
+        assert result.consistency_test == "AT99"
+        assert isinstance(result.consistency_pvalue, float)
+        assert isinstance(result.consistency_statistic, float)
+        assert 0.0 <= result.consistency_pvalue <= 1.0
+        assert result.consistency_statistic >= 0.0
+
+        copied = result.copy()
+        assert isinstance(copied, OLSResult)
+        assert copied.consistency_test == result.consistency_test
+        assert copied.consistency_pvalue == result.consistency_pvalue
+        assert copied.consistency_statistic == result.consistency_statistic
+
     def test_ols_invalid_consistency_test(self, sample_data, sample_matrices):
         """Test OLS with invalid consistency test parameter."""
         y, X = sample_data
@@ -119,9 +137,8 @@ class TestAttributionModel:
         model = AttributionModel(X, y)
 
         # This should work with AT99 (only implemented option)
-        with patch("builtins.print"):
-            result = model.ols(Cf, Proj, Z2, cons_test="AT99")
-            result_99 = model.ols(Cf, Proj, Z2, cons_test="AT99", confidence=0.99)
+        result = model.ols(Cf, Proj, Z2, cons_test="AT99")
+        result_99 = model.ols(Cf, Proj, Z2, cons_test="AT99", confidence=0.99)
         assert isinstance(result, dict)
         assert np.all(
             (result_99["beta_hat_sup"] - result_99["beta_hat_inf"])
@@ -134,7 +151,7 @@ class TestAttributionModel:
         with pytest.raises(ValueError, match="confidence"):
             model.ols(Cf, Proj, Z2, confidence=1.0)
 
-    def test_ribes_method(self, sample_data):
+    def test_ribes_method(self, sample_data, capsys):
         """Test Ribes attribution method."""
         y, X = sample_data
         nt, nf = X.shape
@@ -154,20 +171,89 @@ class TestAttributionModel:
 
         model = AttributionModel(X, y)
 
-        # Suppress print statements during testing
-        with patch("builtins.print"):
-            y_star_hat, Xi_star_hat, Cy_star_hat, Cxi_star_hat = model.ribes(Cxi, Cy)
+        result = model.ribes(Cxi, Cy)
+        assert capsys.readouterr().out == ""
+        assert isinstance(result, tuple)
+        assert isinstance(result, RibesResult)
+        y_star_hat, Xi_star_hat, Cy_star_hat, Cxi_star_hat = result
 
         # Check output shapes
         assert y_star_hat.shape == y.shape
         assert Xi_star_hat.shape == X.shape
         assert Cy_star_hat.shape == Cy.shape
         assert Cxi_star_hat.shape == Cxi.shape
+        np.testing.assert_array_equal(result.y_star_hat, y_star_hat)
+        np.testing.assert_array_equal(result.Xi_star_hat, Xi_star_hat)
+        np.testing.assert_array_equal(result.Cy_star_hat, Cy_star_hat)
+        np.testing.assert_array_equal(result.Cxi_star_hat, Cxi_star_hat)
 
         # Check that covariance matrices are positive definite
         assert np.all(np.linalg.eigvals(Cy_star_hat) > -1e-10)
         for i in range(nf):
             assert np.all(np.linalg.eigvals(Cxi_star_hat[i]) > -1e-10)
+
+        # Check structured hypothesis test diagnostics
+        tests = result.hypothesis_tests
+        assert isinstance(tests, RibesHypothesisTests)
+        assert isinstance(tests.internal_variability, Chi2HypothesisTest)
+        assert isinstance(tests.all_forcings, Chi2HypothesisTest)
+        assert len(tests.individual_forcings) == nf
+
+        expected_d_int = float(np.linalg.multi_dot([y.T, np.linalg.inv(Cy), y]))
+        assert tests.internal_variability.name == "Internal variability only"
+        assert tests.internal_variability.df == nt
+        np.testing.assert_allclose(
+            tests.internal_variability.statistic, expected_d_int, rtol=1e-12
+        )
+        np.testing.assert_allclose(
+            tests.internal_variability.pvalue,
+            chi2_test(expected_d_int, nt),
+            rtol=1e-12,
+        )
+        np.testing.assert_allclose(
+            tests.internal_variability.maximum_likelihood,
+            np.exp(expected_d_int / -2.0),
+            rtol=1e-12,
+        )
+
+        X_sum = X.sum(axis=1)
+        Cx = Cxi.sum(axis=0)
+        expected_d_all = float(
+            np.linalg.multi_dot([(y - X_sum).T, np.linalg.inv(Cy + Cx), (y - X_sum)])
+        )
+        assert tests.all_forcings.name == "All forcings"
+        assert tests.all_forcings.df == nt
+        np.testing.assert_allclose(
+            tests.all_forcings.statistic, expected_d_all, rtol=1e-12
+        )
+        np.testing.assert_allclose(
+            tests.all_forcings.pvalue, chi2_test(expected_d_all, nt), rtol=1e-12
+        )
+        np.testing.assert_allclose(
+            tests.all_forcings.maximum_likelihood,
+            np.exp(expected_d_all / -2.0),
+            rtol=1e-12,
+        )
+
+        for i in range(nf):
+            expected_d_i = float(
+                np.linalg.multi_dot(
+                    [(y - X[:, i]).T, np.linalg.inv(Cy + Cxi[i]), (y - X[:, i])]
+                )
+            )
+            forcing_test = tests.individual_forcings[i]
+            assert isinstance(forcing_test, Chi2HypothesisTest)
+            assert forcing_test.name == f"Forcing no {i + 1} only"
+            assert forcing_test.df == nt
+            np.testing.assert_allclose(forcing_test.statistic, expected_d_i, rtol=1e-12)
+            np.testing.assert_allclose(
+                forcing_test.pvalue, chi2_test(expected_d_i, nt), rtol=1e-12
+            )
+            np.testing.assert_allclose(
+                forcing_test.maximum_likelihood,
+                np.exp(expected_d_i / -2.0),
+                rtol=1e-12,
+            )
 
     def test_ribes_method_different_forcing_numbers(self):
         """Test Ribes method with different numbers of forcings."""
@@ -189,14 +275,58 @@ class TestAttributionModel:
 
             model = AttributionModel(X, y)
 
-            with patch("builtins.print"):
-                y_star_hat, Xi_star_hat, Cy_star_hat, Cxi_star_hat = model.ribes(
-                    Cxi, Cy
-                )
+            result = model.ribes(Cxi, Cy)
+            y_star_hat, Xi_star_hat, Cy_star_hat, Cxi_star_hat = result
 
             assert y_star_hat.shape == (nt,)
             assert Xi_star_hat.shape == (nt, nf)
             assert Cxi_star_hat.shape == (nf, nt, nt)
+            assert len(result.hypothesis_tests.individual_forcings) == nf
+
+    def test_logging_and_exports(self, sample_data, sample_matrices, caplog, capsys):
+        """Test package NullHandler, INFO logging for ROF diagnostics, and exports."""
+        pkg_logger = logging.getLogger(skyborn.__name__)
+        assert any(isinstance(h, logging.NullHandler) for h in pkg_logger.handlers)
+
+        for symbol in (
+            "OLSResult",
+            "RibesResult",
+            "RibesHypothesisTests",
+            "Chi2HypothesisTest",
+        ):
+            assert symbol in rof_model.__all__
+            assert hasattr(skyborn.ROF, symbol)
+
+        y, X = sample_data
+        Cf, Proj, Z2 = sample_matrices
+        model = AttributionModel(X, y)
+
+        with caplog.at_level(logging.INFO, logger="skyborn.ROF.model"):
+            ols_res = model.ols(Cf, Proj, Z2, cons_test="AT99")
+        assert capsys.readouterr().out == ""
+        assert (
+            f"Consistency test: AT99 p-value: {ols_res.consistency_pvalue:.5f}"
+            in caplog.text
+        )
+
+        nt, nf = X.shape
+        np.random.seed(7)
+        A_y = np.random.randn(nt, nt)
+        Cy = np.dot(A_y, A_y.T) + 0.1 * np.eye(nt)
+        Cxi = np.zeros((nf, nt, nt))
+        for i in range(nf):
+            A_i = np.random.randn(nt, nt)
+            Cxi[i] = np.dot(A_i, A_i.T) + 0.1 * np.eye(nt)
+
+        caplog.clear()
+        with caplog.at_level(logging.INFO, logger="skyborn.ROF.model"):
+            model.ribes(Cxi, Cy)
+        assert capsys.readouterr().out == ""
+        assert "Hypothesis testing p-value for Chi-2 distribution" in caplog.text
+        assert "Internal variability only" in caplog.text
+        assert "All forcings" in caplog.text
+        assert "Forcing no 1 only" in caplog.text
+        assert "Forcing no 2 only" in caplog.text
 
 
 class TestPreProcess:
@@ -432,7 +562,7 @@ class TestTrendAnalysis:
 
     @patch("skyborn.ROF.trend.calculate_trend")
     @patch("skyborn.ROF.trend.calculate_uncertainty")
-    def test_all_trends(self, mock_uncertainty, mock_trend):
+    def test_all_trends(self, mock_uncertainty, mock_trend, caplog, capsys):
         """Test all_trends function."""
         # Mock the functions to return predictable values
         mock_trend.side_effect = [0.05, 0.03, 0.02]  # obs, forcing1, forcing2
@@ -452,9 +582,14 @@ class TestTrendAnalysis:
         Cy_star_hat = np.eye(nt - 1) * 0.01
         Cxi_star_hat = np.array([np.eye(nt - 1) * 0.01 for _ in range(nf)])
 
-        # Suppress print statements
-        with patch("builtins.print"):
+        with caplog.at_level(logging.INFO, logger="skyborn.ROF.trend"):
             df = all_trends(y_star_hat, Xi_star_hat, Cy_star_hat, Cxi_star_hat)
+
+        assert capsys.readouterr().out == ""
+        assert "Trends from the analysis ..." in caplog.text
+        assert "Observation" in caplog.text
+        assert "Forcing no 1 only" in caplog.text
+        assert "Forcing no 2 only" in caplog.text
 
         # Check output is DataFrame
         assert isinstance(df, pd.DataFrame)
@@ -757,16 +892,15 @@ class TestEdgeCasesAndErrorHandling:
         model = AttributionModel(X, y)
 
         # This should handle singular matrix (might use pseudoinverse internally)
-        with patch("builtins.print"):
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore")
-                try:
-                    result = model.ols(Cf, Proj, Z2)
-                    # If it succeeds, check basic structure
-                    assert isinstance(result, dict)
-                except np.linalg.LinAlgError:
-                    # If it fails due to singular matrix, that's expected
-                    pass
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            try:
+                result = model.ols(Cf, Proj, Z2)
+                # If it succeeds, check basic structure
+                assert isinstance(result, dict)
+            except np.linalg.LinAlgError:
+                # If it fails due to singular matrix, that's expected
+                pass
 
     def test_small_sample_sizes(self):
         """Test functions with very small sample sizes."""
@@ -820,8 +954,7 @@ class TestIntegrationTests:
         model = AttributionModel(Xc, yc)
         Proj = np.eye(nf)
 
-        with patch("builtins.print"):
-            result = model.ols(Cf, Proj, Z2c)
+        result = model.ols(Cf, Proj, Z2c)
 
         # Check that we get reasonable results
         assert isinstance(result, dict)
@@ -851,17 +984,15 @@ class TestIntegrationTests:
         # Run Ribes analysis
         model = AttributionModel(X, y)
 
-        with patch("builtins.print"):
-            y_star_hat, Xi_star_hat, Cy_star_hat, Cxi_star_hat = model.ribes(Cxi, Cy)
+        y_star_hat, Xi_star_hat, Cy_star_hat, Cxi_star_hat = model.ribes(Cxi, Cy)
 
         # Calculate trends
-        with patch("builtins.print"):
-            df = all_trends(
-                y_star_hat[:-1],
-                Xi_star_hat[:-1],
-                Cy_star_hat[:-1, :-1],
-                Cxi_star_hat[:, :-1, :-1],
-            )
+        df = all_trends(
+            y_star_hat[:-1],
+            Xi_star_hat[:-1],
+            Cy_star_hat[:-1, :-1],
+            Cxi_star_hat[:, :-1, :-1],
+        )
 
         # Check that we get a complete result
         assert isinstance(df, pd.DataFrame)
