@@ -1,4 +1,4 @@
-name: Docs Contrast Check & GitHub Pages Deploy
+name: Docs Accessibility Check & GitHub Pages Deploy
 
 on:
   push:
@@ -7,6 +7,7 @@ on:
       - "docs/**"
       - "tools/check_docs_contrast.mjs"
       - "tools/check_docs_integrity.py"
+      - "tools/check_docs_reflow.mjs"
       - "tools/sync_docs_nav.py"
       - ".github/workflows/docs-pages.yml"
   pull_request:
@@ -15,6 +16,7 @@ on:
       - "docs/**"
       - "tools/check_docs_contrast.mjs"
       - "tools/check_docs_integrity.py"
+      - "tools/check_docs_reflow.mjs"
       - "tools/sync_docs_nav.py"
       - ".github/workflows/docs-pages.yml"
   workflow_dispatch:
@@ -44,7 +46,7 @@ jobs:
         run: python -B tools/sync_docs_nav.py --check
 
   contrast-check:
-    name: Docs WCAG Contrast Check (axe-core)
+    name: Docs WCAG Contrast & Reflow Check
     runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency:
@@ -70,6 +72,10 @@ jobs:
         env:
           NODE_PATH: /tmp/docs-contrast-deps/node_modules
         run: node tools/check_docs_contrast.mjs
+      - name: Run Playwright 320px reflow and text-spacing audit across all docs pages
+        env:
+          NODE_PATH: /tmp/docs-contrast-deps/node_modules
+        run: node tools/check_docs_reflow.mjs
 
   deploy:
     needs: [validate, contrast-check]
