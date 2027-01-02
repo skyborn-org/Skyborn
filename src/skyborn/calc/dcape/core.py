@@ -104,10 +104,11 @@ def calculate_dcape(
     ----------
     pressure : np.ndarray or xr.DataArray
         Pressure (assumed hPa when unitless; Pa/hPa/mb/Pint converted automatically).
-        Can be 1D (level,) for a single profile, or 3D (level, lat, lon) for a grid.
+        Can be 1D (level,) for a single profile, or 3D (level, lat, lon) for a
+        spatial grid.
     temperature : np.ndarray or xr.DataArray
-        Temperature (assumed Celsius when unitless; K/degC/Pint auto-converted).
-        Same shape as ``pressure``.
+        Temperature (assumed Celsius when unitless; K/degC/Pint converted
+        automatically). Same shape as ``pressure``.
     dewpoint : np.ndarray or xr.DataArray
         Dewpoint temperature (assumed Celsius when unitless; K/degC/Pint
         converted automatically). Same shape as ``pressure``.
