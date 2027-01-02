@@ -36,14 +36,7 @@ requirements:
     - numpy
     - pandas
     - xarray
-    - matplotlib-base
-    - netcdf4
-    - metpy
-    - tqdm
-    - statsmodels
     - scipy
-    - scikit-learn
-    - dask
 
 test:
   requires:

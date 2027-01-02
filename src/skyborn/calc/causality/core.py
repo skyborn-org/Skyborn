@@ -33,9 +33,10 @@ from typing import Any
 import numpy as np
 from scipy import fft as scipy_fft
 from scipy.stats.mstats import mquantiles
-from statsmodels.tsa.arima.model import ARIMA
-from statsmodels.tsa.arima_process import arma_generate_sample
-from statsmodels.tsa.stattools import grangercausalitytests
+
+from skyborn._optional import import_optional_dependency
+
+ARIMA: Any = None
 
 
 def _load_liang_backend() -> ModuleType | None:
@@ -152,7 +153,14 @@ def ar1_fit_evenly(y: np.ndarray) -> float:
     # syntax compatible with statsmodels v0.11.1
     # ar1_mod = sm.tsa.ARMA(y, (1, 0), missing='drop').fit(trend='nc', disp=0)
     # syntax compatible with statsmodels v0.12
-    ar1_mod = ARIMA(y, order=(1, 0, 0), missing="drop", trend="ct").fit()
+    arima_cls = ARIMA
+    if arima_cls is None:
+        arima_cls = import_optional_dependency(
+            "statsmodels.tsa.arima.model",
+            extra="causality",
+            feature="ar1_fit_evenly",
+        ).ARIMA
+    ar1_mod = arima_cls(y, order=(1, 0, 0), missing="drop", trend="ct").fit()
     g = ar1_mod.params[2]
 
     if g > 1:
@@ -258,6 +266,11 @@ def sm_ar1_sim(
         return _ar1_filter_backend(innovations, g, n)
 
     # The Python path remains the exact compatibility implementation.
+    arma_generate_sample = import_optional_dependency(
+        "statsmodels.tsa.arima_process",
+        extra="causality",
+        feature="sm_ar1_sim",
+    ).arma_generate_sample
     return np.asfortranarray(
         arma_generate_sample(
             ar=ar,
@@ -342,6 +355,11 @@ def granger_causality(
     if len(y1) != len(y2):
         raise ValueError("Timeseries must be of same length")
 
+    grangercausalitytests = import_optional_dependency(
+        "statsmodels.tsa.stattools",
+        extra="causality",
+        feature="granger_causality",
+    ).grangercausalitytests
     x = np.array([y1, y2]).T
     if "verbose" in inspect.signature(grangercausalitytests).parameters:
         return grangercausalitytests(

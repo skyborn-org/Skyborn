@@ -58,7 +58,7 @@ jobs:
       - name: Install dependencies and Skyborn
         run: |
           python -B -m pip install --upgrade pip hatchling
-          python -B -m pip install --no-compile -e .
+          python -B -m pip install --no-compile -e ".[all]"
           python -B -m pip install --no-compile pytest
 
       - name: Verify API reference docs are up to date
@@ -105,7 +105,7 @@ jobs:
         shell: bash
         run: |
           python -B -m pip install --upgrade pip hatchling
-          python -B -m pip install --no-compile -e .
+          python -B -m pip install --no-compile -e ".[all]"
           python -B -m pip install --no-compile pytest
 
       - name: Run cross-OS smoke suite
