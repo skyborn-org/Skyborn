@@ -1078,6 +1078,11 @@ def generate_api_html(manifest_path: pathlib.Path = DEFAULT_MANIFEST_PATH) -> st
         "  </script>",
         "</head>",
         "<body>",
+        (
+            '  <a class="skip-link" href="#main-content" '
+            'data-en="Skip to main content" '
+            'data-zh="跳转到主要内容">Skip to main content</a>'
+        ),
         "",
         '  <header class="topbar">',
         '    <div class="rail topbar-inner">',
@@ -1121,7 +1126,7 @@ def generate_api_html(manifest_path: pathlib.Path = DEFAULT_MANIFEST_PATH) -> st
         "    </div>",
         "  </header>",
         "",
-        '  <main id="main-content">',
+        '  <main id="main-content" tabindex="-1">',
         (
             '    <section id="api-top" class="section-band section-band--hero" '
             'data-anchor-label="API" data-anchor-label-zh="API 概览">'
