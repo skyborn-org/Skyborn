@@ -1,10 +1,12 @@
 """Compiled-kernel dispatch helpers for internal MK submodules."""
 
 import sys
+from collections.abc import MutableMapping
 from importlib import import_module
 from importlib import util as importlib_util
 from importlib.machinery import EXTENSION_SUFFIXES
 from pathlib import Path
+from typing import cast
 
 import numpy as np
 
@@ -21,7 +23,7 @@ def _load_core_module():
         path_type=Path,
         importlib_util_module=importlib_util,
         import_module_func=import_module,
-        sys_modules=sys.modules,
+        sys_modules=cast(MutableMapping[str, object], sys.modules),
     )
 
 

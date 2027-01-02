@@ -14,11 +14,14 @@ import sys
 from abc import ABCMeta
 from importlib import import_module
 from types import ModuleType
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast, overload
 
 import numpy as np
 
 from skyborn._param_compat import warn_deprecated_param
+
+if TYPE_CHECKING:
+    import xarray as xr
 from skyborn._xarray_dispatch import (
     any_xarray_dataarray,
     is_real_scalar,
@@ -137,7 +140,7 @@ def _resolve_numpy_dim_order(
                 "lon_dim, lat_dim, lev_dim, time_dim",
                 stacklevel=stacklevel,
             )
-        return dim_order_kw
+        return cast(str | None, dim_order_kw)
 
     # Positional legacy dim_order string: geostrophic_wind(z, glon, glat, 'tzyx')
     if (
@@ -338,7 +341,7 @@ def _is_longitude_cyclic(glon: np.ndarray, tolerance: float = 1.0) -> bool:
     # Also check if range is already ~360° (for grids that include both 0 and 360)
     is_already_360 = abs(lon_range - 360.0) < adaptive_tolerance
 
-    return is_cyclic_360 or is_already_360
+    return bool(is_cyclic_360 or is_already_360)
 
 
 def _ensure_south_to_north(
@@ -424,6 +427,37 @@ def _geostrophic_wind_numpy(
         vg = np.flip(vg, axis=lat_axis).copy()
 
     return ug, vg
+
+
+@overload
+def geostrophic_wind(
+    z: "xr.DataArray",
+    glon: float | None = None,
+    glat: bool | None = None,
+    lon_dim: int | str | None = None,
+    missing_value: float = ...,
+    *,
+    lat_dim: int | str | None = None,
+    lev_dim: int | str | None = None,
+    time_dim: int | str | None = None,
+    keep_attrs: bool = ...,
+    **legacy_kwargs: Any,
+) -> "tuple[xr.DataArray, xr.DataArray]": ...
+
+
+@overload
+def geostrophic_wind(
+    z: np.ndarray,
+    glon: np.ndarray,
+    glat: np.ndarray,
+    lon_dim: int | str | None = None,
+    missing_value: float = ...,
+    *,
+    lat_dim: int | None = None,
+    lev_dim: int | None = None,
+    time_dim: int | None = None,
+    **legacy_kwargs: Any,
+) -> tuple[np.ndarray, np.ndarray]: ...
 
 
 def geostrophic_wind(
@@ -531,9 +565,13 @@ def geostrophic_wind(
     _validate_numpy_geostrophic_args(
         "geostrophic_wind", glon, glat, dim_order, keep_attrs
     )
+    assert dim_order is not None
+    glon_arr = np.asarray(glon)
+    glat_arr = np.asarray(glat)
 
     resolved_missing = -999.0 if missing_value is _UNSET else missing_value
-    return _geostrophic_wind_numpy(z, glon, glat, dim_order, resolved_missing)
+    return _geostrophic_wind_numpy(z, glon_arr, glat_arr, dim_order, resolved_missing)
+
 
 
 _DEFAULT_GEOSTROPHIC_WIND = geostrophic_wind
@@ -569,13 +607,14 @@ def _geostrophic_wind_multidim(
                 raise ValueError(
                     f"Longitude array length ({len(glon)}) doesn't match data ({z.shape[1]})"
                 )
-            return z2geouv_3d_func(
+            ug_3d, vg_3d = z2geouv_3d_func(
                 z=_as_backend_float_array(z),
                 zmsg=missing_value,
                 glon=glon,
                 glat=glat,
                 iopt=iopt,
             )
+            return np.asarray(ug_3d), np.asarray(vg_3d)
 
         if z.ndim == 4 and dim_lower in ("yxzt", "yxtz"):
             nlat, nlon, d2, d3 = z.shape
@@ -799,6 +838,7 @@ class GeostrophicWind(metaclass=_GeostrophicWindMeta):
         _validate_numpy_geostrophic_args(
             "GeostrophicWind", glon, glat, dim_order, keep_attrs
         )
+        assert isinstance(dim_order, str)
         self._z_original = np.asarray(z)
         self._glon = np.asarray(glon)
         self._glat = np.asarray(glat)
@@ -807,11 +847,15 @@ class GeostrophicWind(metaclass=_GeostrophicWindMeta):
         # Calculate winds on initialization without triggering duplicate warnings
         if geostrophic_wind is _DEFAULT_GEOSTROPHIC_WIND:
             self._ug, self._vg = _geostrophic_wind_numpy(
-                z, glon, glat, dim_order, missing_value
+                self._z_original, self._glon, self._glat, dim_order, missing_value
             )
         else:
             self._ug, self._vg = geostrophic_wind(
-                z, glon, glat, dim_order, missing_value=missing_value
+                self._z_original,
+                self._glon,
+                self._glat,
+                dim_order,
+                missing_value=missing_value,
             )
 
     @property
@@ -868,13 +912,17 @@ class GeostrophicWind(metaclass=_GeostrophicWindMeta):
         missing_mask = ug_missing | vg_missing
         speed = np.where(missing_mask, self._missing_value, speed)
 
-        return speed
+        return np.asarray(speed)
 
 
 _gw_init_sig = inspect.signature(GeostrophicWind.__init__)
-GeostrophicWind.__signature__ = _gw_init_sig.replace(
-    parameters=tuple(_gw_init_sig.parameters.values())[1:],
-    return_annotation=inspect.Signature.empty,
+setattr(
+    GeostrophicWind,
+    "__signature__",
+    _gw_init_sig.replace(
+        parameters=tuple(_gw_init_sig.parameters.values())[1:],
+        return_annotation=inspect.Signature.empty,
+    ),
 )
 _DEFAULT_GEOSTROPHIC_WIND_CLS = GeostrophicWind
 
@@ -971,8 +1019,11 @@ def geostrophic_uv(
     _validate_numpy_geostrophic_args(
         "geostrophic_uv", glon, glat, dim_order, keep_attrs
     )
+    assert isinstance(dim_order, str)
     if GeostrophicWind is _DEFAULT_GEOSTROPHIC_WIND_CLS:
-        return _geostrophic_wind_numpy(z, glon, glat, dim_order, missing_value)
+        return _geostrophic_wind_numpy(
+            z, np.asarray(glon), np.asarray(glat), dim_order, missing_value
+        )
     gw = GeostrophicWind(z, glon, glat, dim_order, missing_value=missing_value)
     return gw.uv_components()
 
@@ -1065,10 +1116,13 @@ def geostrophic_speed(
     _validate_numpy_geostrophic_args(
         "geostrophic_speed", glon, glat, dim_order, keep_attrs
     )
+    assert isinstance(dim_order, str)
     if GeostrophicWind is not _DEFAULT_GEOSTROPHIC_WIND_CLS:
         gw = GeostrophicWind(z, glon, glat, dim_order, missing_value=missing_value)
         return gw.speed()
-    ug, vg = _geostrophic_wind_numpy(z, glon, glat, dim_order, missing_value)
+    ug, vg = _geostrophic_wind_numpy(
+        z, np.asarray(glon), np.asarray(glat), dim_order, missing_value
+    )
     if np.isnan(missing_value):
         ug_missing = np.isnan(ug)
         vg_missing = np.isnan(vg)

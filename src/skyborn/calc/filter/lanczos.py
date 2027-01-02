@@ -8,7 +8,7 @@ optional Fortran acceleration for high performance.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Literal
+from typing import Any, Literal, cast
 
 import numpy as np
 
@@ -18,7 +18,7 @@ try:
     HAS_XARRAY = True
 except ImportError:
     HAS_XARRAY = False
-    xr = None
+    xr = None  # type: ignore[assignment]
 
 # Import Fortran backend (required)
 from skybornbackend.calc.filter import _lanczos_core
@@ -100,7 +100,7 @@ def lanczos_weights(
             f"skyborn-backend compute_lanczos_weights failed with error code {ierr}"
         )
 
-    return weights
+    return cast(np.ndarray, weights)
 
 
 def _validate_min_periods(min_periods: int | None, window: int) -> int:
@@ -242,7 +242,7 @@ def _apply_1d_filter(
                 fill_value=float(fill_value),
                 min_periods=resolved_min_periods,
             )
-            return filtered_2d.reshape(data_arr.shape)
+            return filtered_2d.reshape(data_arr.shape)  # type: ignore[no-any-return, unused-ignore]
 
         norm_axis = axis if axis >= 0 else data_arr.ndim + axis
         moved = (
@@ -264,7 +264,7 @@ def _apply_1d_filter(
         filtered = filtered_2d.reshape(original_shape)
         if norm_axis != data_arr.ndim - 1:
             filtered = np.moveaxis(filtered, -1, norm_axis)
-        return filtered
+        return filtered  # type: ignore[no-any-return, unused-ignore]
 
     if min_periods is not None:
         _validate_min_periods(min_periods, len(weights_arr))
@@ -287,8 +287,12 @@ def _apply_1d_filter(
     if data_arr.ndim == 1:
         data_1d = np.ascontiguousarray(data_arr, dtype=np.float64)
         if boundary == "reflect":
-            return _lanczos_core.apply_filter_1d(data_1d, weights_arr)
-        return _lanczos_core.apply_filter_1d_periodic(data_1d, weights_arr)
+            return cast(
+                np.ndarray, _lanczos_core.apply_filter_1d(data_1d, weights_arr)
+            )
+        return cast(
+            np.ndarray, _lanczos_core.apply_filter_1d_periodic(data_1d, weights_arr)
+        )
 
     norm_axis = axis if axis >= 0 else data_arr.ndim + axis
     moved = (
@@ -308,7 +312,7 @@ def _apply_1d_filter(
     if norm_axis != data_arr.ndim - 1:
         filtered = np.moveaxis(filtered, -1, norm_axis)
 
-    return filtered
+    return filtered  # type: ignore[no-any-return, unused-ignore]
 
 
 def _apply_2d_filter(
@@ -350,6 +354,8 @@ def _apply_2d_filter(
     filtered : ndarray
         Filtered data
     """
+    mp_x: int | None
+    mp_y: int | None
     if isinstance(min_periods, tuple):
         mp_x, mp_y = min_periods
     else:
@@ -367,9 +373,9 @@ def _apply_2d_filter(
             wx = np.ascontiguousarray(weights_x, dtype=np.float64)
             wy = np.ascontiguousarray(weights_y, dtype=np.float64)
             if norm_axes == (0, 1):
-                return _lanczos_core.apply_filter_2d(data_arr, wx, wy)
+                return cast(np.ndarray, _lanczos_core.apply_filter_2d(data_arr, wx, wy))
             if norm_axes == (1, 0):
-                return _lanczos_core.apply_filter_2d(data_arr, wy, wx)
+                return cast(np.ndarray, _lanczos_core.apply_filter_2d(data_arr, wy, wx))
 
     # Apply filter along first axis
     filtered = _apply_1d_filter(
@@ -505,7 +511,7 @@ def lanczos_filter(
             data,
             cutoff_freq,
             window,
-            dim,
+            cast(Any, dim),
             pass_type,
             boundary,
             fill_value,
@@ -517,7 +523,7 @@ def lanczos_filter(
             data,
             cutoff_freq,
             window,
-            dim,
+            cast(Any, dim),
             pass_type,
             boundary,
             fill_value,
@@ -542,13 +548,15 @@ def _lanczos_filter_numpy(
 
     # Handle single dimension case
     if isinstance(dim, int):
-        dim = [dim]
+        dim_seq: Sequence[int] = [dim]
     elif not isinstance(dim, (list, tuple)):
-        dim = [dim]
+        dim_seq = [cast(int, dim)]
+    else:
+        dim_seq = dim
 
     # Normalize negative axes
     ndim = data.ndim
-    dim = [ax if ax >= 0 else ndim + ax for ax in dim]
+    dim = [ax if ax >= 0 else ndim + ax for ax in dim_seq]
 
     # Handle cutoff_freq, window, and min_periods
     if isinstance(cutoff_freq, dict):
@@ -585,15 +593,16 @@ def _lanczos_filter_numpy(
     weights = lanczos_weights(cutoff_freq, window, weight_kind)  # type: ignore[arg-type]
 
     if len(dim) == 0:
-        return data.copy()
+        copied: np.ndarray = data.copy()
+        return copied
 
     if not skipna and boundary == "reflect":
         if ndim == 2 and len(dim) == 2 and set(dim) == {0, 1}:
             w = np.ascontiguousarray(weights, dtype=np.float64)
-            return _lanczos_core.apply_filter_2d(data, w, w)
+            return cast(np.ndarray, _lanczos_core.apply_filter_2d(data, w, w))
         if ndim == 3 and len(dim) == 3 and set(dim) == {0, 1, 2}:
             w = np.ascontiguousarray(weights, dtype=np.float64)
-            return _lanczos_core.apply_filter_3d(data, w, w, w)
+            return cast(np.ndarray, _lanczos_core.apply_filter_3d(data, w, w, w))
 
     # Apply filter along each dimension
     filtered = data
@@ -708,17 +717,23 @@ def _lanczos_filter_xarray(
                     and values.ndim == n_core
                 ):
                     if n_core == 2:
-                        return _lanczos_core.apply_filter_2d(
-                            values,
-                            weights_by_dim[core_dims[0]],
-                            weights_by_dim[core_dims[1]],
+                        return cast(
+                            np.ndarray,
+                            _lanczos_core.apply_filter_2d(
+                                values,
+                                weights_by_dim[core_dims[0]],
+                                weights_by_dim[core_dims[1]],
+                            ),
                         )
                     if n_core == 3:
-                        return _lanczos_core.apply_filter_3d(
-                            values,
-                            weights_by_dim[core_dims[0]],
-                            weights_by_dim[core_dims[1]],
-                            weights_by_dim[core_dims[2]],
+                        return cast(
+                            np.ndarray,
+                            _lanczos_core.apply_filter_3d(
+                                values,
+                                weights_by_dim[core_dims[0]],
+                                weights_by_dim[core_dims[1]],
+                                weights_by_dim[core_dims[2]],
+                            ),
                         )
 
                 base_axis = values.ndim - n_core
@@ -765,7 +780,7 @@ def _lanczos_filter_xarray(
         filtered.attrs["lanczos_cutoff_freq"] = cutoff_freq
         filtered.attrs["lanczos_window"] = window
         filtered.attrs["lanczos_pass_type"] = pass_type
-        return filtered
+        return filtered  # type: ignore[no-any-return, unused-ignore]
 
     # Apply filter along each dimension without eagerly deep-copying data.values
     filtered = data.copy(deep=False)
@@ -775,22 +790,22 @@ def _lanczos_filter_xarray(
         and len(dim) == data.ndim
         and len(set(dim)) == data.ndim
     ):
-        axis_weights = [None] * data.ndim
+        axis_weights: list[np.ndarray | None] = [None] * data.ndim
         for d in dim:
             axis_weights[data.dims.index(d)] = weights_by_dim[d]
         values_f64 = np.asarray(data.values, dtype=np.float64)
         if data.ndim == 2:
+            w0, w1 = axis_weights[0], axis_weights[1]
+            assert w0 is not None and w1 is not None
             filtered = filtered.copy(
-                data=_lanczos_core.apply_filter_2d(
-                    values_f64, axis_weights[0], axis_weights[1]
-                )
+                data=_lanczos_core.apply_filter_2d(values_f64, w0, w1)
             )
             dim = ()
         elif data.ndim == 3:
+            w0, w1, w2 = axis_weights[0], axis_weights[1], axis_weights[2]
+            assert w0 is not None and w1 is not None and w2 is not None
             filtered = filtered.copy(
-                data=_lanczos_core.apply_filter_3d(
-                    values_f64, axis_weights[0], axis_weights[1], axis_weights[2]
-                )
+                data=_lanczos_core.apply_filter_3d(values_f64, w0, w1, w2)
             )
             dim = ()
 
@@ -828,7 +843,8 @@ def _lanczos_filter_xarray(
     filtered.attrs["lanczos_window"] = window
     filtered.attrs["lanczos_pass_type"] = pass_type
 
-    return filtered
+    result: xr.DataArray = filtered
+    return result
 
 
 def lanczos_lowpass(

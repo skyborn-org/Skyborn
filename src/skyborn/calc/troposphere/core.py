@@ -41,7 +41,10 @@ Examples:
     >>> print(f"Tropopause height shape: {result['height'].shape}")
 """
 
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast, overload
+
+if TYPE_CHECKING:
+    import xarray as xr
 
 import numpy as np
 import numpy.ma as ma
@@ -91,15 +94,15 @@ def _extract_array_filling_masked(
 ) -> np.ndarray:
     """Convert array-like or MaskedArray inputs to a plain ndarray without extra copies."""
     if ma.isMaskedArray(values):
-        arr = ma.asarray(values, dtype=dtype) if dtype is not None else values
-        if ma.is_masked(arr):
+        m_arr = ma.asarray(values, dtype=dtype) if dtype is not None else values
+        if ma.is_masked(m_arr):
             if not np.isfinite(missing_value) and not np.issubdtype(
-                arr.dtype, np.floating
+                m_arr.dtype, np.floating
             ):
-                arr = ma.asarray(arr, dtype=np.float64)
-            arr = np.asarray(ma.filled(arr, missing_value))
+                m_arr = ma.asarray(m_arr, dtype=np.float64)
+            arr: np.ndarray = np.asarray(ma.filled(m_arr, missing_value))
         else:
-            arr = np.asarray(arr.data)
+            arr = np.asarray(m_arr.data)
     else:
         arr = (
             np.asarray(values, dtype=dtype) if dtype is not None else np.asarray(values)
@@ -220,24 +223,59 @@ def _restore_dims_from_fortran(
         # Output arrays don't have level dimension, adjust inverse order
         # Remove level dimension index and shift higher indices down.
         # All current multi-dimensional Fortran layouts place level at axis 2.
-        inverse_order = []
+        inverse_list: list[int] = []
         levdim_pos = 2  # Level is at position 2 in (lat, lon, level, [time])
 
         for orig_pos in info["inverse_order"]:
             if orig_pos == levdim_pos:
                 continue  # Skip level dimension
             elif orig_pos > levdim_pos:
-                inverse_order.append(orig_pos - 1)  # Shift down
+                inverse_list.append(orig_pos - 1)  # Shift down
             else:
-                inverse_order.append(orig_pos)
+                inverse_list.append(orig_pos)
 
-        inverse_order = np.array(inverse_order)
+        inverse_order: Any = np.array(inverse_list)
     else:
         inverse_order = info["inverse_order"]
 
     # Transpose back to original order
     restored = np.transpose(grid, inverse_order)
     return restored
+
+
+@overload
+def trop_wmo(
+    temperature: "xr.DataArray",
+    pressure: "xr.DataArray | np.ndarray | ma.MaskedArray | list | None" = None,
+    lon_dim: int | str | None = None,
+    lat_dim: int | str | None = None,
+    lev_dim: int | str | None = None,
+    time_dim: int | str | None = None,
+    pressure_unit: str = "hPa",
+    lapse_criterion: float = 2.0,
+    missing_value: float = ...,
+    check_pressure_order: bool = True,
+    *,
+    keep_attrs: bool = ...,
+    auto_sort_levels: bool = ...,
+    **legacy_kwargs: Any,
+) -> "xr.Dataset": ...
+
+
+@overload
+def trop_wmo(
+    temperature: np.ndarray | ma.MaskedArray,
+    pressure: np.ndarray | ma.MaskedArray | list,
+    lon_dim: int,
+    lat_dim: int,
+    lev_dim: int,
+    time_dim: int | None = None,
+    pressure_unit: str = "hPa",
+    lapse_criterion: float = 2.0,
+    missing_value: float = ...,
+    check_pressure_order: bool = True,
+    **legacy_kwargs: Any,
+) -> dict[str, Any]: ...
 
 
 def trop_wmo(
@@ -372,7 +410,7 @@ def trop_wmo(
 
         return _trop_wmo_xarray(
             temperature,
-            pressure=pressure,
+            pressure=cast(Any, pressure),
             lon_dim=xdim,
             lat_dim=ydim,
             lev_dim=levdim,
@@ -488,7 +526,7 @@ def trop_wmo(
             "timedim so time-varying cross-sections can be ordered correctly"
         )
 
-    if use_c_order and 2 <= ndim <= 4:
+    if use_c_order and c_order_fn is not None and 2 <= ndim <= 4:
         if ndim == 2 and ydim < 0 and xdim < 0:
             raise ValueError("2D data must have either lat or lon dimension")
 

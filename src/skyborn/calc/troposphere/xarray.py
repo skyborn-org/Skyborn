@@ -395,6 +395,9 @@ def trop_wmo(
             else None
         )
 
+    if levdim is None:
+        raise ValueError("Could not detect vertical level dimension.")
+
     from skyborn._dask import (
         any_dask_backed,
         ensure_contiguous_array,
@@ -441,7 +444,7 @@ def trop_wmo(
                 sample_indices = {
                     dim: 0 for dim in pressure.dims if dim != level_dim_name
                 }
-                sample_profile = pressure.isel(**sample_indices)
+                sample_profile = pressure.isel(sample_indices)
 
                 if not np.all(sample_profile.values[:-1] <= sample_profile.values[1:]):
                     # Need to sort - create sorting index
@@ -483,6 +486,7 @@ def trop_wmo(
                         p_c = ensure_contiguous_array(np.take(p_c, sort_idx, axis=-1))
                         t_c = ensure_contiguous_array(np.take(t_c, sort_idx, axis=-1))
 
+            res: dict[str, Any]
             if t_c.ndim == 1:
                 res = core.trop_wmo_profile(
                     t_c,
@@ -565,7 +569,7 @@ def trop_wmo(
             lr_out = lr_out.transpose(*output_dims)
             ok_out = ok_out.transpose(*output_dims)
 
-        result = {
+        result: dict[str, Any] = {
             "pressure": p_out.data,
             "height": h_out.data,
             "level_index": idx_out.data,
@@ -589,9 +593,7 @@ def trop_wmo(
             )
 
             # Convert scalar results to 0D arrays for consistency
-            for key in result:
-                if not isinstance(result[key], np.ndarray):
-                    result[key] = np.array(result[key])
+            result = {key: np.asarray(val) for key, val in result.items()}
         else:
             # Multi-dimensional data - use grid function with optimized 1D pressure
             # Use -1 as a placeholder for missing dimensions
@@ -614,6 +616,7 @@ def trop_wmo(
             )
 
     # Create output Dataset with proper coordinates
+    output_coords: dict[Any, Any]
     if temperature.ndim == 1:
         # For 1D profiles, output is scalar
         output_dims = []

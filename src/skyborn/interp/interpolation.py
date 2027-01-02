@@ -15,7 +15,7 @@ from __future__ import annotations
 import math
 import warnings
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, Literal, cast
 
 import numpy as np
 import xarray as xr
@@ -23,49 +23,49 @@ from skybornbackend.interp.fortran.int2p_kernels import (
     dinterp_pressure_1d as _dinterp_pressure_1d,
 )
 from skybornbackend.interp.fortran.isentropic_kernels import (
-    dinterp_to_isentropic_corder_into as _dinterp_to_isentropic_corder_into,
+    dinterp_to_isentropic_corder_into as _dinterp_to_isentropic_corder_into_impl,
 )
 from skybornbackend.interp.fortran.vinth2p_kernels import (
-    ddelta_pressure_hybrid_pa as _ddelta_pressure_hybrid_pa,
+    ddelta_pressure_hybrid_pa as _ddelta_pressure_hybrid_pa_impl,
 )
 from skybornbackend.interp.fortran.vinth2p_kernels import (
-    ddelta_pressure_hybrid_pa_into as _ddelta_pressure_hybrid_pa_into,
+    ddelta_pressure_hybrid_pa_into as _ddelta_pressure_hybrid_pa_into_impl,
 )
 from skybornbackend.interp.fortran.vinth2p_kernels import (
-    dgeopotential_height_hybrid_corder_pa_into as _dgeopotential_height_hybrid_corder_pa_into,
+    dgeopotential_height_hybrid_corder_pa_into as _dgeopotential_height_hybrid_corder_pa_into_impl,
 )
 from skybornbackend.interp.fortran.vinth2p_kernels import (
-    dpressure_at_hybrid_levels_pa as _dpressure_at_hybrid_levels_pa,
+    dpressure_at_hybrid_levels_pa as _dpressure_at_hybrid_levels_pa_impl,
 )
 from skybornbackend.interp.fortran.vinth2p_kernels import (
-    dpressure_at_hybrid_levels_pa_into as _dpressure_at_hybrid_levels_pa_into,
+    dpressure_at_hybrid_levels_pa_into as _dpressure_at_hybrid_levels_pa_into_impl,
 )
 from skybornbackend.interp.fortran.vinth2p_kernels import (
-    dsigma2hybrid_nodes as _dsigma2hybrid_nodes,
+    dsigma2hybrid_nodes as _dsigma2hybrid_nodes_impl,
 )
 from skybornbackend.interp.fortran.vinth2p_kernels import (
-    dsigma2hybrid_nodes_corder_into as _dsigma2hybrid_nodes_corder_into,
+    dsigma2hybrid_nodes_corder_into as _dsigma2hybrid_nodes_corder_into_impl,
 )
 from skybornbackend.interp.fortran.vinth2p_kernels import (
-    dsigma2hybrid_nodes_into as _dsigma2hybrid_nodes_into,
+    dsigma2hybrid_nodes_into as _dsigma2hybrid_nodes_into_impl,
 )
 from skybornbackend.interp.fortran.vinth2p_kernels import (
-    dvinth2p_ecmwf_nodes_corder_pa_into as _dvinth2p_ecmwf_nodes_corder_pa_into,
+    dvinth2p_ecmwf_nodes_corder_pa_into as _dvinth2p_ecmwf_nodes_corder_pa_into_impl,
 )
 from skybornbackend.interp.fortran.vinth2p_kernels import (
-    dvinth2p_ecmwf_nodes_pa as _dvinth2p_ecmwf_nodes_pa,
+    dvinth2p_ecmwf_nodes_pa as _dvinth2p_ecmwf_nodes_pa_impl,
 )
 from skybornbackend.interp.fortran.vinth2p_kernels import (
-    dvinth2p_ecmwf_nodes_pa_into as _dvinth2p_ecmwf_nodes_pa_into,
+    dvinth2p_ecmwf_nodes_pa_into as _dvinth2p_ecmwf_nodes_pa_into_impl,
 )
 from skybornbackend.interp.fortran.vinth2p_kernels import (
-    dvinth2p_nodes_corder_pa_into as _dvinth2p_nodes_corder_pa_into,
+    dvinth2p_nodes_corder_pa_into as _dvinth2p_nodes_corder_pa_into_impl,
 )
 from skybornbackend.interp.fortran.vinth2p_kernels import (
-    dvinth2p_nodes_pa as _dvinth2p_nodes_pa,
+    dvinth2p_nodes_pa as _dvinth2p_nodes_pa_impl,
 )
 from skybornbackend.interp.fortran.vinth2p_kernels import (
-    dvinth2p_nodes_pa_into as _dvinth2p_nodes_pa_into,
+    dvinth2p_nodes_pa_into as _dvinth2p_nodes_pa_into_impl,
 )
 
 from skyborn._dask import any_dask_backed, apply_dask_ufunc, is_dask_backed
@@ -76,6 +76,25 @@ from skyborn._units import (
     normalize_input,
     normalize_scalar,
 )
+
+# Allow tests to monkeypatch compiled kernels to None while preserving runtime bindings.
+_dinterp_to_isentropic_corder_into: Any = _dinterp_to_isentropic_corder_into_impl
+_ddelta_pressure_hybrid_pa: Any = _ddelta_pressure_hybrid_pa_impl
+_ddelta_pressure_hybrid_pa_into: Any = _ddelta_pressure_hybrid_pa_into_impl
+_dgeopotential_height_hybrid_corder_pa_into: Any = (
+    _dgeopotential_height_hybrid_corder_pa_into_impl
+)
+_dpressure_at_hybrid_levels_pa: Any = _dpressure_at_hybrid_levels_pa_impl
+_dpressure_at_hybrid_levels_pa_into: Any = _dpressure_at_hybrid_levels_pa_into_impl
+_dsigma2hybrid_nodes: Any = _dsigma2hybrid_nodes_impl
+_dsigma2hybrid_nodes_corder_into: Any = _dsigma2hybrid_nodes_corder_into_impl
+_dsigma2hybrid_nodes_into: Any = _dsigma2hybrid_nodes_into_impl
+_dvinth2p_ecmwf_nodes_corder_pa_into: Any = _dvinth2p_ecmwf_nodes_corder_pa_into_impl
+_dvinth2p_ecmwf_nodes_pa: Any = _dvinth2p_ecmwf_nodes_pa_impl
+_dvinth2p_ecmwf_nodes_pa_into: Any = _dvinth2p_ecmwf_nodes_pa_into_impl
+_dvinth2p_nodes_corder_pa_into: Any = _dvinth2p_nodes_corder_pa_into_impl
+_dvinth2p_nodes_pa: Any = _dvinth2p_nodes_pa_impl
+_dvinth2p_nodes_pa_into: Any = _dvinth2p_nodes_pa_into_impl
 
 __all__ = [
     "interp_pressure_1d",
@@ -242,7 +261,8 @@ def _target_level_dataarray(
         attrs = result.attrs.copy()
         attrs.setdefault("units", units)
         attrs.setdefault("long_name", long_name)
-        return result.assign_attrs(attrs)
+        assigned: xr.DataArray = result.assign_attrs(attrs)
+        return assigned
 
     values = np.asarray(target_levels, dtype=np.float64)
     if values.ndim != 1:
@@ -384,7 +404,7 @@ def _interp_to_isentropic_dask(
     result = result.transpose(*target_dims)
     result.name = data.name
     result.attrs = data.attrs.copy()
-    return result
+    return cast(xr.DataArray, result)
 
 
 def _interp_to_isentropic(
@@ -582,7 +602,7 @@ def interp_pressure_1d(
     def pressure_interp_missing_mask(values: np.ndarray) -> np.ndarray:
         mask = ~np.isfinite(values)
         if missing_value is not None and not is_nan_missing_value(missing_value):
-            mask |= values == float(missing_value)
+            mask |= values == float(cast(Any, missing_value))
         return mask
 
     def require_strict_monotonic_pressure(name: str, values: np.ndarray) -> None:
@@ -595,7 +615,8 @@ def interp_pressure_1d(
                 f"{name} must be strictly monotonic after missing values are removed"
             )
 
-    def wrap_pressure_interp_output(output_values):
+    def wrap_pressure_interp_output(output_values: np.ndarray) -> supported_types:
+        out: supported_types
         if not isinstance(data, xr.DataArray):
             out = output_values
         else:
@@ -621,7 +642,10 @@ def interp_pressure_1d(
             )
 
         if any_pint:
-            return attach_pint_units(out, _resolve_data_output_pint_unit(data_norm))
+            return cast(
+                supported_types,
+                attach_pint_units(out, _resolve_data_output_pint_unit(data_norm)),
+            )
         return out
 
     normalized_method = method.lower()
@@ -634,7 +658,10 @@ def interp_pressure_1d(
 
     if any_dask_backed(data, source_pressure, target_pressure):
         if (
-            np.ndim(data) != 1
+            data is None
+            or source_pressure is None
+            or target_pressure is None
+            or np.ndim(data) != 1
             or np.ndim(source_pressure) != 1
             or np.ndim(target_pressure) != 1
         ):
@@ -684,7 +711,7 @@ def interp_pressure_1d(
             data_da,
             src_da,
             tgt_da,
-            input_core_dims=[[data_dim], [src_dim], [tgt_dim]],
+            input_core_dims=[[str(data_dim)], [str(src_dim)], [str(tgt_dim)]],
             output_core_dims=[[out_core_dim]],
             output_dtypes=[np.float64],
             output_sizes={out_core_dim: target_size},
@@ -721,7 +748,7 @@ def interp_pressure_1d(
         if isinstance(data, xr.DataArray):
             out.name = data.name
             out.attrs = data.attrs.copy()
-        return out
+        return cast(xr.DataArray | np.ndarray, out)
 
     data_array = np.asarray(
         data.data if isinstance(data, xr.DataArray) else data,
@@ -761,7 +788,9 @@ def interp_pressure_1d(
         )
 
     output_missing = (
-        np.nan if is_nan_missing_value(missing_value) else float(missing_value)
+        np.nan
+        if is_nan_missing_value(missing_value)
+        else float(cast(Any, missing_value))
     )
     result = np.full(target_pressure_array.shape, output_missing, dtype=np.float64)
     if target_pressure_array.size == 0:
@@ -846,8 +875,8 @@ def pressure_at_hybrid_levels(
     hya: supported_types,
     hyb: supported_types,
     p0: float = 100000.0,
-    lev_dim: str = "lev",
-    output_dims: tuple[str, ...] = ("time", "lev", "lat", "lon"),
+    lev_dim: str | None = "lev",
+    output_dims: tuple[str, ...] | None = ("time", "lev", "lat", "lon"),
 ) -> supported_types:
     """Calculate pressure at hybrid levels.
 
@@ -904,7 +933,11 @@ def pressure_at_hybrid_levels(
                 f"hya and hyb must be 1-dimensional if numpy inputs: {hya.shape}"
             )
         default_output_dims = ("time", "lev", "lat", "lon")
-        if lev_dim != "lev" or tuple(output_dims) != default_output_dims:
+        if (
+            lev_dim != "lev"
+            or output_dims is None
+            or tuple(output_dims) != default_output_dims
+        ):
             raise TypeError(
                 "`lev_dim` and `output_dims` are supported only for xarray inputs"
             )
@@ -920,6 +953,8 @@ def pressure_at_hybrid_levels(
     any_pint = psfc_norm.was_pint or hya_norm.was_pint or hyb_norm.was_pint or p0_pint
     psfc, hya, hyb, p0 = psfc_norm.value, hya_norm.value, hyb_norm.value, p0_val
 
+    assert isinstance(psfc, xr.DataArray)
+    assert isinstance(hya, xr.DataArray) and isinstance(hyb, xr.DataArray)
     if hya.dims != hyb.dims:
         warnings.warn(
             "hya and hyb have different dimension names, attempting rename",
@@ -928,7 +963,8 @@ def pressure_at_hybrid_levels(
         hyb = hyb.rename({b: a for a, b in zip(hya.dims, hyb.dims)})
 
     hya, hyb = _rename_colliding_coeff_dim(psfc, hya, hyb)
-    lev_name = hya.dims[0]
+    assert isinstance(hya, xr.DataArray)
+    lev_name = str(hya.dims[0])
     lev_coord = _dimension_coord_or_default(hya, lev_name)
     if any_dask_backed(psfc, hya, hyb):
 
@@ -949,6 +985,7 @@ def pressure_at_hybrid_levels(
             output_sizes={lev_name: hya.shape[0]},
             function_name="pressure_at_hybrid_levels",
         )
+        assert isinstance(pressure, xr.DataArray)
         pressure = pressure.transpose(lev_name, *psfc.dims)
         extra_coords = {
             name: coord
@@ -1044,8 +1081,9 @@ def delta_pressure_hybrid(
     if not all(isinstance(x, (xr.DataArray, np.ndarray)) for x in (ps, hya, hyb)):
         raise TypeError("Inputs must be xarray DataArrays or numpy arrays")
 
-    if not isinstance(p0, (float, int, np.floating, np.integer)) and not is_pint_backed(
-        p0
+    p0_obj: Any = p0
+    if not isinstance(p0_obj, (float, int, np.floating, np.integer)) and not is_pint_backed(
+        p0_obj
     ):
         raise TypeError(f"p0 must be a scalar numeric value, received {type(p0)}")
 
@@ -1089,6 +1127,8 @@ def delta_pressure_hybrid(
             hya = _with_dataarray_metadata(hya, np.asarray(hya.data))
         if not is_dask_backed(hyb):
             hyb = _with_dataarray_metadata(hyb, np.asarray(hyb.data))
+        assert isinstance(ps, xr.DataArray)
+        assert isinstance(hya, xr.DataArray) and isinstance(hyb, xr.DataArray)
         if hya.dims != hyb.dims:
             warnings.warn(
                 "hya and hyb have different dimension names, attempting rename",
@@ -1097,8 +1137,9 @@ def delta_pressure_hybrid(
             hyb = hyb.rename({b: a for a, b in zip(hya.dims, hyb.dims)})
 
     hya, hyb = _rename_colliding_coeff_dim(ps, hya, hyb)
+    assert isinstance(hya, xr.DataArray)
 
-    lev_name = hya.dims[0]
+    lev_name = str(hya.dims[0])
     lev_coord = _dimension_coord_or_default(hya, lev_name, size=hya.shape[0] - 1)
     if any_dask_backed(ps, hya, hyb):
 
@@ -1120,13 +1161,17 @@ def delta_pressure_hybrid(
             output_sizes={out_core_dim: hya.shape[0] - 1},
             function_name="delta_pressure_hybrid",
         )
-        dph = dph.rename({out_core_dim: lev_name}).transpose(lev_name, *ps.dims)
+        dph_da = cast(xr.DataArray, dph)
+        assert isinstance(ps, xr.DataArray)
+        dph_da = dph_da.rename({out_core_dim: lev_name}).transpose(lev_name, *ps.dims)
         extra_coords = {
-            name: coord for name, coord in ps.coords.items() if name not in dph.coords
+            name: coord for name, coord in ps.coords.items() if name not in dph_da.coords
         }
         if extra_coords:
-            dph = dph.assign_coords(extra_coords)
+            dph_da = dph_da.assign_coords(extra_coords)
+        dph = dph_da
     else:
+        assert isinstance(ps, xr.DataArray)
         output_columns = _delta_pressure_hybrid_flat(ps.data, hya.data, hyb.data, p0)
         output_values = output_columns.reshape(
             (hya.shape[0] - 1,) + ps.shape, order="C"
@@ -1163,7 +1208,7 @@ def geopotential_height_at_hybrid_levels(
     hyam: xr.DataArray,
     hybm: xr.DataArray,
     p0: float = 100000.0,
-    lev_dim: str = "lev",
+    lev_dim: str | None = "lev",
     output_dims: tuple[str, ...] = ("time", "lev", "lat", "lon"),
 ) -> xr.DataArray:
     """Compute geopotential height on hybrid model levels.
@@ -1228,8 +1273,9 @@ def geopotential_height_at_hybrid_levels(
             "temperature, q, ps, phis, hyai, hybi, hyam, and hybm must be xarray DataArray objects"
         )
 
-    if not isinstance(p0, (float, int, np.floating, np.integer)) and not is_pint_backed(
-        p0
+    p0_obj: Any = p0
+    if not isinstance(p0_obj, (float, int, np.floating, np.integer)) and not is_pint_backed(
+        p0_obj
     ):
         raise TypeError(f"p0 must be a scalar numeric value, received {type(p0)}")
 
@@ -1334,7 +1380,7 @@ def geopotential_height_at_hybrid_levels(
             output_dims=output_dims,
         )
     else:
-        result = _geopotential_height_hybrid_corder(
+        corder_res = _geopotential_height_hybrid_corder(
             temperature=temperature,
             q=q,
             ps=ps,
@@ -1346,6 +1392,8 @@ def geopotential_height_at_hybrid_levels(
             lev_dim=lev_dim,
             output_dims=output_dims,
         )
+        assert corder_res is not None
+        result = corder_res
     return attach_pint_units(result, "m") if any_pint else result
 
 
@@ -1403,7 +1451,7 @@ def _geopotential_height_hybrid_dask(
         phis,
         hyai,
         hybi,
-        input_core_dims=[[lev_dim], [lev_dim], [], [], [hyai_dim], [hyai_dim]],
+        input_core_dims=[[lev_dim], [lev_dim], [], [], [str(hyai_dim)], [str(hyai_dim)]],
         output_core_dims=[[lev_dim]],
         output_dtypes=[out_dtype],
         output_sizes={lev_dim: nlev_total},
@@ -1747,7 +1795,7 @@ def _vinth2p_intyp(method: str) -> int:
     )
 
 
-def _vinth2p_varflg(variable: str) -> int:
+def _vinth2p_varflg(variable: str | None) -> int:
     """Translate public extrapolation variable labels to ECMWF vinth flags."""
 
     if variable == "temperature":
@@ -1808,10 +1856,15 @@ def _compiled_float64_flat_with_missing(values, spvl: float) -> np.ndarray:
 def _compiled_float64_columns(values, ncol: int, nlev: int) -> np.ndarray:
     """Materialize a Fortran-ordered float64 (nlev, ncol) matrix for kernels."""
 
-    return np.ascontiguousarray(values, dtype=np.float64).reshape(ncol, nlev).T
+    return cast(
+        np.ndarray,
+        np.ascontiguousarray(values, dtype=np.float64).reshape(ncol, nlev).T,
+    )
 
 
-def _compiled_float64_output(shape, order: str = "F") -> np.ndarray:
+def _compiled_float64_output(
+    shape: Any, order: Literal["C", "F"] = "F"
+) -> np.ndarray:
     """Allocate a float64 output buffer for compiled interpolation kernels."""
 
     return np.empty(shape, dtype=np.float64, order=order)
@@ -1857,24 +1910,30 @@ def _delta_pressure_hybrid_flat(ps_values, hya_values, hyb_values, p0) -> np.nda
         return output_columns
 
     try:
-        return _ddelta_pressure_hybrid_pa(
-            ps_flat,
-            hya_vector,
-            hyb_vector,
-            float(p0),
-            nlevo=nlevo,
-            ncol=ncol,
-            nlev=nlev,
+        return cast(
+            np.ndarray,
+            _ddelta_pressure_hybrid_pa(
+                ps_flat,
+                hya_vector,
+                hyb_vector,
+                float(p0),
+                nlevo=nlevo,
+                ncol=ncol,
+                nlev=nlev,
+            ),
         )
     except Exception as exc:
         if "ddelta_pressure_hybrid_pa" not in str(exc):
             raise
-        return _ddelta_pressure_hybrid_pa(
-            ps_flat,
-            hya_vector,
-            hyb_vector,
-            float(p0),
-            nlevo,
+        return cast(
+            np.ndarray,
+            _ddelta_pressure_hybrid_pa(
+                ps_flat,
+                hya_vector,
+                hyb_vector,
+                float(p0),
+                nlevo,
+            ),
         )
 
 
@@ -1917,26 +1976,32 @@ def _pressure_at_hybrid_levels_flat(
         return output_columns
 
     try:
-        return _dpressure_at_hybrid_levels_pa(
-            ps_flat,
-            hya_vector,
-            hyb_vector,
-            float(p0),
-            ncol=ncol,
-            nlev=nlev,
+        return cast(
+            np.ndarray,
+            _dpressure_at_hybrid_levels_pa(
+                ps_flat,
+                hya_vector,
+                hyb_vector,
+                float(p0),
+                ncol=ncol,
+                nlev=nlev,
+            ),
         )
     except Exception as exc:
         if "dpressure_at_hybrid_levels_pa" not in str(exc):
             raise
-        return _dpressure_at_hybrid_levels_pa(
-            ps_flat,
-            hya_vector,
-            hyb_vector,
-            float(p0),
+        return cast(
+            np.ndarray,
+            _dpressure_at_hybrid_levels_pa(
+                ps_flat,
+                hya_vector,
+                hyb_vector,
+                float(p0),
+            ),
         )
 
 
-def _as_c_contiguous_compiled_flat(array: xr.DataArray, dims, shape):
+def _as_c_contiguous_compiled_flat(array: xr.DataArray | None, dims, shape):
     """Return a float64 flat buffer for aligned C-order floating inputs."""
 
     if array is None or not isinstance(array, xr.DataArray):
@@ -1957,7 +2022,9 @@ def _as_c_contiguous_compiled_flat(array: xr.DataArray, dims, shape):
     return _compiled_float64_flat(values)
 
 
-def _as_broadcast_float64_flat(array: xr.DataArray, template: xr.DataArray):
+def _as_broadcast_float64_flat(
+    array: xr.DataArray | None, template: xr.DataArray
+):
     """Return a flattened float64 array after lightweight xarray broadcasting."""
 
     if array is None or not isinstance(array, xr.DataArray):
@@ -1971,7 +2038,9 @@ def _as_broadcast_float64_flat(array: xr.DataArray, template: xr.DataArray):
     return _compiled_float64_flat(broadcast.data)
 
 
-def _build_vinth2p_output(data, interp_axis, new_levels, output_values, base_template):
+def _build_vinth2p_output(
+    data, interp_axis, new_levels, output_values, base_template
+) -> xr.DataArray:
     """Wrap a NumPy output array in the public xarray result."""
 
     output_values = _restore_compiled_interp_output_dtype(output_values, data)
@@ -1999,9 +2068,9 @@ def _interp_hybrid_to_pressure_corder(
     lev_dim: str,
     method: str,
     extrapolate: bool,
-    variable: str,
-    t_bot: xr.DataArray,
-    phi_sfc: xr.DataArray,
+    variable: str | None,
+    t_bot: xr.DataArray | None,
+    phi_sfc: xr.DataArray | None,
 ) -> xr.DataArray | None:
     """Use a no-transpose fast path for NumPy C-order arrays with aligned dims."""
 
@@ -2285,6 +2354,7 @@ def _interp_hybrid_to_pressure_dask(
         return _restore_compiled_interp_output_dtype(output_values, data)
 
     out_core_dim = "__plev_out__"
+    args: tuple[Any, ...]
     if use_extrap_fields:
         args = (data, ps, hyam, hybm, t_bot, phi_sfc)
         core_dims = [[lev_dim], [], [lev_dim], [lev_dim], [], []]
@@ -2312,7 +2382,7 @@ def _interp_hybrid_to_pressure_dask(
     result = result.assign_coords(coords)
     result.name = data.name
     result.attrs = data.attrs.copy()
-    return result
+    return cast(xr.DataArray, result)
 
 
 def _interp_hybrid_to_pressure(
@@ -2325,9 +2395,9 @@ def _interp_hybrid_to_pressure(
     lev_dim: str,
     method: str,
     extrapolate: bool,
-    variable: str,
-    t_bot: xr.DataArray,
-    phi_sfc: xr.DataArray,
+    variable: str | None,
+    t_bot: xr.DataArray | None,
+    phi_sfc: xr.DataArray | None,
 ) -> xr.DataArray:
     """Run eager or lazy Dask hybrid-to-pressure interpolation through compiled vinth2p kernels."""
 
@@ -2345,7 +2415,7 @@ def _interp_hybrid_to_pressure(
             lev_dim=lev_dim,
             method=method,
             extrapolate=extrapolate,
-            variable=variable,
+            variable=variable or "pressure",
             t_bot=t_bot,
             phi_sfc=phi_sfc,
         )
@@ -2397,6 +2467,7 @@ def _interp_hybrid_to_pressure(
             t_bot_columns = np.zeros(ncol, dtype=np.float64)
             phi_columns = np.zeros(ncol, dtype=np.float64)
         else:
+            assert t_bot is not None and phi_sfc is not None
             t_bot_columns = _compiled_float64_flat(
                 t_bot.broadcast_like(base_template).transpose(*lead_dims).data
             )
@@ -2478,7 +2549,8 @@ def _interp_hybrid_to_pressure(
     )
 
     dims = [data.dims[i] if i != interp_axis else "plev" for i in range(data.ndim)]
-    return output.transpose(*dims)
+    transposed: xr.DataArray = output.transpose(*dims)
+    return transposed
 
 
 def _interp_sigma_to_hybrid_dask(
@@ -2603,7 +2675,7 @@ def _interp_sigma_to_hybrid_dask(
         ps,
         hyam,
         hybm,
-        input_core_dims=[[lev_dim], [sig_dim], [], [hyam_dim], [hybm_dim]],
+        input_core_dims=[[lev_dim], [str(sig_dim)], [], [str(hyam_dim)], [str(hybm_dim)]],
         output_core_dims=[[out_core_dim]],
         output_dtypes=[out_dtype],
         output_sizes={out_core_dim: nlevo},
@@ -2620,7 +2692,7 @@ def _interp_sigma_to_hybrid_dask(
     result = result.assign_coords(coords)
     result.name = data.name
     result.attrs = data.attrs.copy()
-    return result
+    return cast(xr.DataArray, result)
 
 
 def _interp_sigma_to_hybrid(
@@ -2737,7 +2809,8 @@ def _interp_sigma_to_hybrid(
     )
 
     dims = [data.dims[i] if i != interp_axis else "hlev" for i in range(data.ndim)]
-    return output.transpose(*dims)
+    transposed: xr.DataArray = output.transpose(*dims)
+    return transposed
 
 
 def _interp_sigma_to_hybrid_corder(
@@ -3041,7 +3114,10 @@ def interp_hybrid_to_pressure(
         phi_sfc=phi_sfc,
     )
     if any_pint:
-        return attach_pint_units(result, _resolve_data_output_pint_unit(data_norm))
+        return cast(
+            xr.DataArray,
+            attach_pint_units(result, _resolve_data_output_pint_unit(data_norm)),
+        )
     return result
 
 
@@ -3156,7 +3232,8 @@ def interp_to_isentropic(
     temperature, pressure = xr.align(temperature, pressure, join="exact")
     data, temperature = xr.align(data, temperature, join="exact")
 
-    spvl = float(missing_value) if not np.isnan(missing_value) else float(_SPVL)
+    mv: Any = missing_value
+    spvl = float(mv) if not np.isnan(mv) else float(_SPVL)
     result = _interp_to_isentropic(
         data,
         temperature,
@@ -3173,8 +3250,12 @@ def interp_to_isentropic(
     result = result.assign_coords({theta_dim: theta_coord})
     result[theta_dim].attrs.update(theta_coord.attrs)
     if any_pint:
-        return attach_pint_units(result, _resolve_data_output_pint_unit(data_norm))
-    return result
+        return cast(
+            xr.DataArray,
+            attach_pint_units(result, _resolve_data_output_pint_unit(data_norm)),
+        )
+    out: xr.DataArray = result
+    return out
 
 
 def interp_sigma_to_hybrid(
@@ -3302,7 +3383,10 @@ def interp_sigma_to_hybrid(
         method=method,
     )
     if any_pint:
-        return attach_pint_units(result, _resolve_data_output_pint_unit(data_norm))
+        return cast(
+            xr.DataArray,
+            attach_pint_units(result, _resolve_data_output_pint_unit(data_norm)),
+        )
     return result
 
 
@@ -3315,7 +3399,7 @@ def interp_multidim(
     cyclic: bool = False,
     missing_value: np.number | None = None,
     method: str = "linear",
-    fill_value: str | np.number = np.nan,
+    fill_value: str | float | np.number = np.nan,
     **legacy_kwargs: Any,
 ) -> supported_types:
     """Multidimensional interpolation of variables. Uses ``xarray.interp`` to
@@ -3445,4 +3529,4 @@ def interp_multidim(
     )
     data_out_modified = _post_interp_multidim(data_out, missing_val=resolved_missing)
 
-    return data_out_modified
+    return cast(supported_types, data_out_modified)

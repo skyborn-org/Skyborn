@@ -38,7 +38,7 @@ def _lag1_autocorrelation_batch(data_2d: np.ndarray) -> np.ndarray:
     acov0 = np.sum(centered * centered, axis=0)
     acov1 = np.sum(centered[:-1] * centered[1:], axis=0)
     with np.errstate(divide="ignore", invalid="ignore"):
-        return acov1 / acov0
+        return np.asarray(acov1 / acov0)
 
 
 def _pre_whiten_batch(data_2d: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -152,7 +152,7 @@ def _hamed_rao_variance_batch(
             sni += np.where(inside_interval, 0.0, weight * acf)
 
     n_ns = 1.0 + (2.0 * sni) / (n * (n - 1) * (n - 2))
-    return np.asarray(base_var_values, dtype=np.float64) * n_ns
+    return np.asarray(np.asarray(base_var_values, dtype=np.float64) * n_ns)
 
 
 def _yue_wang_variance_batch(
@@ -174,7 +174,7 @@ def _yue_wang_variance_batch(
     centered = detrended - np.mean(detrended, axis=0)
     denom = np.sum(centered * centered, axis=0)
 
-    corrected = np.asarray(base_var_values, dtype=np.float64).copy()
+    corrected: np.ndarray = np.asarray(base_var_values, dtype=np.float64).copy()
     valid = denom != 0.0
     if not np.any(valid):
         corrected[:] = np.nan

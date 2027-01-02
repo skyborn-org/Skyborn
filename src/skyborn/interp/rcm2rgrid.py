@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from typing import Any
+from collections.abc import Hashable
+from typing import Any, cast
 
 import numpy as np
 import xarray as xr
@@ -31,7 +32,7 @@ def _default_missing_value_for_dtype(ndtype):
 def _prepare_rcm_missing(fi, msg_py):
     """Resolve missing-value contract without mutating caller buffers."""
     ndtype = fi.dtype.type
-    msg_fort = msg_dtype[ndtype]
+    msg_fort: Any = msg_dtype[ndtype]
     if msg_py is None:
         msg_py = _default_missing_value_for_dtype(ndtype)
 
@@ -120,13 +121,13 @@ def _rgrid2rcm(lat1d, lon1d, fi, lat2d, lon2d, msg_py):
 
 def _regridded_rectilinear_coords(
     fi: xr.DataArray, lat1d: np.ndarray, lon1d: np.ndarray
-) -> dict[str, xr.DataArray | np.ndarray]:
+) -> dict[Hashable, xr.DataArray | np.ndarray]:
     """Preserve only coordinates that remain shape-compatible after regridding."""
 
     lat_dim = fi.dims[-2]
     lon_dim = fi.dims[-1]
     remapped_dims = {lat_dim, lon_dim}
-    coords: dict[str, xr.DataArray | np.ndarray] = {}
+    coords: dict[Hashable, xr.DataArray | np.ndarray] = {}
 
     for name, coord in fi.coords.items():
         if name in remapped_dims:
@@ -151,7 +152,7 @@ def rcm2rgrid(
     fi: supported_types,
     lat1d: supported_types,
     lon1d: supported_types,
-    missing_value: np.number = None,
+    missing_value: np.number | float | None = None,
     meta: bool = False,
     **legacy_kwargs: Any,
 ) -> supported_types:
@@ -267,13 +268,13 @@ def rcm2rgrid(
     if (lon2d is None) | (lat2d is None):
         raise CoordinateError("rcm2rgrid: lon2d and lat2d should always be provided!")
 
-    is_input_xr = isinstance(fi, xr.DataArray)
     lat2d_data = lat2d.data if isinstance(lat2d, xr.DataArray) else np.asarray(lat2d)
     lon2d_data = lon2d.data if isinstance(lon2d, xr.DataArray) else np.asarray(lon2d)
     lat1d_data = lat1d.data if isinstance(lat1d, xr.DataArray) else np.asarray(lat1d)
     lon1d_data = lon1d.data if isinstance(lon1d, xr.DataArray) else np.asarray(lon1d)
 
-    if is_input_xr:
+    fi_data: Any
+    if isinstance(fi, xr.DataArray):
         if fi.chunks is not None:
             if list(fi.chunks)[-2:] != [(lat2d_data.shape[0],), (lat2d_data.shape[1],)]:
                 raise ChunkError(
@@ -289,15 +290,15 @@ def rcm2rgrid(
     )
 
     # If input was xarray.DataArray, convert output to xarray.DataArray as well
-    if is_input_xr:
-        fo = xr.DataArray(
+    if isinstance(fi, xr.DataArray):
+        return xr.DataArray(
             fo,
             attrs=fi.attrs if meta else {},
             dims=fi.dims,
             coords=_regridded_rectilinear_coords(fi, lat1d_data, lon1d_data),
         )
 
-    return fo
+    return cast(np.ndarray, fo)
 
 
 # TODO: This function requires the input to have the coordinates in the rightmost two dimensions,
@@ -308,7 +309,7 @@ def rgrid2rcm(
     fi: supported_types,
     lat2d: supported_types,
     lon2d: supported_types,
-    missing_value: np.number = None,
+    missing_value: np.number | float | None = None,
     meta: bool = False,
     **legacy_kwargs: Any,
 ) -> supported_types:
@@ -415,9 +416,8 @@ def rgrid2rcm(
     )
     resolved_missing = resolved["missing_value"]
 
-    is_input_xr = isinstance(fi, xr.DataArray)
-
-    if not is_input_xr:
+    fi_data: Any
+    if not isinstance(fi, xr.DataArray):
         if (lon1d is None) | (lat1d is None):
             raise CoordinateError(
                 "rgrid2rcm: Arguments `lon1d` and `lat1d` must be provided "
@@ -447,7 +447,7 @@ def rgrid2rcm(
     )
 
     # If input was xarray.DataArray, convert output to xarray.DataArray as well
-    if is_input_xr:
-        fo = xr.DataArray(fo, attrs=fi.attrs if meta else {}, dims=fi.dims)
+    if isinstance(fi, xr.DataArray):
+        return xr.DataArray(fo, attrs=fi.attrs if meta else {}, dims=fi.dims)
 
-    return fo
+    return cast(np.ndarray, fo)

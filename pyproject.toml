@@ -259,38 +259,6 @@ warn_unreachable = true
 ignore_missing_imports = true
 show_error_codes = true
 
-# Pre-existing legacy scientific modules waived during incremental typing adoption
-# so that clean entrypoints, new modules, and tooling remain strictly type-checked.
-[[tool.mypy.overrides]]
-module = [
-    "skyborn.calc.GPI.core",
-    "skyborn.calc.GPI.xarray",
-    "skyborn.calc.calculations",
-    "skyborn.calc.emergent_constraints",
-    "skyborn.calc.cape.core",
-    "skyborn.calc.causality.core",
-    "skyborn.calc.dcape.core",
-    "skyborn.calc.srh.core",
-    "skyborn.calc.filter.lanczos",
-    "skyborn.calc.geostrophic.core",
-    "skyborn.calc.geostrophic.xarray",
-    "skyborn.calc.growth_rate.core",
-    "skyborn.calc.mann_kendall.bindings",
-    "skyborn.calc.mann_kendall.core",
-    "skyborn.calc.mann_kendall.partial",
-    "skyborn.calc.mann_kendall.regression",
-    "skyborn.calc.mann_kendall.variants",
-    "skyborn.calc.troposphere.core",
-    "skyborn.calc.troposphere.xarray",
-    "skyborn.calc.ventilation.ventilation",
-    "skyborn.interp.interpolation",
-    "skyborn.interp.rcm2points",
-    "skyborn.interp.rcm2rgrid",
-    "skyborn.interp.regridding",
-    "skyborn.interp.triple_to_grid",
-]
-ignore_errors = true
-
 [tool.pytest.ini_options]
 minversion = "6.0"
 addopts = [

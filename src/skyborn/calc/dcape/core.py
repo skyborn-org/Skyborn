@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from importlib import import_module
+from typing import Any
 
 import numpy as np
 import xarray as xr
@@ -160,16 +161,16 @@ def calculate_dcape(
             lead_shape, core_shape, (p3, t3, td3) = _flatten_grid_nd(p, t, td)
         else:
             raise ValueError("pressure, temperature, and dewpoint must share a shape")
-        out = _unflatten_surface_nd(
+        grid_out: Any = _unflatten_surface_nd(
             dcape_grid(p3, t3, td3), lead_shape, (core_shape[1], core_shape[2])
         )
         if is_xarray:
             template = _select_xarray_template(temperature, pressure, dewpoint)
             if template is not None:
-                out = _wrap_xarray_result(
-                    template, out, units="J kg-1", long_name="DCAPE"
+                grid_out = _wrap_xarray_result(
+                    template, grid_out, units="J kg-1", long_name="DCAPE"
                 )
-        return attach_pint_units(out, "J / kg") if any_pint else out
+        return attach_pint_units(grid_out, "J / kg") if any_pint else grid_out
 
     if p.ndim not in (1,) and p.ndim < 3:
         raise ValueError(f"pressure must be 1D or 3D+, got shape {np.shape(p)}")

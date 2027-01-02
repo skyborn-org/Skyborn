@@ -1191,14 +1191,42 @@ def gridfill(
     mask_arr = _prepare_spherical_mask(mask, orig_dims, target_dims, y_name, x_name)
     values, effective_mask = _extract_values_and_mask(data_t, mask_arr)
 
-    result = _spharm_gridfill(
+    if return_info:
+        filled_values, info = _spharm_gridfill(
+            values,
+            mask=effective_mask,
+            gridtype=gridtype,
+            lat=lat_values,
+            rsphere=rsphere,
+            method=cast(Any, method),
+            init=cast(Any, init),
+            initial_value=initial_value,
+            tol=tol,
+            max_iter=max_iter,
+            relax=relax,
+            length_scale=length_scale,
+            blend_alpha=blend_alpha,
+            blend_length=blend_length,
+            ntrunc=ntrunc,
+            spectral_reg=spectral_reg,
+            layout="c",
+            lat_order=cast(Any, lat_order),
+            precision=cast(Any, precision),
+            return_info=True,
+            plan=plan,
+        )
+        return (
+            _wrap_filled_dataarray(filled_values, data_t, orig_dims, keep_attrs),
+            info,
+        )
+    filled_values = _spharm_gridfill(
         values,
         mask=effective_mask,
         gridtype=gridtype,
         lat=lat_values,
         rsphere=rsphere,
-        method=method,
-        init=init,
+        method=cast(Any, method),
+        init=cast(Any, init),
         initial_value=initial_value,
         tol=tol,
         max_iter=max_iter,
@@ -1209,19 +1237,12 @@ def gridfill(
         ntrunc=ntrunc,
         spectral_reg=spectral_reg,
         layout="c",
-        lat_order=lat_order,
-        precision=precision,
-        return_info=return_info,
+        lat_order=cast(Any, lat_order),
+        precision=cast(Any, precision),
+        return_info=False,
         plan=plan,
     )
-
-    if return_info:
-        filled_values, info = result
-        return (
-            _wrap_filled_dataarray(filled_values, data_t, orig_dims, keep_attrs),
-            info,
-        )
-    return _wrap_filled_dataarray(result, data_t, orig_dims, keep_attrs)
+    return _wrap_filled_dataarray(filled_values, data_t, orig_dims, keep_attrs)
 
 
 def gridfill_vector(
@@ -1501,7 +1522,40 @@ def gridfill_vector(
     u_vals, eff_mask_u = _extract_values_and_mask(u_t, mask_u_arr)
     v_vals, eff_mask_v = _extract_values_and_mask(v_t, mask_v_arr)
 
-    result = _spharm_gridfill_vector(
+    if return_info:
+        u_filled, v_filled, info = _spharm_gridfill_vector(
+            u_vals,
+            v_vals,
+            mask=mask_arr,
+            mask_u=eff_mask_u,
+            mask_v=eff_mask_v,
+            gridtype=gridtype,
+            lat=lat_values,
+            rsphere=rsphere,
+            method=cast(Any, method),
+            vector_mode=cast(Any, vector_mode),
+            init=cast(Any, init),
+            initial_value=initial_value,
+            tol=tol,
+            max_iter=max_iter,
+            relax=relax,
+            length_scale=length_scale,
+            blend_alpha=blend_alpha,
+            blend_length=blend_length,
+            ntrunc=ntrunc,
+            spectral_reg=spectral_reg,
+            layout="c",
+            lat_order=cast(Any, lat_order),
+            precision=cast(Any, precision),
+            return_info=True,
+            plan=plan,
+        )
+        return (
+            _wrap_filled_dataarray(u_filled, u_t, orig_u_dims, keep_attrs),
+            _wrap_filled_dataarray(v_filled, v_t, orig_v_dims, keep_attrs),
+            info,
+        )
+    u_filled, v_filled = _spharm_gridfill_vector(
         u_vals,
         v_vals,
         mask=mask_arr,
@@ -1510,9 +1564,9 @@ def gridfill_vector(
         gridtype=gridtype,
         lat=lat_values,
         rsphere=rsphere,
-        method=method,
-        vector_mode=vector_mode,
-        init=init,
+        method=cast(Any, method),
+        vector_mode=cast(Any, vector_mode),
+        init=cast(Any, init),
         initial_value=initial_value,
         tol=tol,
         max_iter=max_iter,
@@ -1523,20 +1577,11 @@ def gridfill_vector(
         ntrunc=ntrunc,
         spectral_reg=spectral_reg,
         layout="c",
-        lat_order=lat_order,
-        precision=precision,
-        return_info=return_info,
+        lat_order=cast(Any, lat_order),
+        precision=cast(Any, precision),
+        return_info=False,
         plan=plan,
     )
-
-    if return_info:
-        u_filled, v_filled, info = result
-        return (
-            _wrap_filled_dataarray(u_filled, u_t, orig_u_dims, keep_attrs),
-            _wrap_filled_dataarray(v_filled, v_t, orig_v_dims, keep_attrs),
-            info,
-        )
-    u_filled, v_filled = result
     return (
         _wrap_filled_dataarray(u_filled, u_t, orig_u_dims, keep_attrs),
         _wrap_filled_dataarray(v_filled, v_t, orig_v_dims, keep_attrs),

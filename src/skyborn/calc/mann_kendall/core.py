@@ -51,7 +51,7 @@ Flexible dimension specification with xarray:
 """
 
 import warnings
-from typing import Any, Union
+from typing import Any, Union, overload
 
 import numpy as np
 import scipy.stats as stats
@@ -230,6 +230,36 @@ def _hamed_rao_score_variance_slope_batch(
     )
 
 
+@overload
+def mann_kendall_test(
+    data: xr.DataArray,
+    alpha: float = 0.05,
+    method: str = "theilslopes",
+    test: str = "original",
+    period: int | None = None,
+    lag: int | None = None,
+    *,
+    dim: str | None = None,
+    use_dask: bool = True,
+    group_dim: str | int | None = None,
+) -> xr.Dataset: ...
+
+
+@overload
+def mann_kendall_test(
+    data: np.ndarray,
+    alpha: float = 0.05,
+    method: str = "theilslopes",
+    test: str = "original",
+    period: int | None = None,
+    lag: int | None = None,
+    *,
+    dim: None = None,
+    use_dask: bool = True,
+    group_dim: None = None,
+) -> dict[str, Any]: ...
+
+
 def mann_kendall_test(
     data: Union[np.ndarray, "xr.DataArray"],
     alpha: float = 0.05,
@@ -240,7 +270,7 @@ def mann_kendall_test(
     *,
     dim: str | None = None,
     use_dask: bool = True,
-    group_dim: str | None = None,
+    group_dim: str | int | None = None,
 ) -> Any:
     """
     Perform Mann-Kendall test for trend detection on 1D time series.
@@ -423,12 +453,14 @@ def mann_kendall_test(
                 z = S / np.sqrt(var_s)
         else:
             S, var_s, denom = _multivariate_score_variance_scalar(grouped_values)
+            z_multi: Any
             if S > 0:
-                z = (S - 1) / np.sqrt(var_s)
+                z_multi = (S - 1) / np.sqrt(var_s)
             elif S == 0:
-                z = 0
+                z_multi = 0
             else:
-                z = (S + 1) / np.sqrt(var_s)
+                z_multi = (S + 1) / np.sqrt(var_s)
+            z = z_multi
 
         p_value = 2 * stats.norm.sf(abs(z))
         h = abs(z) > stats.norm.ppf(1 - alpha / 2)
@@ -455,6 +487,7 @@ def mann_kendall_test(
         )
 
     if test_name in {"seasonal", "correlated_seasonal"}:
+        assert effective_period is not None
         season_values = np.asarray(values, dtype=np.float64)
         finite_mask = np.isfinite(season_values)
         n_finite = int(np.sum(finite_mask))
@@ -489,12 +522,14 @@ def mann_kendall_test(
             S, var_s, denom = _seasonal_score_variance_scalar(
                 season_values, effective_period
             )
+            z_seasonal: Any
             if S > 0:
-                z = (S - 1) / np.sqrt(var_s)
+                z_seasonal = (S - 1) / np.sqrt(var_s)
             elif S == 0:
-                z = 0
+                z_seasonal = 0
             else:
-                z = (S + 1) / np.sqrt(var_s)
+                z_seasonal = (S + 1) / np.sqrt(var_s)
+            z = z_seasonal
         else:
             S, var_s, denom = _correlated_seasonal_stats_scalar(
                 season_values, effective_period
@@ -602,12 +637,14 @@ def mann_kendall_test(
     if method == "theilslopes":
         intercept = np.median(y) - slope * np.median(x)
 
+    z_orig: Any
     if S > 0:
-        z = (S - 1) / np.sqrt(var_s)
+        z_orig = (S - 1) / np.sqrt(var_s)
     elif S == 0:
-        z = 0
+        z_orig = 0
     else:
-        z = (S + 1) / np.sqrt(var_s)
+        z_orig = (S + 1) / np.sqrt(var_s)
+    z = z_orig
 
     p_value = 2 * stats.norm.sf(abs(z))
     h = abs(z) > z_crit
@@ -674,7 +711,7 @@ def _resolve_group_axis(
         raise ValueError(
             "group_axis/group_dim must be different from the analyzed time axis."
         )
-    return resolved
+    return int(resolved)
 
 
 def _vectorized_grouped_mk_test(
@@ -690,7 +727,7 @@ def _vectorized_grouped_mk_test(
     if method not in {"theilslopes", "linregress"}:
         raise ValueError(f"Unknown method: {method}. Use 'theilslopes' or 'linregress'")
 
-    if _mk_grouped_batch_v2_kernel is not None:
+    if callable(_mk_grouped_batch_v2_kernel):
         data_v2 = _as_v2_float_array(data_chunk, ndim=3)
         time_steps, n_groups, n_series = data_v2.shape
         if n_series == 0 or time_steps * n_groups < 3:
@@ -916,10 +953,10 @@ def mann_kendall_multidim(
             # For numpy arrays, we need to check if it has dimension names
             if hasattr(arr, "dims"):
                 # XArray-like object
-                return arr.get_axis_num(axis_param)
+                return int(arr.get_axis_num(axis_param))
             elif hasattr(arr, "axis_names") and arr.axis_names:
                 # Custom numpy array with axis names
-                return arr.axis_names.index(axis_param)
+                return int(arr.axis_names.index(axis_param))
             else:
                 # Plain numpy array - assume common dimension names
                 common_time_names = [
@@ -1064,7 +1101,7 @@ def _vectorized_mk_test(
     if method not in {"theilslopes", "linregress"}:
         raise ValueError(f"Unknown method: {method}. Use 'theilslopes' or 'linregress'")
 
-    if _mk_batch_v2_kernel is not None and test_name in _V2_TEST_KINDS:
+    if callable(_mk_batch_v2_kernel) and test_name in _V2_TEST_KINDS:
         raw_chunk = (
             data_chunk.compute() if hasattr(data_chunk, "compute") else data_chunk
         )
@@ -1138,13 +1175,14 @@ def _vectorized_mk_test(
 
     if n_clean_series > 0:
         if hasattr(data_chunk, "compute"):
-            clean_data_computed = data_chunk[:, no_nan_indices].compute()
+            clean_data_computed = getattr(data_chunk[:, no_nan_indices], "compute")()
         else:
             clean_data_computed = np.asarray(data_chunk[:, no_nan_indices])
 
         z_crit = float(stats.norm.ppf(1 - alpha / 2))
         clean_data_computed = np.asarray(clean_data_computed, dtype=np.float64)
         if test_name in {"seasonal", "correlated_seasonal"}:
+            assert effective_period is not None
             core_input = _as_core_input_2d(clean_data_computed)
             if method == "theilslopes":
                 slopes = _grouped_sen_slope_batch(core_input, effective_period)
@@ -1299,6 +1337,7 @@ def _vectorized_mk_test(
             tau_values = S_values / (0.5 * stat_n * (stat_n - 1))
 
         if test_name in {"seasonal", "correlated_seasonal"} and method == "theilslopes":
+            assert effective_period is not None
             seasonal_x = x[:, np.newaxis] / effective_period
             fitted = seasonal_x * slopes[np.newaxis, :] + intercepts[np.newaxis, :]
             std_errors = np.std(clean_data_computed - fitted, axis=0) / np.sqrt(
@@ -1358,14 +1397,14 @@ def _vectorized_mk_test(
 
 def mann_kendall_xarray(
     data,  # xr.DataArray
-    dim: str = "time",
+    dim: str | int | None = "time",
     alpha: float = 0.05,
     method: str = "theilslopes",
     use_dask: bool = True,
     test: str = "original",
     period: int | None = None,
     lag: int | None = None,
-    group_dim: str | None = None,
+    group_dim: str | int | None = None,
 ):  # -> xr.Dataset
     """
     Mann-Kendall test for xarray DataArray with intelligent dimension handling.
@@ -1444,6 +1483,8 @@ def mann_kendall_xarray(
             dim = str(data.dims[0])
     elif isinstance(dim, (int, np.integer)) and not isinstance(dim, bool):
         dim = str(data.dims[int(dim)])
+    if not isinstance(dim, str):
+        raise TypeError(f"dim must be a string, integer, or None, got {type(dim).__name__}")
     if isinstance(group_dim, (int, np.integer)) and not isinstance(group_dim, bool):
         group_dim = str(data.dims[int(group_dim)])
 
@@ -1595,7 +1636,7 @@ def _dask_mann_kendall(
     test: str = "original",  # xr.DataArray
     period: int | None = None,
     lag: int | None = None,
-    group_dim: str | None = None,
+    group_dim: str | int | None = None,
 ):  # -> Dict[str, Any]
     """Use dask map_blocks for lazy Mann-Kendall computation."""
     da = require_dask_array("dask-chunked mann_kendall_xarray")
@@ -1607,6 +1648,8 @@ def _dask_mann_kendall(
         data, group_axis=group_dim, time_axis=time_axis, test_name=test_name
     )
 
+    core_axes: tuple[int, ...]
+    core_dim_names: tuple[Any, ...]
     if resolved_group_axis is not None:
         core_axes = (time_axis, resolved_group_axis)
         core_dim_names = (dim, data.dims[resolved_group_axis])

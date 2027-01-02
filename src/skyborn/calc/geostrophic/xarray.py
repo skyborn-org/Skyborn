@@ -23,6 +23,8 @@ Examples:
 
 from __future__ import annotations
 
+from typing import Any
+
 __all__ = ["geostrophic_wind", "GeostrophicWind"]
 
 import numpy as np
@@ -317,6 +319,11 @@ def geostrophic_wind(
     # Resolve spatial/vertical/temporal dimensions (explicit overrides or CF auto-detection)
     if lon_dim is None and lat_dim is None:
         xdim, ydim = _detect_spatial_dimensions(z)
+        if xdim is None or ydim is None:
+            raise ValueError(
+                f"Could not resolve both longitude and latitude dimensions. "
+                f"Found dims: {z.dims}. Expected longitude and latitude coordinates."
+            )
         _, _, zdim_det, tdim_det = detect_axis_indices(z)
     else:
         xdim_det, ydim_det, zdim_det, tdim_det = detect_axis_indices(z)
@@ -591,7 +598,7 @@ class GeostrophicWind:
         self._glon, self._glat = _extract_coordinates(z, xdim=xdim, ydim=ydim)
 
         # Calculate geostrophic wind components
-        kwargs: dict[str, object] = {
+        kwargs: dict[str, Any] = {
             "missing_value": missing_value,
             "keep_attrs": keep_attrs,
         }
@@ -660,8 +667,8 @@ class GeostrophicWind:
 
         # Handle missing values properly
         if np.isnan(self._missing_value):
-            ug_missing = np.isnan(ug_work)
-            vg_missing = np.isnan(vg_work)
+            ug_missing = ug_work.isnull()
+            vg_missing = vg_work.isnull()
         else:
             ug_missing = ug_work == self._missing_value
             vg_missing = vg_work == self._missing_value
@@ -669,12 +676,9 @@ class GeostrophicWind:
         ug_valid = ug_work.where(~ug_missing, 0)
         vg_valid = vg_work.where(~vg_missing, 0)
 
-        # Calculate speed
-        speed = np.hypot(ug_valid, vg_valid)
-
-        # Restore missing values where either component was missing
+        # Calculate speed and restore missing values where either component was missing
         missing_mask = ug_missing | vg_missing
-        speed = speed.where(~missing_mask, self._missing_value)
+        speed = xr.where(~missing_mask, np.hypot(ug_valid, vg_valid), self._missing_value)
 
         # Set attributes
         speed.attrs = {
@@ -684,7 +688,11 @@ class GeostrophicWind:
             "description": "Speed of geostrophic wind calculated as sqrt(ug² + vg²)",
         }
 
-        return attach_pint_units(speed, "m / s") if was_pint else speed
+        from typing import cast
+
+        return cast(
+            xr.DataArray, attach_pint_units(speed, "m / s") if was_pint else speed
+        )
 
 
 from .core import GeostrophicWind as _CoreGeostrophicWind  # noqa: E402

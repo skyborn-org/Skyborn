@@ -104,14 +104,12 @@ def _liang_single_backend(
 ) -> tuple[float, float, float, float, float]:
     """Run the compiled Liang kernel for one pair of time series."""
     backend = _require_liang_backend()
-    return tuple(
-        float(value)
-        for value in backend.liang_single(
-            np.asarray(y1, dtype=np.float64),
-            np.asarray(y2, dtype=np.float64),
-            int(npt),
-        )
+    v0, v1, v2, v3, v4 = backend.liang_single(
+        np.asarray(y1, dtype=np.float64),
+        np.asarray(y2, dtype=np.float64),
+        int(npt),
     )
+    return (float(v0), float(v1), float(v2), float(v3), float(v4))
 
 
 def _as_contiguous_2d_f64(values) -> np.ndarray:
@@ -176,7 +174,7 @@ def ar1_fit_evenly(y: np.ndarray) -> float:
         eps = np.spacing(1.0)
         g = 1.0 - eps ** (1 / 4)
 
-    return g
+    return float(g)
 
 
 def _ar1_filter_backend(innovations: np.ndarray, g: float, nout: int) -> np.ndarray:
@@ -549,10 +547,12 @@ def granger_causality(
     ).grangercausalitytests
     x = np.array([y1, y2]).T
     if "verbose" in inspect.signature(grangercausalitytests).parameters:
-        return grangercausalitytests(
-            x, maxlag=maxlag, addconst=addconst, verbose=verbose
+        return dict(
+            grangercausalitytests(
+                x, maxlag=maxlag, addconst=addconst, verbose=verbose
+            )
         )
-    return grangercausalitytests(x, maxlag=maxlag, addconst=addconst)
+    return dict(grangercausalitytests(x, maxlag=maxlag, addconst=addconst))
 
 
 def phaseran(
@@ -923,7 +923,7 @@ def liang_causality(
     y2 = np.asarray(y2, dtype=np.float64)
     result = liang(y1, y2, npt=npt)
 
-    signif_test_func = {
+    signif_test_func: dict[str, Any] = {
         "isopersist": signif_isopersist,
         "isospec": signif_isospec,
     }

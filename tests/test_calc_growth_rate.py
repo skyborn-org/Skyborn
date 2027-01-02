@@ -1957,10 +1957,10 @@ class TestGrowthRate:
         def fake_trop_wmo(
             temperature,
             pressure,
-            xdim,
-            ydim,
-            levdim,
-            timedim=None,
+            lon_dim,
+            lat_dim,
+            lev_dim,
+            time_dim=None,
             pressure_unit="hPa",
             lapse_criterion=2.0,
             missing_value=-999.0,
@@ -1968,7 +1968,7 @@ class TestGrowthRate:
         ):
             captured["temperature"] = np.array(temperature, dtype=np.float64, copy=True)
             captured["pressure"] = np.array(pressure, dtype=np.float64, copy=True)
-            captured["dims"] = (xdim, ydim, levdim, timedim)
+            captured["dims"] = (lon_dim, lat_dim, lev_dim, time_dim)
             captured["pressure_unit"] = pressure_unit
             return {
                 "pressure": np.array([300.0, 250.0], dtype=np.float64),
@@ -2035,10 +2035,10 @@ class TestGrowthRate:
         def fake_trop_wmo(
             temperature,
             pressure,
-            xdim,
-            ydim,
-            levdim,
-            timedim=None,
+            lon_dim,
+            lat_dim,
+            lev_dim,
+            time_dim=None,
             pressure_unit="hPa",
             lapse_criterion=2.0,
             missing_value=-999.0,
@@ -2092,10 +2092,10 @@ class TestGrowthRate:
         def fake_trop_wmo(
             temperature,
             pressure,
-            xdim,
-            ydim,
-            levdim,
-            timedim=None,
+            lon_dim,
+            lat_dim,
+            lev_dim,
+            time_dim=None,
             pressure_unit="hPa",
             lapse_criterion=2.0,
             missing_value=-999.0,
