@@ -2103,7 +2103,7 @@ html[data-ruler-scrub="on"] {
   }
 
   .ruler-anchor.is-active {
-    font-size: 18px;
+    font-size: 1.125rem;
     line-height: 1.1;
     color: var(--ink-strong);
     opacity: 1;
@@ -2136,7 +2136,7 @@ html[data-ruler-scrub="on"] {
 
   html[data-ruler-scrub="on"] .ruler-anchor.is-active {
     transform: translateY(-50%);
-    font-size: 17px;
+    font-size: 1.0625rem;
     color: var(--ink-strong);
     opacity: 1;
     margin: 0;
