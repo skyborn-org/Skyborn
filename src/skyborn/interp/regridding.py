@@ -46,12 +46,62 @@ __all__ = [
 Array = np.ndarray
 
 
-def _is_strictly_increasing_1d(values: np.ndarray) -> bool:
-    """Return True when a 1D coordinate array is strictly increasing."""
+def _monotonic_direction_1d(values: np.ndarray) -> int:
+    """Classify a 1D coordinate array as ascending (+1), descending (-1), or non-monotonic (0)."""
     arr = np.asarray(values)
     if arr.size <= 1:
-        return True
-    return bool(np.all(arr[1:] > arr[:-1]))
+        return 1
+    if bool(np.all(arr[1:] > arr[:-1])):
+        return 1
+    if bool(np.all(arr[1:] < arr[:-1])):
+        return -1
+    return 0
+
+
+def _is_strictly_increasing_1d(values: np.ndarray) -> bool:
+    """Return True when a 1D coordinate array is strictly increasing."""
+    return _monotonic_direction_1d(values) == 1
+
+
+def _format_coordinate_violation(
+    arr: np.ndarray, *, in_radians: bool, require_increasing: bool
+) -> str:
+    """Summarize the first non-monotonic step without dumping the full coordinate array."""
+    display = np.rad2deg(arr) if in_radians else arr
+    unit = " deg" if in_radians else ""
+    if require_increasing:
+        bad = np.flatnonzero(~(arr[1:] > arr[:-1]))
+    elif not bool(arr[1] != arr[0]):
+        bad = np.array([0], dtype=np.intp)
+    elif bool(arr[1] > arr[0]):
+        bad = np.flatnonzero(~(arr[1:] > arr[:-1]))
+    else:
+        bad = np.flatnonzero(~(arr[1:] < arr[:-1]))
+    idx = int(bad[0]) if bad.size > 0 else 0
+    return (
+        f"first violation at index {idx}: "
+        f"{float(display[idx]):.6g}{unit} -> {float(display[idx + 1]):.6g}{unit}, "
+        f"length={arr.size}"
+    )
+
+
+def _normalize_monotonic_axis(
+    values: np.ndarray, *, axis_name: str, in_radians: bool = True
+) -> tuple[np.ndarray, bool]:
+    """Validate strict monotonicity and return a contiguous ascending float64 array plus reversal flag."""
+    arr = np.asarray(values, dtype=np.float64)
+    direction = _monotonic_direction_1d(arr)
+    if direction == 0:
+        detail = _format_coordinate_violation(
+            arr, in_radians=in_radians, require_increasing=False
+        )
+        raise ValueError(
+            f"{axis_name} must be strictly monotonic "
+            f"(Array is not increasing or decreasing; {detail})"
+        )
+    if direction < 0:
+        return np.ascontiguousarray(arr[::-1], dtype=np.float64), True
+    return np.ascontiguousarray(arr, dtype=np.float64), False
 
 
 def _supports_native_regular_grid(source: Grid, target: Grid) -> bool:
@@ -62,9 +112,9 @@ def _supports_native_regular_grid(source: Grid, target: Grid) -> bool:
         and len(target.lon) > 0
         and len(target.lat) > 0
         and _is_strictly_increasing_1d(source.lon)
-        and _is_strictly_increasing_1d(source.lat)
+        and _monotonic_direction_1d(source.lat) != 0
         and _is_strictly_increasing_1d(target.lon)
-        and _is_strictly_increasing_1d(target.lat)
+        and _monotonic_direction_1d(target.lat) != 0
     )
 
 
@@ -236,16 +286,14 @@ class Regridder:
 
         # Ensure latitude is in ascending order
         lat_vals = np.asarray(dataset[lat_dim].values)
-        if lat_vals.size > 1:
-            if np.all(lat_vals[1:] > lat_vals[:-1]):
-                pass
-            elif np.all(lat_vals[1:] < lat_vals[:-1]):
-                dataset = dataset.isel({lat_dim: slice(None, None, -1)})  # Reverse
-                lat_vals = lat_vals[::-1]
-            else:
-                raise ValueError(
-                    f"Latitude coordinate {lat_dim!r} must be strictly monotonic"
-                )
+        lat_direction = _monotonic_direction_1d(lat_vals)
+        if lat_direction < 0:
+            dataset = dataset.isel({lat_dim: slice(None, None, -1)})  # Reverse
+            lat_vals = lat_vals[::-1]
+        elif lat_direction == 0:
+            raise ValueError(
+                f"Latitude coordinate {lat_dim!r} must be strictly monotonic"
+            )
         _validate_no_partial_spatial_variables(dataset, lon_dim, lat_dim)
 
         dataset_source_grid = Grid.from_degrees(
@@ -414,6 +462,7 @@ class BilinearRegridder(Regridder):
     def __init__(self, source: Grid, target: Grid):
         super().__init__(source, target)
         object.__setattr__(self, "_supports_native_grid", None)
+        object.__setattr__(self, "_prepared_coords", None)
 
     def _can_use_native(self) -> bool:
         if self._supports_native_grid is None:
@@ -424,32 +473,74 @@ class BilinearRegridder(Regridder):
             )
         return bool(self._supports_native_grid)
 
+    def _prepare_coords(
+        self,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, bool, bool]:
+        """Validate coordinates and return ascending arrays with latitude reversal flags."""
+        if self._prepared_coords is None:
+            _assert_increasing(
+                self.source.lon,
+                axis_name="source longitude",
+                in_radians=True,
+            )
+            _assert_increasing(
+                self.target.lon,
+                axis_name="target longitude",
+                in_radians=True,
+            )
+            lat_source, reverse_src_lat = _normalize_monotonic_axis(
+                self.source.lat,
+                axis_name="source latitude",
+                in_radians=True,
+            )
+            lat_target, reverse_tgt_lat = _normalize_monotonic_axis(
+                self.target.lat,
+                axis_name="target latitude",
+                in_radians=True,
+            )
+            prepared = (
+                np.ascontiguousarray(self.source.lon, dtype=np.float64),
+                lat_source,
+                np.ascontiguousarray(self.target.lon, dtype=np.float64),
+                lat_target,
+                reverse_src_lat,
+                reverse_tgt_lat,
+            )
+            object.__setattr__(self, "_prepared_coords", prepared)
+        return self._prepared_coords
+
     def _bilinear_2d(self, field: Array) -> np.ndarray:
         field_arr = np.asarray(field)
-        lat_source = self.source.lat
-        lat_target = self.target.lat
-        lon_source = self.source.lon
-        lon_target = self.target.lon
-
         # Ensure the field has the correct shape (lon, lat)
-        if field_arr.shape != (len(lon_source), len(lat_source)):
+        if field_arr.shape != self.source.shape:
             raise ValueError(
-                f"Expected field shape {(len(lon_source), len(lat_source))}, "
-                f"got {field_arr.shape}"
+                f"Expected field shape {self.source.shape}, " f"got {field_arr.shape}"
             )
+
+        (
+            lon_source,
+            lat_source,
+            lon_target,
+            lat_target,
+            reverse_src_lat,
+            reverse_tgt_lat,
+        ) = self._prepare_coords()
+
+        field_oriented = field_arr[..., ::-1] if reverse_src_lat else field_arr
 
         if _native_bilinear_regrid is not None and self._can_use_native():
-            return _native_bilinear_regrid(
-                np.asarray(field_arr, dtype=np.float64),
-                np.asarray(lon_source, dtype=np.float64),
-                np.asarray(lat_source, dtype=np.float64),
-                np.asarray(lon_target, dtype=np.float64),
-                np.asarray(lat_target, dtype=np.float64),
+            result = _native_bilinear_regrid(
+                np.asarray(field_oriented, dtype=np.float64),
+                lon_source,
+                lat_source,
+                lon_target,
+                lat_target,
             )
+            return result[..., ::-1] if reverse_tgt_lat else result
 
         # Interpolate over latitude first (for each longitude)
         lat_interp = np.empty((len(lon_source), len(lat_target)), dtype=np.float64)
-        for i, lon_slice in enumerate(field_arr):
+        for i, lon_slice in enumerate(field_oriented):
             lat_interp[i, :] = np.interp(lat_target, lat_source, lon_slice)
 
         # Interpolate over longitude (for each target latitude)
@@ -457,7 +548,7 @@ class BilinearRegridder(Regridder):
         for j in range(len(lat_target)):
             result[:, j] = np.interp(lon_target, lon_source, lat_interp[:, j])
 
-        return result
+        return result[..., ::-1] if reverse_tgt_lat else result
 
     def _bilinear_nd(self, field: Array) -> np.ndarray:
         """Apply bilinear interpolation across arbitrary leading dimensions."""
@@ -470,14 +561,25 @@ class BilinearRegridder(Regridder):
         if field_arr.ndim == 2:
             return self._bilinear_2d(field_arr)
 
+        (
+            lon_source,
+            lat_source,
+            lon_target,
+            lat_target,
+            reverse_src_lat,
+            reverse_tgt_lat,
+        ) = self._prepare_coords()
+
         if _native_bilinear_regrid_nd is not None and self._can_use_native():
-            return _native_bilinear_regrid_nd(
-                np.asarray(field_arr, dtype=np.float64),
-                np.asarray(self.source.lon, dtype=np.float64),
-                np.asarray(self.source.lat, dtype=np.float64),
-                np.asarray(self.target.lon, dtype=np.float64),
-                np.asarray(self.target.lat, dtype=np.float64),
+            field_oriented = field_arr[..., ::-1] if reverse_src_lat else field_arr
+            result = _native_bilinear_regrid_nd(
+                np.asarray(field_oriented, dtype=np.float64),
+                lon_source,
+                lat_source,
+                lon_target,
+                lat_target,
             )
+            return result[..., ::-1] if reverse_tgt_lat else result
 
         leading_shape = field_arr.shape[:-2]
         result = np.empty(leading_shape + self.target.shape, dtype=np.float64)
@@ -489,10 +591,20 @@ class BilinearRegridder(Regridder):
         return self._bilinear_nd(field)
 
 
-def _assert_increasing(x: np.ndarray) -> None:
+def _assert_increasing(
+    x: np.ndarray, *, axis_name: str | None = None, in_radians: bool = False
+) -> None:
     arr = np.asarray(x)
     if arr.size > 1 and not bool(np.all(arr[1:] > arr[:-1])):
-        raise ValueError(f"Array is not increasing: {x}")
+        detail = _format_coordinate_violation(
+            arr, in_radians=in_radians, require_increasing=True
+        )
+        if axis_name is not None:
+            raise ValueError(
+                f"{axis_name} must be strictly increasing "
+                f"(Array is not increasing; {detail})"
+            )
+        raise ValueError(f"Array is not increasing ({detail})")
 
 
 def _latitude_cell_bounds(x: Array) -> np.ndarray:
@@ -526,25 +638,32 @@ def _conservative_latitude_weights(
     Returns:
         NumPy array with shape (target_size, source_size). Rows sum to 1.
     """
-    _assert_increasing(source_points)
-    _assert_increasing(target_points)
+    source_asc, reverse_source = _normalize_monotonic_axis(
+        source_points, axis_name="source latitude", in_radians=True
+    )
+    target_asc, reverse_target = _normalize_monotonic_axis(
+        target_points, axis_name="target latitude", in_radians=True
+    )
     if _native_conservative_latitude_weights is not None:
-        return _native_conservative_latitude_weights(
-            np.asarray(source_points, dtype=np.float64),
-            np.asarray(target_points, dtype=np.float64),
-        )
+        result = _native_conservative_latitude_weights(source_asc, target_asc)
+    else:
+        weights = _latitude_overlap(source_asc, target_asc)
 
-    weights = _latitude_overlap(source_points, target_points)
+        # Handle zero-sum rows to avoid division by zero
+        row_sums = np.sum(weights, axis=1, keepdims=True)
+        nonzero_mask = row_sums[:, 0] > 1e-15
+        result = np.empty_like(weights, dtype=np.float64)
+        if np.any(nonzero_mask):
+            result[nonzero_mask] = weights[nonzero_mask] / row_sums[nonzero_mask]
+        if not np.all(nonzero_mask):
+            result[~nonzero_mask] = 1.0 / result.shape[1]
 
-    # Handle zero-sum rows to avoid division by zero
-    row_sums = np.sum(weights, axis=1, keepdims=True)
-    nonzero_mask = row_sums[:, 0] > 1e-15
-    result = np.empty_like(weights, dtype=np.float64)
-    if np.any(nonzero_mask):
-        result[nonzero_mask] = weights[nonzero_mask] / row_sums[nonzero_mask]
-    if not np.all(nonzero_mask):
-        result[~nonzero_mask] = 1.0 / result.shape[1]
-
+    if reverse_source:
+        result = result[:, ::-1]
+    if reverse_target:
+        result = result[::-1, :]
+    if reverse_source or reverse_target:
+        result = np.ascontiguousarray(result)
     return result
 
 
@@ -608,12 +727,12 @@ def _conservative_longitude_weights(
     Returns:
         NumPy array with shape (target_size, source_size). Rows sum to 1.
     """
-    _assert_increasing(source_points)
-    _assert_increasing(target_points)
+    _assert_increasing(source_points, axis_name="source longitude", in_radians=True)
+    _assert_increasing(target_points, axis_name="target longitude", in_radians=True)
     if _native_conservative_longitude_weights is not None:
         return _native_conservative_longitude_weights(
-            np.asarray(source_points, dtype=np.float64),
-            np.asarray(target_points, dtype=np.float64),
+            np.ascontiguousarray(source_points, dtype=np.float64),
+            np.ascontiguousarray(target_points, dtype=np.float64),
         )
 
     weights = _longitude_overlap(target_points, source_points)
