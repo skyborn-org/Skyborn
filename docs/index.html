@@ -103,7 +103,7 @@
           <p class="hero-meta hud-label" data-i18n="hero.meta">BSD-3-CLAUSE · PYTHON 3.10–3.15 · LINUX · MACOS · WINDOWS · ZERO FORTRAN COMPILERS</p>
 
           <!-- 4-Preset Interactive Split Live Stage -->
-          <div id="hero-stage" class="stage-shell" aria-label="Interactive kernel preview">
+          <div id="hero-stage" class="stage-shell" role="region" aria-label="Interactive kernel preview">
             <div class="stage-bar">
               <div class="stage-presets" role="tablist" aria-label="Kernel preview presets">
                 <button type="button" id="stage-tab-spharm" class="stage-preset-btn hud-label is-active" role="tab" aria-selected="true" aria-controls="stage-split" tabindex="0" data-stage="spharm" data-i18n="stage.p1">S2N Spharm</button>
@@ -111,7 +111,13 @@
                 <button type="button" id="stage-tab-plot" class="stage-preset-btn hud-label" role="tab" aria-selected="false" aria-controls="stage-split" tabindex="-1" data-stage="plot" data-i18n="stage.p3">Curly Vector</button>
                 <button type="button" id="stage-tab-thermo" class="stage-preset-btn hud-label" role="tab" aria-selected="false" aria-controls="stage-split" tabindex="-1" data-stage="thermo" data-i18n="stage.p4">GPI &amp; Regrid</button>
               </div>
-              <span id="stage-status" class="stage-status hud-label" data-i18n="stage.auto">AUTO-CYCLING · HOVER TO PAUSE</span>
+              <div class="stage-controls">
+                <span id="stage-status" class="stage-status hud-label" data-i18n="stage.auto">AUTO-CYCLING</span>
+                <button type="button" id="stage-toggle" class="motion-toggle stage-toggle hud-label" aria-pressed="false" aria-label="Pause kernel preview auto-cycling" title="Pause kernel preview auto-cycling">
+                  <span class="motion-toggle__icon" aria-hidden="true">❚❚</span>
+                  <span class="motion-toggle__text">PAUSE</span>
+                </button>
+              </div>
               <div id="stage-progress" class="stage-progress is-running" aria-hidden="true"></div>
             </div>
 
@@ -122,10 +128,16 @@
         </div>
 
         <!-- Infinite Capability Marquee -->
-        <div class="marquee-band" aria-label="Skyborn capabilities marquee">
-          <div id="marquee-track" class="marquee-track">
-            <!-- Populated by app.js -->
+        <div id="marquee-band" class="marquee-band" role="region" aria-label="Skyborn capabilities marquee">
+          <div class="marquee-viewport">
+            <div id="marquee-track" class="marquee-track">
+              <!-- Populated by app.js -->
+            </div>
           </div>
+          <button type="button" id="marquee-toggle" class="motion-toggle marquee-toggle hud-label" aria-pressed="false" aria-label="Pause capabilities marquee" title="Pause capabilities marquee">
+            <span class="motion-toggle__icon" aria-hidden="true">❚❚</span>
+            <span class="motion-toggle__text">PAUSE</span>
+          </button>
         </div>
       </div>
     </section>
@@ -271,7 +283,7 @@
             <p class="section-lead" data-i18n="bench.lead">Verified median wall-clock speedups comparing Skyborn Pure-Rust kernels and zero-copy Python wrappers against pymannkendall, tcpyPI, legacy Fortran/C, and prior releases.</p>
           </div>
 
-          <div class="bench-strip" aria-label="Verified benchmark highlights">
+          <div class="bench-strip" role="region" aria-label="Verified benchmark highlights">
             <div class="bench-stat">
               <span class="bench-stat-val val-teal">633.3×</span>
               <span class="bench-stat-label hud-label" data-i18n="bench.s1Label">MK HAMED–RAO</span>

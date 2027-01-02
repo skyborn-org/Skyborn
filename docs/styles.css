@@ -489,6 +489,7 @@ pre {
 .tool-btn:focus-visible,
 .github-cta:focus-visible,
 .stage-preset-btn:focus-visible,
+.motion-toggle:focus-visible,
 .code-tabs-bar :is(.code-tab, .copy-btn):focus-visible,
 .tut-card-media:focus-visible,
 .api-entry__summary:focus-visible,
@@ -749,12 +750,48 @@ pre {
   color: var(--invert-fg);
 }
 
+.stage-controls {
+  display: inline-flex;
+  align-items: stretch;
+  margin-left: auto;
+}
+
 .stage-status {
   display: inline-flex;
   align-items: center;
-  padding: 10px 16px;
+  padding: 10px 14px;
   color: var(--faint);
   font-size: 0.625rem;
+}
+
+.motion-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 14px;
+  border-left: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.motion-toggle:hover {
+  color: var(--ink-strong);
+  background: var(--bg-raised);
+}
+
+.motion-toggle[aria-pressed="true"],
+.motion-toggle.is-paused {
+  background: var(--invert-bg);
+  color: var(--invert-fg);
+}
+
+.motion-toggle__icon {
+  font-size: 0.625rem;
+  line-height: 1;
 }
 
 .stage-progress {
@@ -906,8 +943,16 @@ pre {
 
 /* Infinite Capability Marquee */
 .marquee-band {
+  display: flex;
+  align-items: stretch;
   border-top: 1px solid var(--line);
   background: var(--bg-raised);
+  overflow: hidden;
+}
+
+.marquee-viewport {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   padding: 12px 0;
 }
@@ -918,8 +963,14 @@ pre {
   animation: marquee-scroll 42s linear infinite;
 }
 
-.marquee-band:hover .marquee-track {
+.marquee-band:hover .marquee-track,
+.marquee-band:focus-within .marquee-track,
+.marquee-band.is-paused .marquee-track {
   animation-play-state: paused;
+}
+
+.marquee-toggle {
+  background: var(--bg);
 }
 
 .marquee-group {
