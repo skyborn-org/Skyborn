@@ -151,6 +151,255 @@ class TestAttributionModel:
         with pytest.raises(ValueError, match="confidence"):
             model.ols(Cf, Proj, Z2, confidence=1.0)
 
+    @staticmethod
+    def _direct_ols_baseline(
+        X, y, Cf, Proj, Z2, *, confidence=0.90, hermitian_pinv=True
+    ):
+        """Reference OLS calculation using explicit inverses and pinv."""
+        nt, nf = X.shape
+        Cf1 = np.linalg.inv(Cf)
+        _Ft = np.linalg.multi_dot([X.T, Cf1, X])
+        _Ft1 = np.linalg.inv(_Ft)
+        Ft = np.linalg.multi_dot([_Ft1, X.T, Cf1]).T
+
+        _y = y.reshape((nt, 1))
+        beta_hat = np.linalg.multi_dot([_y.T, Ft, Proj.T])
+
+        nz2 = Z2.shape[1]
+        Var_valid = (Z2 @ Z2.T) / nz2
+        Var_beta_hat = np.linalg.multi_dot([Proj, Ft.T, Var_valid, Ft, Proj.T])
+
+        q = 0.5 + confidence / 2.0
+        t_crit = stats.t.ppf(q, df=nz2)
+        half_width = t_crit * np.sqrt(np.diag(Var_beta_hat).T)
+        beta_hat_inf = beta_hat - half_width
+        beta_hat_sup = beta_hat + half_width
+
+        epsilon = _y - np.linalg.multi_dot([X, np.linalg.inv(Proj), beta_hat.T])
+        dof = (nt - 1) - nf
+        d_cons = (
+            np.linalg.multi_dot(
+                [
+                    epsilon.T,
+                    np.linalg.pinv(Var_valid, hermitian=hermitian_pinv),
+                    epsilon,
+                ]
+            )
+            / dof
+        )
+        stat = float(np.squeeze(d_cons))
+        pval = float(np.squeeze(1.0 - stats.f.cdf(stat, dfn=dof, dfd=nz2)))
+        return beta_hat[0], beta_hat_inf[0], beta_hat_sup[0], stat, pval
+
+    def test_ols_full_rank_matches_direct_inverse_and_avoids_inv_pinv(self):
+        """Verify factored OLS matches direct inverse for full-rank Z2."""
+        rng = np.random.default_rng(2025)
+        nt, nf, nz2 = 40, 3, 100
+        y = rng.standard_normal(nt)
+        X = rng.standard_normal((nt, nf))
+        A = rng.standard_normal((nt, nt))
+        Cf = A @ A.T + 0.5 * np.eye(nt)
+        Proj = np.array([[1.0, 0.25, 0.0], [0.0, 1.0, -0.15], [0.1, 0.0, 1.0]])
+        Z2 = rng.standard_normal((nt, nz2))
+
+        ref_beta, ref_inf, ref_sup, ref_stat, ref_pval = self._direct_ols_baseline(
+            X, y, Cf, Proj, Z2
+        )
+
+        X_orig = X.copy()
+        y_orig = y.copy()
+        Cf_orig = Cf.copy()
+        Proj_orig = Proj.copy()
+        Z2_orig = Z2.copy()
+
+        model = AttributionModel(X, y)
+        with (
+            patch(
+                "numpy.linalg.inv",
+                side_effect=AssertionError("ols must not call np.linalg.inv"),
+            ),
+            patch(
+                "numpy.linalg.pinv",
+                side_effect=AssertionError("ols must not call np.linalg.pinv"),
+            ),
+        ):
+            result = model.ols(Cf, Proj, Z2)
+
+        np.testing.assert_allclose(result["beta_hat"], ref_beta, rtol=1e-12, atol=1e-12)
+        np.testing.assert_allclose(
+            result["beta_hat_inf"], ref_inf, rtol=1e-12, atol=1e-12
+        )
+        np.testing.assert_allclose(
+            result["beta_hat_sup"], ref_sup, rtol=1e-12, atol=1e-12
+        )
+        np.testing.assert_allclose(
+            result.consistency_statistic, ref_stat, rtol=1e-12, atol=1e-12
+        )
+        np.testing.assert_allclose(
+            result.consistency_pvalue, ref_pval, rtol=1e-12, atol=1e-12
+        )
+
+        np.testing.assert_array_equal(X, X_orig)
+        np.testing.assert_array_equal(y, y_orig)
+        np.testing.assert_array_equal(Cf, Cf_orig)
+        np.testing.assert_array_equal(Proj, Proj_orig)
+        np.testing.assert_array_equal(Z2, Z2_orig)
+
+    def test_ols_low_rank_consistency_statistic_matches_hermitian_pinv(self):
+        """Verify low-rank Z2 consistency stats match Hermitian pinv."""
+        rng = np.random.default_rng(314)
+        nt, nf, nz2 = 120, 3, 30
+        y = rng.standard_normal(nt)
+        X = rng.standard_normal((nt, nf))
+        A = rng.standard_normal((nt, nt))
+        Cf = A @ A.T + 0.5 * np.eye(nt)
+        Proj = np.eye(nf)
+        Z2 = rng.standard_normal((nt, nz2))
+
+        ref_beta, ref_inf, ref_sup, ref_stat, ref_pval = self._direct_ols_baseline(
+            X, y, Cf, Proj, Z2, hermitian_pinv=True
+        )
+
+        model = AttributionModel(X, y)
+        result = model.ols(Cf, Proj, Z2)
+
+        assert result.consistency_statistic >= 0.0
+        assert 0.0 <= result.consistency_pvalue <= 1.0
+        np.testing.assert_allclose(result["beta_hat"], ref_beta, rtol=1e-12, atol=1e-12)
+        np.testing.assert_allclose(
+            result["beta_hat_inf"], ref_inf, rtol=1e-12, atol=1e-12
+        )
+        np.testing.assert_allclose(
+            result["beta_hat_sup"], ref_sup, rtol=1e-12, atol=1e-12
+        )
+        np.testing.assert_allclose(
+            result.consistency_statistic, ref_stat, rtol=1e-11, atol=1e-11
+        )
+        np.testing.assert_allclose(
+            result.consistency_pvalue, ref_pval, rtol=1e-11, atol=1e-11
+        )
+
+    def test_ols_rank_deficient_and_zero_z2(self):
+        """Verify rank-deficient and all-zero Z2 avoid division by zero."""
+        rng = np.random.default_rng(999)
+        nt, nf, nz2 = 30, 2, 20
+        y = rng.standard_normal(nt)
+        X = rng.standard_normal((nt, nf))
+        A = rng.standard_normal((nt, nt))
+        Cf = A @ A.T + 0.5 * np.eye(nt)
+        Proj = np.eye(nf)
+
+        # Rank-deficient Z2 (only 5 independent columns repeated/combined)
+        base_cols = rng.standard_normal((nt, 5))
+        weights = rng.standard_normal((5, nz2))
+        Z2_rank_def = base_cols @ weights
+
+        ref_beta, ref_inf, ref_sup, ref_stat, ref_pval = self._direct_ols_baseline(
+            X, y, Cf, Proj, Z2_rank_def, hermitian_pinv=True
+        )
+        model = AttributionModel(X, y)
+        res_rank_def = model.ols(Cf, Proj, Z2_rank_def)
+
+        assert res_rank_def.consistency_statistic >= 0.0
+        assert np.isfinite(res_rank_def.consistency_statistic)
+        assert 0.0 <= res_rank_def.consistency_pvalue <= 1.0
+        np.testing.assert_allclose(
+            res_rank_def["beta_hat"], ref_beta, rtol=1e-12, atol=1e-12
+        )
+        np.testing.assert_allclose(
+            res_rank_def["beta_hat_inf"], ref_inf, rtol=1e-12, atol=1e-12
+        )
+        np.testing.assert_allclose(
+            res_rank_def["beta_hat_sup"], ref_sup, rtol=1e-12, atol=1e-12
+        )
+        np.testing.assert_allclose(
+            res_rank_def.consistency_statistic, ref_stat, rtol=1e-10, atol=1e-10
+        )
+        np.testing.assert_allclose(
+            res_rank_def.consistency_pvalue, ref_pval, rtol=1e-10, atol=1e-10
+        )
+
+        # All-zero Z2
+        Z2_zero = np.zeros((nt, nz2))
+        res_zero = model.ols(Cf, Proj, Z2_zero)
+        assert res_zero.consistency_statistic == 0.0
+        assert res_zero.consistency_pvalue == 1.0
+        np.testing.assert_allclose(res_zero["beta_hat"], ref_beta, rtol=1e-12)
+        np.testing.assert_array_equal(res_zero["beta_hat_inf"], res_zero["beta_hat"])
+        np.testing.assert_array_equal(res_zero["beta_hat_sup"], res_zero["beta_hat"])
+
+    @pytest.mark.parametrize("mode", ["asymmetric", "indefinite"])
+    def test_ols_nonsymmetric_and_indefinite_cf(self, mode):
+        """Verify LU fallback and trans=1 solve match direct inverse for non-SPD Cf."""
+        rng = np.random.default_rng(77)
+        nt, nf, nz2 = 25, 3, 60
+        y = rng.standard_normal(nt)
+        X = rng.standard_normal((nt, nf))
+        Proj = np.array([[1.0, 0.3, 0.0], [0.0, 1.0, 0.2], [0.0, 0.0, 1.0]])
+        Z2 = rng.standard_normal((nt, nz2))
+
+        if mode == "asymmetric":
+            Cf = np.eye(nt) * 4.0 + 0.2 * rng.standard_normal((nt, nt))
+        else:
+            signs = np.where(np.arange(nt) % 2 == 0, 1.0, -1.0)
+            Q, _ = np.linalg.qr(rng.standard_normal((nt, nt)))
+            Cf = Q @ np.diag(signs * 3.0) @ Q.T
+
+        ref_beta, ref_inf, ref_sup, ref_stat, ref_pval = self._direct_ols_baseline(
+            X, y, Cf, Proj, Z2
+        )
+        model = AttributionModel(X, y)
+        result = model.ols(Cf, Proj, Z2)
+
+        np.testing.assert_allclose(result["beta_hat"], ref_beta, rtol=1e-11, atol=1e-11)
+        np.testing.assert_allclose(
+            result["beta_hat_inf"], ref_inf, rtol=1e-11, atol=1e-11
+        )
+        np.testing.assert_allclose(
+            result["beta_hat_sup"], ref_sup, rtol=1e-11, atol=1e-11
+        )
+        np.testing.assert_allclose(
+            result.consistency_statistic, ref_stat, rtol=1e-11, atol=1e-11
+        )
+        np.testing.assert_allclose(
+            result.consistency_pvalue, ref_pval, rtol=1e-11, atol=1e-11
+        )
+
+    def test_ols_singular_matrices_raise_linalg_error(self):
+        """Verify singular Cf, _Ft, or Proj raise np.linalg.LinAlgError."""
+        rng = np.random.default_rng(101)
+        nt, nf, nz2 = 12, 2, 20
+        y = rng.standard_normal(nt)
+        X = rng.standard_normal((nt, nf))
+        Cf_spd = np.eye(nt)
+        Proj_ok = np.eye(nf)
+        Z2 = rng.standard_normal((nt, nz2))
+
+        model = AttributionModel(X, y)
+
+        # Singular Cf
+        Cf_sing = np.zeros((nt, nt))
+        Cf_sing[0, 0] = 1.0
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            with pytest.raises(np.linalg.LinAlgError):
+                model.ols(Cf_sing, Proj_ok, Z2)
+
+        # Singular Proj
+        Proj_sing = np.array([[1.0, 1.0], [1.0, 1.0]])
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            with pytest.raises(np.linalg.LinAlgError):
+                model.ols(Cf_spd, Proj_sing, Z2)
+
+        # Singular _Ft (zero column in X)
+        X_rank_def = np.column_stack([X[:, 0], np.zeros(nt)])
+        model_rank_def = AttributionModel(X_rank_def, y)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            with pytest.raises(np.linalg.LinAlgError):
+                model_rank_def.ols(Cf_spd, Proj_ok, Z2)
+
     def test_ribes_method(self, sample_data, capsys):
         """Test Ribes attribution method."""
         y, X = sample_data

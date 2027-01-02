@@ -171,15 +171,17 @@ def _factor_covariance(
     return ("lu", (lu, piv))
 
 
-def _solve_factored(factored: _FactorizedMatrix, rhs: np.ndarray) -> np.ndarray:
-    """Solve ``A x = rhs`` using a precomputed Cholesky or LU factorization."""
+def _solve_factored(
+    factored: _FactorizedMatrix, rhs: np.ndarray, *, trans: Literal[0, 1, 2] = 0
+) -> np.ndarray:
+    """Solve ``A x = rhs`` (or ``A^T x = rhs`` when ``trans=1``) using a precomputed factorization."""
     method, factor = factored
     if method == "cholesky":
         return np.asarray(
             linalg.cho_solve(factor, rhs, overwrite_b=False, check_finite=False)
         )
     return np.asarray(
-        linalg.lu_solve(factor, rhs, overwrite_b=False, check_finite=False)
+        linalg.lu_solve(factor, rhs, trans=trans, overwrite_b=False, check_finite=False)
     )
 
 
@@ -283,21 +285,22 @@ class AttributionModel:
         if not 0.0 < confidence < 1.0:
             raise ValueError(f"confidence must be between 0 and 1, got {confidence!r}.")
 
-        # computes the covariance inverse
-        Cf1 = np.linalg.inv(Cf)
-
-        _Ft = np.linalg.multi_dot([self.X.T, Cf1, self.X])
-        _Ft1 = np.linalg.inv(_Ft)
-        Ft = np.linalg.multi_dot([_Ft1, self.X.T, Cf1]).T
+        # Solve Cf * W = X and _Ft * Ft^T = X^T * Cf^-1 without explicit inverses
+        cf_sym = _is_symmetric(Cf)
+        cf_factor = _factor_covariance(Cf, symmetric=cf_sym)
+        W = _solve_factored(cf_factor, self.X)
+        _Ft = self.X.T @ W
+        W_t = W if cf_sym else _solve_factored(cf_factor, self.X, trans=1)
+        ft_factor = _factor_covariance(_Ft)
+        Ft = _solve_factored(ft_factor, W_t.T).T
 
         _y = self.y.reshape((self.nt, 1))
         beta_hat = np.linalg.multi_dot([_y.T, Ft, Proj.T])
 
-        # 1-D confidence interval
+        # 1-D confidence interval without materializing dense (nt, nt) Var_valid
         nz2 = Z2.shape[1]
-        Z2t = Z2.T
-        Var_valid = np.dot(Z2t.T, Z2t) / nz2
-        Var_beta_hat = np.linalg.multi_dot([Proj, Ft.T, Var_valid, Ft, Proj.T])
+        proj_ft_z2 = (Proj @ Ft.T) @ Z2
+        Var_beta_hat = (proj_ft_z2 @ proj_ft_z2.T) / nz2
 
         q = 0.5 + confidence / 2.0
         t_crit = stats.t.ppf(q, df=nz2)
@@ -306,14 +309,22 @@ class AttributionModel:
         beta_hat_sup = beta_hat + half_width
 
         # consistency check
-        epsilon = _y - np.linalg.multi_dot([self.X, np.linalg.inv(Proj), beta_hat.T])
+        proj_factor = _factor_covariance(Proj)
+        epsilon = _y - self.X @ _solve_factored(proj_factor, beta_hat.T)
 
-        # AT99 formula provided by Allen & Tett (1999)
-        d_cons = np.linalg.multi_dot(
-            [epsilon.T, np.linalg.pinv(Var_valid), epsilon]
-        ) / (self.n_reduced - self.num_forcings)
-        consistency_statistic = float(np.squeeze(d_cons))
-        rien = stats.f.cdf(d_cons, dfn=self.n_reduced - self.num_forcings, dfd=nz2)
+        # AT99 formula provided by Allen & Tett (1999) via thin SVD of Z2
+        U, s, _ = np.linalg.svd(Z2, full_matrices=False)
+        if s.size == 0 or s[0] == 0.0:
+            quad = 0.0
+        else:
+            keep = (s * s) > 1e-15 * (s[0] * s[0])
+            scaled = (U[:, keep].T @ epsilon[:, 0]) / s[keep]
+            quad = nz2 * float(np.dot(scaled, scaled))
+
+        dof = self.n_reduced - self.num_forcings
+        d_cons = quad / dof
+        consistency_statistic = float(d_cons)
+        rien = stats.f.cdf(d_cons, dfn=dof, dfd=nz2)
         pv_cons = float(np.squeeze(1 - rien))
 
         logger.info("Consistency test: %s p-value: %.5f", cons_test, pv_cons)
