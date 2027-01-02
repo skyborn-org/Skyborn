@@ -83,9 +83,17 @@
               <a class="api-pill" href="#cdo">cdo</a>
             </div>
             <div class="api-controls">
-              <input id="api-filter" class="api-search" type="search" placeholder="Filter symbols or parameters (e.g. curly, ref_length_px, CAPE)..." aria-label="Filter API symbols" />
+              <search class="api-search-group" role="search" aria-labelledby="api-filter-label">
+                <label id="api-filter-label" class="api-search__label hud-label" for="api-filter" data-i18n="api.filterLabel">FILTER API</label>
+                <input id="api-filter" class="api-search" type="search" placeholder="Filter symbols or parameters (e.g. curly, ref_length_px, CAPE)..." data-i18n-placeholder="api.filterPlaceholder" />
+              </search>
               <button type="button" id="api-expand-toggle" class="api-toggle-btn hud-label">EXPAND ALL</button>
             </div>
+          </div>
+          <div id="api-empty-state" class="api-card api-empty-state" role="status" aria-live="polite" hidden>
+            <p class="api-empty-state__title" data-i18n="api.emptyTitle">No matching API symbols</p>
+            <p class="api-empty-state__hint" data-i18n="api.emptyHint">Try a module name, function name, or parameter keyword, or clear the filter to restore all symbols.</p>
+            <button type="button" id="api-clear-filter" class="api-toggle-btn hud-label" data-i18n="api.clearFilter">CLEAR FILTER</button>
           </div>
         </div>
       </div>
