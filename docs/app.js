@@ -823,11 +823,13 @@
       var isMajor = i % 5 === 0;
       var tick = document.createElement('div');
       tick.className = 'ruler-tick ' + (isMajor ? 'ruler-tick--major' : 'ruler-tick--minor');
+      tick.setAttribute('aria-hidden', 'true');
       tick.style.setProperty('--i', String(i));
 
       if (isMajor) {
         var num = document.createElement('span');
         num.className = 'ruler-tick-num';
+        num.setAttribute('aria-hidden', 'true');
         num.textContent = String(i);
         tick.appendChild(num);
       }
@@ -837,6 +839,7 @@
     for (var s = 0; s < SECTIONS.length; s++) {
       var mark = document.createElement('div');
       mark.className = 'ruler-section-mark';
+      mark.setAttribute('aria-hidden', 'true');
       tape.appendChild(mark);
       rulerState.sectionMarks.push(mark);
     }
@@ -857,11 +860,23 @@
         btn.className = 'ruler-anchor';
         btn.setAttribute('data-section-target', sec.id);
         btn.textContent = state.lang === 'zh' ? sec.zh : sec.en;
+        var suppressNextClick = false;
+        btn.addEventListener('click', function () {
+          if (suppressNextClick) {
+            suppressNextClick = false;
+            return;
+          }
+          var target = document.getElementById(sec.id);
+          if (target) {
+            target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+        });
         btn.addEventListener('pointerdown', function (e) {
           if (e.button !== 0) {
             return;
           }
           e.preventDefault();
+          suppressNextClick = false;
           var startY = e.clientY;
           var promoted = false;
           var rulerEl = document.getElementById('scroll-ruler');
@@ -888,12 +903,11 @@
             window.removeEventListener('pointerup', onEnd);
             window.removeEventListener('pointercancel', onEnd);
             if (promoted) {
+              suppressNextClick = true;
               exitScrubMode(rulerEl || btn);
-            } else {
-              var target = document.getElementById(sec.id);
-              if (target) {
-                target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-              }
+              window.setTimeout(function () {
+                suppressNextClick = false;
+              }, 0);
             }
           }
 
@@ -963,8 +977,14 @@
 
     for (var b = 0; b < rulerState.anchorBtns.length; b++) {
       var btn = rulerState.anchorBtns[b];
-      btn.classList.toggle('is-active', b === activeIdx);
+      var isActive = b === activeIdx;
+      btn.classList.toggle('is-active', isActive);
       btn.classList.toggle('is-split-bottom', b === activeIdx + 1);
+      if (isActive) {
+        btn.setAttribute('aria-current', 'location');
+      } else {
+        btn.removeAttribute('aria-current');
+      }
     }
   }
 
@@ -1112,6 +1132,38 @@
     rulerEl.addEventListener('pointercancel', stopDrag);
     window.addEventListener('pointerup', stopDrag);
     window.addEventListener('blur', stopDrag);
+    rulerEl.addEventListener('keydown', function (e) {
+      var maxScroll = getMaxScroll();
+      var smallStep = Math.max(80, Math.round(window.innerHeight * 0.15), Math.ceil(maxScroll * 0.02));
+      var pageStep = Math.max(Math.round(window.innerHeight * 0.85), Math.ceil(maxScroll * 0.1));
+      var targetTop = null;
+
+      if (e.key === 'ArrowUp') {
+        targetTop = window.scrollY - smallStep;
+      } else if (e.key === 'ArrowDown') {
+        targetTop = window.scrollY + smallStep;
+      } else if (e.key === 'PageUp') {
+        targetTop = window.scrollY - pageStep;
+      } else if (e.key === 'PageDown') {
+        targetTop = window.scrollY + pageStep;
+      } else if (e.key === 'Home') {
+        targetTop = 0;
+      } else if (e.key === 'End') {
+        targetTop = maxScroll;
+      } else {
+        return;
+      }
+
+      e.preventDefault();
+      targetTop = Math.max(0, Math.min(maxScroll, targetTop));
+      document.documentElement.setAttribute('data-ruler-scrolling', 'on');
+      window.clearTimeout(rulerState.scrollIdleTimer);
+      rulerState.scrollIdleTimer = window.setTimeout(function () {
+        document.documentElement.removeAttribute('data-ruler-scrolling');
+      }, 650);
+      window.scrollTo({ top: targetTop, behavior: 'instant' });
+      updateRuler();
+    });
   }
 
   function bindApiFilter() {

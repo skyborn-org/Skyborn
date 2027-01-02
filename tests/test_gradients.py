@@ -149,11 +149,12 @@ class TestMeridionalGradient:
         assert gradient.shape == temp_slice.shape
         assert np.all(np.isfinite(gradient))
 
-        # Temperature gradient should be generally negative (decreasing toward poles)
-        # Check that the mean gradient has the right sign in the tropics
-        tropical_mask = (temp_slice.lat >= -30) & (temp_slice.lat <= 30)
-        tropical_gradient = gradient[tropical_mask, :]
-        assert np.mean(tropical_gradient) < 0  # Generally decreasing northward
+        # Temperature peaks near the equator (~cos(lat)) and decreases toward both poles,
+        # so dT/dy is negative in the Northern Hemisphere and positive in the Southern Hemisphere.
+        nh_mask = (temp_slice.lat > 0) & (temp_slice.lat <= 60)
+        sh_mask = (temp_slice.lat >= -60) & (temp_slice.lat < 0)
+        assert np.mean(gradient[nh_mask, :]) < 0  # Decreasing northward in NH
+        assert np.mean(gradient[sh_mask, :]) > 0  # Increasing northward toward equator in SH
 
     def test_calculate_meridional_gradient_different_axes(self):
         """Test meridional gradient calculation with different axis positions."""
@@ -172,6 +173,75 @@ class TestMeridionalGradient:
             field_transposed, latitudes, lat_axis=0
         )
         assert gradient2.shape == field_transposed.shape
+
+    def test_calculate_meridional_gradient_default_axis_2d_rectangular(self):
+        """Default lat_axis=-2 should differentiate along latitude on 2D (lat, lon) grids."""
+        lats = np.linspace(-60, 60, 13)
+        lons = np.linspace(0, 340, 18)
+        lat_grid, lon_grid = np.meshgrid(lats, lons, indexing="ij")
+        field = 2.0 * lat_grid - 0.5 * lon_grid
+        field_snapshot = field.copy()
+
+        grad_default = calculate_meridional_gradient(field, lats)
+        grad_explicit = calculate_meridional_gradient(field, lats, lat_axis=0)
+
+        assert_array_equal(field, field_snapshot)
+        assert grad_default.shape == field.shape
+        assert_array_almost_equal(grad_default, grad_explicit)
+
+        expected = 2.0 / (np.pi / 180.0 * EARTH_RADIUS)
+        assert np.allclose(grad_default, expected, rtol=1e-12)
+
+    def test_calculate_meridional_gradient_default_axis_3d_rectangular(self):
+        """Default lat_axis=-2 should differentiate along latitude on 3D (time, lat, lon) grids."""
+        n_time = 4
+        lats = np.linspace(-45, 45, 10)
+        lons = np.linspace(0, 330, 12)
+        lat_grid, lon_grid = np.meshgrid(lats, lons, indexing="ij")
+        time_scale = np.arange(1, n_time + 1, dtype=float)[:, None, None]
+        field = time_scale * (3.0 * lat_grid[None, :, :] + 1.0 * lon_grid[None, :, :])
+
+        grad_default = calculate_meridional_gradient(field, lats)
+        grad_explicit = calculate_meridional_gradient(field, lats, lat_axis=1)
+
+        assert grad_default.shape == field.shape
+        assert_array_almost_equal(grad_default, grad_explicit)
+
+        expected = time_scale * (3.0 / (np.pi / 180.0 * EARTH_RADIUS))
+        assert np.allclose(grad_default, expected, rtol=1e-12)
+
+    def test_calculate_meridional_gradient_default_axis_2d_square(self):
+        """Default lat_axis=-2 must differentiate along latitude, not longitude, on square grids."""
+        n = 11
+        lats = np.linspace(-50, 50, n)
+        lons = np.linspace(0, 100, n)
+        lat_grid, lon_grid = np.meshgrid(lats, lons, indexing="ij")
+        # Distinct slopes along lat (4.0) vs lon (-7.0)
+        field = 4.0 * lat_grid - 7.0 * lon_grid
+
+        grad_default = calculate_meridional_gradient(field, lats)
+        grad_explicit_lat = calculate_meridional_gradient(field, lats, lat_axis=0)
+        grad_wrong_lon = calculate_meridional_gradient(field, lats, lat_axis=-1)
+
+        assert grad_default.shape == field.shape
+        assert_array_almost_equal(grad_default, grad_explicit_lat)
+        assert not np.allclose(grad_default, grad_wrong_lon)
+
+        expected_lat = 4.0 / (np.pi / 180.0 * EARTH_RADIUS)
+        assert np.allclose(grad_default, expected_lat, rtol=1e-12)
+
+    def test_calculate_meridional_gradient_1d_array(self):
+        """1D arrays without lat_axis should raise a helpful ValueError; lat_axis=0 should succeed."""
+        lats = np.linspace(-60, 60, 13)
+        profile = 1.5 * lats
+
+        with pytest.raises(ValueError, match="lat_axis=0"):
+            calculate_meridional_gradient(profile, lats)
+
+        grad_1d = calculate_meridional_gradient(profile, lats, lat_axis=0)
+        expected = 1.5 / (np.pi / 180.0 * EARTH_RADIUS)
+        assert grad_1d.shape == profile.shape
+        assert np.allclose(grad_1d, expected, rtol=1e-12)
 
 
 class TestZonalGradient:
@@ -196,8 +266,16 @@ class TestZonalGradient:
         gradient_mid = np.mean(gradient[1, 10:-10])  # 30°N
         gradient_high = np.mean(gradient[2, 10:-10])  # 60°N
 
-        # Gradient should decrease as we move away from equator
-        assert gradient_equator > gradient_mid > gradient_high
+        # Physical zonal distance per degree shrinks as cos(lat), so for a constant
+        # df/d(lon) the zonal gradient df/dx = (df/d(lon)) / (R * cos(lat)) increases
+        # with latitude away from the equator.
+        assert gradient_equator < gradient_mid < gradient_high
+        assert np.isclose(
+            gradient_mid, gradient_equator / np.cos(np.radians(30)), rtol=1e-6
+        )
+        assert np.isclose(
+            gradient_high, gradient_equator / np.cos(np.radians(60)), rtol=1e-6
+        )
 
     def test_calculate_zonal_gradient_3d(self):
         """Test zonal gradient for 3D data."""

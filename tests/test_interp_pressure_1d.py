@@ -234,7 +234,7 @@ class TestInterpPressure1D:
 
         monkeypatch.setattr(interpolation_mod, "_dinterp_pressure_1d", None)
 
-        with pytest.raises(RuntimeError, match="compiled Fortran backend"):
+        with pytest.raises(RuntimeError, match="skyborn-backend"):
             interp_pressure_1d(
                 np.array([10.0, 20.0]),
                 np.array([1000.0, 900.0]),

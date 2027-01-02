@@ -22,6 +22,7 @@ __all__ = [
 ]
 import inspect
 import sys
+import warnings
 from importlib import import_module
 from importlib import util as importlib_util
 from importlib.machinery import EXTENSION_SUFFIXES
@@ -84,11 +85,11 @@ def _ar1_backend_available() -> bool:
 
 
 def _require_liang_backend() -> ModuleType:
-    """Return the compiled Liang backend or raise a build error."""
+    """Return the compiled Liang backend or raise an import error."""
     if _LIANG_BACKEND is None:
         raise ImportError(
             "The compiled Skyborn causality backend is unavailable. "
-            "Build src/skyborn/calc/causality with Meson first."
+            "Install `skyborn-backend` (`pip install skyborn-backend`)."
         )
     return _LIANG_BACKEND
 
@@ -155,8 +156,10 @@ def ar1_fit_evenly(y: np.ndarray) -> float:
     g = ar1_mod.params[2]
 
     if g > 1:
-        print(
-            "Warning: AR(1) fitted autocorrelation greater than 1; setting to 1-eps^{1/4}"
+        warnings.warn(
+            "AR(1) fitted autocorrelation greater than 1; setting to 1-eps^{1/4}",
+            UserWarning,
+            stacklevel=2,
         )
         eps = np.spacing(1.0)
         g = 1.0 - eps ** (1 / 4)
@@ -241,7 +244,7 @@ def sm_ar1_sim(
         if not native_available:
             raise ImportError(
                 "The compiled AR(1) filtering backend is unavailable. "
-                "Build src/skyborn/calc/causality with Meson first."
+                "Install `skyborn-backend` (`pip install skyborn-backend`)."
             )
         use_native = True
     else:

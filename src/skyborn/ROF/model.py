@@ -10,6 +10,10 @@ Reference
      https://github.com/rafaelcabreu/attribution, by Rafael Abreu
 """
 
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
 from typing import Literal
 
 import numpy as np
@@ -18,7 +22,118 @@ import scipy.stats as stats
 from .preprocess import PreProcess
 from .utils import chi2_test
 
-__all__ = ["AttributionModel"]
+logger = logging.getLogger(__name__)
+
+__all__ = [
+    "AttributionModel",
+    "Chi2HypothesisTest",
+    "OLSResult",
+    "RibesHypothesisTests",
+    "RibesResult",
+]
+
+
+class OLSResult(dict[str, np.ndarray]):
+    """Dictionary-compatible OLS attribution result with consistency diagnostics.
+
+    Preserves the ``{"beta_hat", "beta_hat_inf", "beta_hat_sup"}`` keys while
+    exposing Allen & Tett (1999) consistency test metadata as attributes.
+    """
+
+    consistency_test: str
+    consistency_pvalue: float
+    consistency_statistic: float
+
+    def __init__(
+        self,
+        *,
+        beta_hat: np.ndarray,
+        beta_hat_inf: np.ndarray,
+        beta_hat_sup: np.ndarray,
+        consistency_test: str,
+        consistency_pvalue: float,
+        consistency_statistic: float,
+    ) -> None:
+        super().__init__(
+            beta_hat=beta_hat,
+            beta_hat_inf=beta_hat_inf,
+            beta_hat_sup=beta_hat_sup,
+        )
+        self.consistency_test = consistency_test
+        self.consistency_pvalue = float(consistency_pvalue)
+        self.consistency_statistic = float(consistency_statistic)
+
+    def copy(self) -> OLSResult:
+        """Return a shallow copy preserving consistency test attributes."""
+        return OLSResult(
+            beta_hat=self["beta_hat"],
+            beta_hat_inf=self["beta_hat_inf"],
+            beta_hat_sup=self["beta_hat_sup"],
+            consistency_test=self.consistency_test,
+            consistency_pvalue=self.consistency_pvalue,
+            consistency_statistic=self.consistency_statistic,
+        )
+
+
+@dataclass(frozen=True)
+class Chi2HypothesisTest:
+    """Chi-square hypothesis test diagnostic from Ribes et al. (2017)."""
+
+    name: str
+    statistic: float
+    pvalue: float
+    maximum_likelihood: float
+    df: int
+
+
+@dataclass(frozen=True)
+class RibesHypothesisTests:
+    """Structured chi-square hypothesis test results from ``AttributionModel.ribes()``."""
+
+    internal_variability: Chi2HypothesisTest
+    all_forcings: Chi2HypothesisTest
+    individual_forcings: tuple[Chi2HypothesisTest, ...]
+
+
+class RibesResult(tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]):
+    """Tuple-compatible Ribes attribution result with hypothesis test diagnostics.
+
+    Unpacks into ``(y_star_hat, Xi_star_hat, Cy_star_hat, Cxi_star_hat)`` while
+    exposing structured chi-square test results via ``hypothesis_tests``.
+    """
+
+    hypothesis_tests: RibesHypothesisTests
+
+    def __new__(
+        cls,
+        y_star_hat: np.ndarray,
+        Xi_star_hat: np.ndarray,
+        Cy_star_hat: np.ndarray,
+        Cxi_star_hat: np.ndarray,
+        *,
+        hypothesis_tests: RibesHypothesisTests,
+    ) -> RibesResult:
+        instance = super().__new__(
+            cls, (y_star_hat, Xi_star_hat, Cy_star_hat, Cxi_star_hat)
+        )
+        instance.hypothesis_tests = hypothesis_tests
+        return instance
+
+    @property
+    def y_star_hat(self) -> np.ndarray:
+        return self[0]
+
+    @property
+    def Xi_star_hat(self) -> np.ndarray:
+        return self[1]
+
+    @property
+    def Cy_star_hat(self) -> np.ndarray:
+        return self[2]
+
+    @property
+    def Cxi_star_hat(self) -> np.ndarray:
+        return self[3]
 
 
 class AttributionModel:
@@ -58,7 +173,7 @@ class AttributionModel:
         Z2: np.ndarray,
         cons_test: Literal["AT99"] = "AT99",
         confidence: float = 0.90,
-    ) -> dict[str, np.ndarray]:
+    ) -> OLSResult:
         """
         Ordinary Least Square (OLS) estimation of beta from the linear model y = beta * X + epsilon as discussed in the
         following reference:
@@ -76,8 +191,9 @@ class AttributionModel:
         :param confidence: float
             Two-sided confidence level in (0, 1) (default 0.90 for 5-95% interval)
         :return:
-        Beta_hat: dict
-            Dictionary with estimation of beta_hat and the upper and lower confidence intervals
+        Beta_hat: OLSResult
+            Dictionary subclass with estimation of beta_hat and the upper and lower confidence intervals,
+            plus ``consistency_test``, ``consistency_pvalue``, and ``consistency_statistic`` attributes.
         """
         if cons_test != "AT99":
             raise ValueError(
@@ -115,22 +231,22 @@ class AttributionModel:
         d_cons = np.linalg.multi_dot(
             [epsilon.T, np.linalg.pinv(Var_valid), epsilon]
         ) / (self.n_reduced - self.num_forcings)
+        consistency_statistic = float(np.squeeze(d_cons))
         rien = stats.f.cdf(d_cons, dfn=self.n_reduced - self.num_forcings, dfd=nz2)
         pv_cons = float(np.squeeze(1 - rien))
 
-        print("Consistency test: %s p-value: %.5f" % (cons_test, pv_cons))
+        logger.info("Consistency test: %s p-value: %.5f", cons_test, pv_cons)
 
-        Beta_hat = {
-            "beta_hat": beta_hat[0],
-            "beta_hat_inf": beta_hat_inf[0],
-            "beta_hat_sup": beta_hat_sup[0],
-        }
+        return OLSResult(
+            beta_hat=beta_hat[0],
+            beta_hat_inf=beta_hat_inf[0],
+            beta_hat_sup=beta_hat_sup[0],
+            consistency_test=cons_test,
+            consistency_pvalue=pv_cons,
+            consistency_statistic=consistency_statistic,
+        )
 
-        return Beta_hat
-
-    def ribes(
-        self, Cxi: np.ndarray, Cy: np.ndarray
-    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    def ribes(self, Cxi: np.ndarray, Cy: np.ndarray) -> RibesResult:
         """
         Aurelien Ribes model proposed in 2017 is implemented following the reference:
         Ribes, Aurelien, et al. (2017) A new statistical approach to climate change detection and attribution.
@@ -147,6 +263,9 @@ class AttributionModel:
         :param Cy: numpy.ndarray
             Covariance matrix for the observations.
         :return:
+        RibesResult
+            4-tuple subclass ``(y_star_hat, Xi_star_hat, Cy_star_hat, Cxi_star_hat)`` with
+            structured chi-square diagnostics on ``hypothesis_tests``.
         """
         X = self.X.sum(axis=1)
         Cx = Cxi.sum(axis=0)
@@ -178,50 +297,93 @@ class AttributionModel:
             )
 
         # hypothesis test: compare with chi-square distribution
-        print("#" * 60)
-        print(
+        logger.info("#" * 60)
+        logger.info(
             "Hypothesis testing p-value for Chi-2 distribution and Maximum Likelihood ..."
         )
 
         # (internal variability only)
-        d_cons = np.linalg.multi_dot([self.y.T, np.linalg.inv(Cy), self.y])
-        print(
-            "%30s: %.7f (%.7f)"
-            % (
-                "Internal variability only",
-                chi2_test(d_cons, self.nt),
-                np.exp(d_cons / -2.0),
-            )
+        d_cons = float(
+            np.squeeze(np.linalg.multi_dot([self.y.T, np.linalg.inv(Cy), self.y]))
+        )
+        internal_test = Chi2HypothesisTest(
+            name="Internal variability only",
+            statistic=d_cons,
+            pvalue=float(chi2_test(d_cons, self.nt)),
+            maximum_likelihood=float(np.exp(d_cons / -2.0)),
+            df=self.nt,
+        )
+        logger.info(
+            "%30s: %.7f (%.7f)",
+            internal_test.name,
+            internal_test.pvalue,
+            internal_test.maximum_likelihood,
         )
 
         # (all forcings)
-        d_cons = np.linalg.multi_dot(
-            [(self.y - X).T, np.linalg.inv(Cy + Cx), (self.y - X)]
+        d_cons = float(
+            np.squeeze(
+                np.linalg.multi_dot(
+                    [(self.y - X).T, np.linalg.inv(Cy + Cx), (self.y - X)]
+                )
+            )
         )
-        print(
-            "%30s: %.7f (%.7f)"
-            % ("All forcings", chi2_test(d_cons, self.nt), np.exp(d_cons / -2.0))
+        all_forcings_test = Chi2HypothesisTest(
+            name="All forcings",
+            statistic=d_cons,
+            pvalue=float(chi2_test(d_cons, self.nt)),
+            maximum_likelihood=float(np.exp(d_cons / -2.0)),
+            df=self.nt,
+        )
+        logger.info(
+            "%30s: %.7f (%.7f)",
+            all_forcings_test.name,
+            all_forcings_test.pvalue,
+            all_forcings_test.maximum_likelihood,
         )
 
         # (individual forcings)
+        individual_tests: list[Chi2HypothesisTest] = []
         for i in range(self.X.shape[1]):
-            d_cons = np.linalg.multi_dot(
-                [
-                    (self.y - self.X[:, i]).T,
-                    np.linalg.inv(Cy + Cxi[i]),
-                    (self.y - self.X[:, i]),
-                ]
-            )
-            print(
-                "%30s: %.7f (%.7f)"
-                % (
-                    "Forcing no %d only" % (i + 1),
-                    chi2_test(d_cons, self.nt),
-                    np.exp(d_cons / -2.0),
+            d_cons = float(
+                np.squeeze(
+                    np.linalg.multi_dot(
+                        [
+                            (self.y - self.X[:, i]).T,
+                            np.linalg.inv(Cy + Cxi[i]),
+                            (self.y - self.X[:, i]),
+                        ]
+                    )
                 )
             )
+            forcing_test = Chi2HypothesisTest(
+                name=f"Forcing no {i + 1} only",
+                statistic=d_cons,
+                pvalue=float(chi2_test(d_cons, self.nt)),
+                maximum_likelihood=float(np.exp(d_cons / -2.0)),
+                df=self.nt,
+            )
+            individual_tests.append(forcing_test)
+            logger.info(
+                "%30s: %.7f (%.7f)",
+                forcing_test.name,
+                forcing_test.pvalue,
+                forcing_test.maximum_likelihood,
+            )
 
-        return y_star_hat, Xi_star_hat, Cy_star_hat, Cxi_star_hat
+        hypothesis_tests = RibesHypothesisTests(
+            internal_variability=internal_test,
+            all_forcings=all_forcings_test,
+            individual_forcings=tuple(individual_tests),
+        )
+
+        return RibesResult(
+            y_star_hat,
+            Xi_star_hat,
+            Cy_star_hat,
+            Cxi_star_hat,
+            hypothesis_tests=hypothesis_tests,
+        )
 
 
 if __name__ == "__main__":

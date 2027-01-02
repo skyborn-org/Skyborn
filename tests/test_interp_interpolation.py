@@ -1369,7 +1369,9 @@ class TestInterpolationFortranFallbacks:
             interpolation_module, "_dsigma2hybrid_nodes_corder_into", None
         )
 
-        with pytest.raises(RuntimeError, match="requires the compiled Fortran backend"):
+        with pytest.raises(
+            RuntimeError, match="requires the compiled `skyborn-backend`"
+        ):
             interp_sigma_to_hybrid(
                 data=data,
                 sig_coords=sigma_coords,

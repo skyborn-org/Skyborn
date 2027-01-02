@@ -89,13 +89,12 @@ path = "src/skyborn/__init__.py"
 [tool.hatch.build.targets.wheel]
 packages = ["src/skyborn"]
 exclude = [
-    "src/skyborn/gridfill/tests",
-    "src/skyborn/windspharm/tests",
     "src/skyborn/windspharm/examples",
 ]
 
 [tool.hatch.build.targets.sdist]
 exclude = [
+    "AGENTS.md",
     "assets/**",
     "docs/**",
     "examples/**",
@@ -103,8 +102,6 @@ exclude = [
     "recipe/**",
     "tests/**",
     "tools/**",
-    "src/skyborn/gridfill/tests/**",
-    "src/skyborn/windspharm/tests/**",
     "src/skyborn/windspharm/examples/**",
     "*.egg-info/**",
 ]
@@ -202,8 +199,6 @@ ignore = []
 [tool.mypy]
 python_version = "3.10"              # Updated minimum version
 exclude = [
-    "^src/skyborn/gridfill/tests/",
-    "^src/skyborn/windspharm/tests/",
     "^src/skyborn/windspharm/examples/",
 ]
 warn_return_any = true
@@ -307,8 +302,6 @@ exclude_lines = [
 exclude_dirs = [
     "tests",
     "docs",
-    "src/skyborn/gridfill/tests",
-    "src/skyborn/windspharm/tests",
     "src/skyborn/windspharm/examples",
 ]
 skips = ["B101", "B601"]
