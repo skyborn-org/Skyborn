@@ -344,8 +344,14 @@ class TestValidateInputArrays:
             (result1, result2), has_missing = _validate_input_arrays(
                 arr1, arr2, names=["array1", "array2"]
             )
-            assert len(w) == 2  # Two warnings for inf values
-            assert "Infinite values detected" in str(w[0].message)
+            inf_warnings = [
+                item for item in w if "Infinite values detected" in str(item.message)
+            ]
+            downcast_warnings = [
+                item for item in w if "downcasting" in str(item.message)
+            ]
+            assert len(inf_warnings) == 2  # Two warnings for inf values
+            assert len(downcast_warnings) == 1  # One consolidated float64 downcast warning
 
     def test_single_array(self):
         """Test validation of a single array."""
@@ -636,8 +642,14 @@ class TestPotentialIntensity3D:
             min_p, max_w, err = potential_intensity(
                 sst, psl, pressure_levels, temp, mixr
             )
-            assert len(w) == 1
-            assert "Reordering to surface to top" in str(w[0].message)
+            reorder_warnings = [
+                item for item in w if "Reordering to surface to top" in str(item.message)
+            ]
+            downcast_warnings = [
+                item for item in w if "downcasting" in str(item.message)
+            ]
+            assert len(reorder_warnings) == 1
+            assert len(downcast_warnings) == 1
 
         assert min_p.shape == (nlat, nlon)
         assert max_w.shape == (nlat, nlon)
@@ -772,8 +784,14 @@ class TestPotentialIntensityProfile:
             min_p, max_w, err = potential_intensity(
                 sst, psl, pressure_levels, temp, mixr
             )
-            assert len(w) == 1
-            assert "Reordering to surface to top" in str(w[0].message)
+            reorder_warnings = [
+                item for item in w if "Reordering to surface to top" in str(item.message)
+            ]
+            downcast_warnings = [
+                item for item in w if "downcasting" in str(item.message)
+            ]
+            assert len(reorder_warnings) == 1
+            assert len(downcast_warnings) == 1
 
         assert isinstance(min_p, (float, np.floating))
         assert isinstance(max_w, (float, np.floating))
@@ -1062,6 +1080,126 @@ class TestIntegration:
         assert err == 1
         assert not np.any(np.isnan(min_p))
         assert not np.any(np.isnan(max_w))
+
+
+class TestFloat32DowncastWarnings:
+    """Regression tests for consolidated float64 downcast warnings and float32 silence."""
+
+    def test_compiled_float32_array_warns_only_on_wider_dtypes(self):
+        arr64 = np.arange(6, dtype=np.float64).reshape(2, 3)
+        with warnings.catch_warnings(record=True) as w64:
+            warnings.simplefilter("always")
+            out64 = _compiled_float32_array(arr64, name="temperature")
+        assert out64.dtype == np.float32
+        assert len(w64) == 1
+        assert issubclass(w64[0].category, UserWarning)
+        assert "temperature (float64)" in str(w64[0].message)
+        assert "np.float32" in str(w64[0].message)
+
+        arr32 = arr64.astype(np.float32)
+        with warnings.catch_warnings(record=True) as w32:
+            warnings.simplefilter("always")
+            out32 = _compiled_float32_array(arr32, name="temperature")
+        assert out32.dtype == np.float32
+        assert len(w32) == 0
+
+    def test_potential_intensity_single_consolidated_warning_and_float32_silence(self):
+        # 1D profile with Python float scalars
+        p1 = np.array([1000.0, 850.0, 700.0, 500.0], dtype=np.float64)
+        t1 = np.array([300.0, 285.0, 270.0, 250.0], dtype=np.float64)
+        q1 = np.array([0.012, 0.008, 0.005, 0.003], dtype=np.float64)
+
+        with warnings.catch_warnings(record=True) as w1_64:
+            warnings.simplefilter("always")
+            res1_64 = potential_intensity(300.0, 101325.0, p1, t1, q1)
+        assert len(w1_64) == 1
+        assert issubclass(w1_64[0].category, UserWarning)
+        assert "pressure_levels (float64)" in str(w1_64[0].message)
+        assert "temperature (float64)" in str(w1_64[0].message)
+        assert "mixing_ratio (float64)" in str(w1_64[0].message)
+
+        with warnings.catch_warnings(record=True) as w1_32:
+            warnings.simplefilter("always")
+            res1_32 = potential_intensity(
+                300.0,
+                101325.0,
+                p1.astype(np.float32),
+                t1.astype(np.float32),
+                q1.astype(np.float32),
+            )
+        assert len(w1_32) == 0
+        assert res1_32 == res1_64
+
+        # 3D gridded
+        sst3, psl3, p3, t3, q3 = _realistic_3d_inputs(nlat=4, nlon=5, seed=77)
+        with warnings.catch_warnings(record=True) as w3_64:
+            warnings.simplefilter("always")
+            res3_64 = potential_intensity(sst3, psl3, p3, t3, q3)
+        assert len(w3_64) == 1
+        assert "SST (float64)" in str(w3_64[0].message)
+        assert "mixing_ratio (float64)" in str(w3_64[0].message)
+
+        with warnings.catch_warnings(record=True) as w3_32:
+            warnings.simplefilter("always")
+            res3_32 = potential_intensity(
+                sst3.astype(np.float32),
+                psl3.astype(np.float32),
+                p3.astype(np.float32),
+                t3.astype(np.float32),
+                q3.astype(np.float32),
+            )
+        assert len(w3_32) == 0
+        assert np.array_equal(res3_32[0], res3_64[0], equal_nan=True)
+        assert np.array_equal(res3_32[1], res3_64[1], equal_nan=True)
+        assert res3_32[2] == res3_64[2]
+
+        # 4D gridded
+        sst4 = np.stack([sst3, sst3], axis=0)
+        psl4 = np.stack([psl3, psl3], axis=0)
+        t4 = np.stack([t3, t3], axis=0)
+        q4 = np.stack([q3, q3], axis=0)
+        with warnings.catch_warnings(record=True) as w4_64:
+            warnings.simplefilter("always")
+            res4_64 = potential_intensity(sst4, psl4, p3, t4, q4)
+        assert len(w4_64) == 1
+
+        with warnings.catch_warnings(record=True) as w4_32:
+            warnings.simplefilter("always")
+            res4_32 = potential_intensity(
+                sst4.astype(np.float32),
+                psl4.astype(np.float32),
+                p3.astype(np.float32),
+                t4.astype(np.float32),
+                q4.astype(np.float32),
+            )
+        assert len(w4_32) == 0
+        assert np.array_equal(res4_32[0], res4_64[0], equal_nan=True)
+        assert np.array_equal(res4_32[1], res4_64[1], equal_nan=True)
+        assert res4_32[2] == res4_64[2]
+
+    def test_pi_log_decomposition_single_consolidated_warning(self):
+        sst3, psl3, p3, t3, q3 = _realistic_3d_inputs(nlat=3, nlon=4, seed=88)
+        with warnings.catch_warnings(record=True) as w64:
+            warnings.simplefilter("always")
+            out64 = pi_log_decomposition(sst3, psl3, p3, t3, q3)
+        assert len(w64) == 1
+        assert issubclass(w64[0].category, UserWarning)
+
+        with warnings.catch_warnings(record=True) as w32:
+            warnings.simplefilter("always")
+            out32 = pi_log_decomposition(
+                sst3.astype(np.float32),
+                psl3.astype(np.float32),
+                p3.astype(np.float32),
+                t3.astype(np.float32),
+                q3.astype(np.float32),
+            )
+        assert len(w32) == 0
+        for key in out64:
+            if isinstance(out64[key], np.ndarray):
+                assert np.array_equal(out32[key], out64[key], equal_nan=True)
+            else:
+                assert out32[key] == out64[key]
 
 
 if __name__ == "__main__":
