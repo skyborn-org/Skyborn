@@ -14,12 +14,12 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 import numpy as np
+import scipy.linalg as linalg
 import scipy.stats as stats
 
-from .preprocess import PreProcess
 from .utils import chi2_test
 
 logger = logging.getLogger(__name__)
@@ -134,6 +134,87 @@ class RibesResult(tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]):
     @property
     def Cxi_star_hat(self) -> np.ndarray:
         return self[3]
+
+
+_FactorizedMatrix = tuple[Literal["cholesky", "lu"], tuple[np.ndarray, Any]]
+
+
+def _is_symmetric(matrix: np.ndarray) -> bool:
+    """Return True if a 2D matrix is symmetric within tight floating-point tolerance."""
+    if np.array_equal(matrix, matrix.T):
+        return True
+    max_diff = float(np.max(np.abs(matrix - matrix.T)))
+    max_val = float(np.max(np.abs(matrix)))
+    return max_diff <= 1e-14 + 1e-12 * max_val
+
+
+def _factor_covariance(
+    matrix: np.ndarray, *, symmetric: bool | None = None
+) -> _FactorizedMatrix:
+    """Factor a covariance matrix using Cholesky when symmetric PD, else LU.
+
+    Raises ``np.linalg.LinAlgError`` if the matrix is singular.
+    """
+    is_sym = _is_symmetric(matrix) if symmetric is None else symmetric
+    if is_sym:
+        try:
+            cho = linalg.cho_factor(
+                matrix, lower=True, overwrite_a=False, check_finite=True
+            )
+            return ("cholesky", cho)
+        except linalg.LinAlgError:
+            pass
+
+    lu, piv = linalg.lu_factor(matrix, overwrite_a=False, check_finite=True)
+    if np.any(np.diag(lu) == 0.0):
+        raise np.linalg.LinAlgError("Singular matrix")
+    return ("lu", (lu, piv))
+
+
+def _solve_factored(factored: _FactorizedMatrix, rhs: np.ndarray) -> np.ndarray:
+    """Solve ``A x = rhs`` using a precomputed Cholesky or LU factorization."""
+    method, factor = factored
+    if method == "cholesky":
+        return np.asarray(
+            linalg.cho_solve(factor, rhs, overwrite_b=False, check_finite=False)
+        )
+    return np.asarray(
+        linalg.lu_solve(factor, rhs, overwrite_b=False, check_finite=False)
+    )
+
+
+def _woodbury_posterior_cov(
+    cov: np.ndarray,
+    total_factored: _FactorizedMatrix,
+    *,
+    symmetric: bool | None = None,
+) -> np.ndarray:
+    """Compute ``cov - cov @ C_tot^-1 @ cov`` from a shared factorization of ``C_tot``."""
+    method, factor = total_factored
+    if method == "cholesky":
+        is_sym = _is_symmetric(cov) if symmetric is None else symmetric
+        if is_sym:
+            chol_lower = factor[0]
+            z = linalg.solve_triangular(
+                chol_lower, cov, lower=True, overwrite_b=False, check_finite=False
+            )
+            return cov - z.T @ z
+    return cov - cov @ _solve_factored(total_factored, cov)
+
+
+def _quadratic_form(
+    vec: np.ndarray, cov: np.ndarray, *, symmetric: bool | None = None
+) -> float:
+    """Compute ``vec^T @ cov^-1 @ vec`` via Cholesky triangular solve or LU fallback."""
+    method, factor = _factor_covariance(cov, symmetric=symmetric)
+    if method == "cholesky":
+        chol_lower = factor[0]
+        z = linalg.solve_triangular(
+            chol_lower, vec, lower=True, overwrite_b=False, check_finite=False
+        )
+        return float(np.dot(z, z))
+    solved = linalg.lu_solve(factor, vec, overwrite_b=False, check_finite=False)
+    return float(np.dot(vec, solved))
 
 
 class AttributionModel:
@@ -269,31 +350,29 @@ class AttributionModel:
         """
         X = self.X.sum(axis=1)
         Cx = Cxi.sum(axis=0)
+        C_tot = Cy + Cx
+
+        cy_sym = _is_symmetric(Cy)
+        cxi_sym = [_is_symmetric(Cxi[i]) for i in range(Cxi.shape[0])]
+        c_tot_sym = True if (cy_sym and all(cxi_sym)) else None
+
+        c_tot_factor = _factor_covariance(C_tot, symmetric=c_tot_sym)
+        diff = self.y - X
+        w = _solve_factored(c_tot_factor, diff)
 
         # Estimate the true state of variables (y) and (Xi) y_star and X_star_i using the MLE y_star_hat and
         # Xi_star_hat, respectively
-        Xi_star_hat = np.zeros(self.X.shape)
-        y_star_hat = self.y + np.linalg.multi_dot(
-            [Cy, np.linalg.inv(Cy + Cx), (X - self.y)]
-        )
-        for i in range(Xi_star_hat.shape[1]):
-            Xi_star_hat[:, i] = self.X[:, i] + np.linalg.multi_dot(
-                [Cxi[i], np.linalg.inv(Cy + Cx), (self.y - X)]
-            )
+        y_star_hat = self.y - Cy @ w
+        Xi_star_hat = self.X + (Cxi @ w).T
 
-        # calculates variance for Y_star_hat
-        Cy_star_hat = np.linalg.inv(np.linalg.inv(Cy) + np.linalg.inv(Cx))
+        # calculates variance for Y_star_hat using Woodbury identity: Cy - Cy (Cy + Cx)^-1 Cy
+        Cy_star_hat = _woodbury_posterior_cov(Cy, c_tot_factor, symmetric=cy_sym)
 
-        # calculates variance for Xi_star_hat
+        # calculates variance for Xi_star_hat using Woodbury identity: Cxi[i] - Cxi[i] (Cy + Cx)^-1 Cxi[i]
         Cxi_star_hat = np.zeros(Cxi.shape)
         for i in range(Cxi_star_hat.shape[0]):
-            Cxi_temp = Cxi * 1.0
-            # sum for every j different than i
-            Cxi_temp[i] = 0.0
-            Cxi_sum = Cxi_temp.sum(axis=0)
-
-            Cxi_star_hat[i] = np.linalg.inv(
-                np.linalg.inv(Cxi[i]) + np.linalg.inv(Cy + Cxi_sum)
+            Cxi_star_hat[i] = _woodbury_posterior_cov(
+                Cxi[i], c_tot_factor, symmetric=cxi_sym[i]
             )
 
         # hypothesis test: compare with chi-square distribution
@@ -303,9 +382,7 @@ class AttributionModel:
         )
 
         # (internal variability only)
-        d_cons = float(
-            np.squeeze(np.linalg.multi_dot([self.y.T, np.linalg.inv(Cy), self.y]))
-        )
+        d_cons = _quadratic_form(self.y, Cy, symmetric=cy_sym)
         internal_test = Chi2HypothesisTest(
             name="Internal variability only",
             statistic=d_cons,
@@ -321,13 +398,7 @@ class AttributionModel:
         )
 
         # (all forcings)
-        d_cons = float(
-            np.squeeze(
-                np.linalg.multi_dot(
-                    [(self.y - X).T, np.linalg.inv(Cy + Cx), (self.y - X)]
-                )
-            )
-        )
+        d_cons = float(np.dot(diff, w))
         all_forcings_test = Chi2HypothesisTest(
             name="All forcings",
             statistic=d_cons,
@@ -345,16 +416,9 @@ class AttributionModel:
         # (individual forcings)
         individual_tests: list[Chi2HypothesisTest] = []
         for i in range(self.X.shape[1]):
-            d_cons = float(
-                np.squeeze(
-                    np.linalg.multi_dot(
-                        [
-                            (self.y - self.X[:, i]).T,
-                            np.linalg.inv(Cy + Cxi[i]),
-                            (self.y - self.X[:, i]),
-                        ]
-                    )
-                )
+            cov_i_sym = True if (cy_sym and cxi_sym[i]) else None
+            d_cons = _quadratic_form(
+                self.y - self.X[:, i], Cy + Cxi[i], symmetric=cov_i_sym
             )
             forcing_test = Chi2HypothesisTest(
                 name=f"Forcing no {i + 1} only",

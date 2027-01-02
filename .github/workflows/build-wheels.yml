@@ -170,6 +170,7 @@ jobs:
           with zipfile.ZipFile(whl) as zf:
               names = [n for n in zf.namelist() if not n.endswith("/")]
               assert "skyborn/__init__.py" in names, "Missing skyborn/__init__.py in wheel"
+              assert "skyborn/py.typed" in names, "Missing skyborn/py.typed in wheel"
               for name in names:
                   assert "__pycache__" not in name and not name.endswith(forbidden_ext), (
                       f"Forbidden bytecode/compiled artifact in wheel {whl.name}: {name}"
@@ -207,7 +208,14 @@ jobs:
           )
           with tarfile.open(sdist, "r:gz") as tf:
               members = [m.name for m in tf.getmembers() if m.isfile()]
-              for req in ("PKG-INFO", "pyproject.toml", "README.md", "LICENSE", "src/skyborn/__init__.py"):
+              for req in (
+                  "PKG-INFO",
+                  "pyproject.toml",
+                  "README.md",
+                  "LICENSE",
+                  "src/skyborn/__init__.py",
+                  "src/skyborn/py.typed",
+              ):
                   assert f"{prefix}{req}" in members, f"Missing required sdist entry: {req}"
               for name in members:
                   assert "__pycache__" not in name and not name.endswith(forbidden_ext) and not name.endswith(".DS_Store"), (
