@@ -234,8 +234,6 @@ def _extract_cf_bounds_1d(
     return None
 
 
-
-
 def _monotonic_direction_1d(values: np.ndarray) -> int:
     """Classify a 1D coordinate array as ascending (+1), descending (-1), or non-monotonic (0)."""
     arr = np.asarray(values)
@@ -1106,7 +1104,9 @@ class BilinearRegridder(Regridder):
 
         if _native_bilinear_regrid is not None and self._can_use_native():
             supports_ext = _native_supports_kwarg(_native_bilinear_regrid, "periodic")
-            if uses_legacy and (supports_ext or not bool(np.isnan(field_oriented).any())):
+            if uses_legacy and (
+                supports_ext or not bool(np.isnan(field_oriented).any())
+            ):
                 result = _native_bilinear_regrid(
                     np.asarray(field_oriented, dtype=np.float64),
                     lon_source,
@@ -1183,7 +1183,9 @@ class BilinearRegridder(Regridder):
             supports_ext = _native_supports_kwarg(
                 _native_bilinear_regrid_nd, "periodic"
             )
-            if uses_legacy and (supports_ext or not bool(np.isnan(field_oriented).any())):
+            if uses_legacy and (
+                supports_ext or not bool(np.isnan(field_oriented).any())
+            ):
                 result = _native_bilinear_regrid_nd(
                     np.asarray(field_oriented, dtype=np.float64),
                     lon_source,

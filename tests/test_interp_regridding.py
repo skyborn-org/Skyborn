@@ -1672,7 +1672,9 @@ class TestDescendingLatitudeAndValidation:
         assert classify(np.array([60.0, -30.0, 30.0])) == 0
         assert classify(np.array([-60.0, np.nan, 60.0])) == 0
 
-    @pytest.mark.parametrize("regridder_cls", [BilinearRegridder, ConservativeRegridder])
+    @pytest.mark.parametrize(
+        "regridder_cls", [BilinearRegridder, ConservativeRegridder]
+    )
     @pytest.mark.parametrize("shape_prefix", [(), (2, 3)])
     @pytest.mark.parametrize("src_desc", [False, True])
     @pytest.mark.parametrize("tgt_desc", [False, True])
@@ -1725,9 +1727,7 @@ class TestDescendingLatitudeAndValidation:
         assert_array_equal(tgt_grid.lat, tgt_lat_orig)
 
     @pytest.mark.parametrize("shape_prefix", [(), (2,)])
-    def test_descending_bilinear_invokes_native_kernel(
-        self, monkeypatch, shape_prefix
-    ):
+    def test_descending_bilinear_invokes_native_kernel(self, monkeypatch, shape_prefix):
         """Descending-latitude BilinearRegridder calls native 2D/ND kernels with ascending lat."""
         src_grid = Grid.from_degrees(
             np.linspace(0.0, 360.0, 9, endpoint=False), np.linspace(60.0, -60.0, 7)
@@ -1833,9 +1833,7 @@ class TestDescendingLatitudeAndValidation:
     @pytest.mark.parametrize("method", ["nearest", "bilinear", "conservative"])
     @pytest.mark.parametrize("src_desc", [False, True])
     @pytest.mark.parametrize("tgt_desc", [False, True])
-    def test_regrid_dataset_all_latitude_orientations(
-        self, method, src_desc, tgt_desc
-    ):
+    def test_regrid_dataset_all_latitude_orientations(self, method, src_desc, tgt_desc):
         """regrid_dataset preserves target lat order and matches ascending reference."""
         lon_vals = np.linspace(0.0, 360.0, 10, endpoint=False)
         lat_vals_asc = np.linspace(-60.0, 60.0, 9)
@@ -1861,9 +1859,7 @@ class TestDescendingLatitudeAndValidation:
 
         expected = regrid_dataset(ds_asc, tgt_grid_asc, method=method)
         expected_vals = (
-            expected["temp"].values[:, ::-1, :]
-            if tgt_desc
-            else expected["temp"].values
+            expected["temp"].values[:, ::-1, :] if tgt_desc else expected["temp"].values
         )
 
         result = regrid_dataset(ds_in, tgt_grid, method=method)
@@ -1873,7 +1869,9 @@ class TestDescendingLatitudeAndValidation:
         )
         assert_array_almost_equal(result["temp"].values, expected_vals, decimal=12)
 
-    @pytest.mark.parametrize("regridder_cls", [BilinearRegridder, ConservativeRegridder])
+    @pytest.mark.parametrize(
+        "regridder_cls", [BilinearRegridder, ConservativeRegridder]
+    )
     @pytest.mark.parametrize(
         "axis_label,src_lon,src_lat,tgt_lon,tgt_lat",
         [
