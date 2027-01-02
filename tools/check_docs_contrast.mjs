@@ -135,6 +135,7 @@ async function main() {
       const context = await browser.newContext({
         viewport: { width: 1440, height: 900 },
         colorScheme: theme,
+        reducedMotion: "reduce",
       });
       await context.addInitScript((selectedTheme) => {
         try {
@@ -150,8 +151,17 @@ async function main() {
       for (const relFile of htmlFiles) {
         const url = `http://127.0.0.1:${port}/${relFile}`;
         await page.goto(url, { waitUntil: "load" });
-        await page.evaluate((selectedTheme) => {
+        await page.evaluate(async (selectedTheme) => {
           document.documentElement.setAttribute("data-theme", selectedTheme);
+          if (document.fonts && document.fonts.ready) {
+            await document.fonts.ready;
+          }
+          if (typeof document.getAnimations === "function") {
+            const finiteAnimations = document
+              .getAnimations()
+              .filter((anim) => anim.effect?.getComputedTiming?.().iterations !== Infinity);
+            await Promise.all(finiteAnimations.map((anim) => anim.finished.catch(() => {})));
+          }
         }, theme);
         await page.addScriptTag({ path: axePath });
 
