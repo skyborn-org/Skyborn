@@ -10,6 +10,7 @@ import html
 import os
 import pathlib
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -166,6 +167,30 @@ _YAML_KEY_RE = re.compile(
 )
 _YAML_BLOCK_SCALAR_RE = re.compile(r"^[|>](?:[+-]?\d+|\d+[+-]?|[+-])?$")
 _INT_LITERAL_RE = re.compile(r"^[+-]?\d+$")
+_MUTABLE_LATEST_IMAGE_RE = re.compile(
+    r"(?<![A-Za-z0-9._/@:-])"
+    r"(?:[A-Za-z0-9.-]+(?::\d+)?/)?"
+    r"[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*:latest(?![A-Za-z0-9._-])"
+)
+_PIPE_TO_SHELL_RE = re.compile(
+    r"\b(?:curl|wget)\b[^;&\n]*\|\s*(?:sudo\s+)?"
+    r"(?:(?:/usr)?/bin/)?(?:env\s+)?(?:ba|da|z|a|k)?sh\b"
+)
+_GH_RELEASE_DOWNLOAD_RE = re.compile(r"\bgh\s+release\s+download\b([^|;&\n]*)")
+_GH_RELEASE_DOWNLOAD_VALUE_FLAGS = frozenset(
+    {
+        "-A",
+        "--archive",
+        "-D",
+        "--dir",
+        "-O",
+        "--output",
+        "-p",
+        "--pattern",
+        "-R",
+        "--repo",
+    }
+)
 
 CPD_SKIP_DIRS = {"tests", "examples", "tools"}
 PYTHON_TOKEN_RE = re.compile(
@@ -1483,6 +1508,94 @@ def scan_workflow_action_pins(root: pathlib.Path) -> list[str]:
     return errors
 
 
+def _iter_logical_workflow_lines(source: str) -> list[tuple[int, str]]:
+    """Join backslash-continued lines while preserving starting line numbers."""
+    logical: list[tuple[int, str]] = []
+    start_lineno: int | None = None
+    parts: list[str] = []
+    for lineno, raw_line in enumerate(source.splitlines(), 1):
+        stripped = raw_line.strip()
+        if not parts and (not stripped or stripped.startswith("#")):
+            continue
+        cleaned = _strip_yaml_inline_comment(raw_line)
+        if not cleaned and not parts:
+            continue
+        if start_lineno is None:
+            start_lineno = lineno
+        if cleaned.endswith("\\"):
+            parts.append(cleaned[:-1].rstrip())
+            continue
+        parts.append(cleaned)
+        logical.append((start_lineno, " ".join(part for part in parts if part)))
+        start_lineno = None
+        parts = []
+    if parts and start_lineno is not None:
+        logical.append((start_lineno, " ".join(part for part in parts if part)))
+    return logical
+
+
+def _gh_release_download_has_pinned_tag(args_str: str) -> bool:
+    """Return True if `gh release download` specifies a non-latest release tag."""
+    try:
+        tokens = shlex.split(args_str)
+    except ValueError:
+        tokens = args_str.split()
+    positional: list[str] = []
+    idx = 0
+    while idx < len(tokens):
+        tok = tokens[idx]
+        if tok == "--":
+            positional.extend(tokens[idx + 1 :])
+            break
+        if tok in _GH_RELEASE_DOWNLOAD_VALUE_FLAGS:
+            idx += 2
+            continue
+        if tok.startswith("-"):
+            idx += 1
+            continue
+        positional.append(tok)
+        idx += 1
+    return bool(positional) and all(tag.lower() != "latest" for tag in positional)
+
+
+def check_workflow_supply_chain_source(source: str, label: str) -> list[str]:
+    """Reject :latest container images, curl/wget | sh, and unpinned gh downloads."""
+    errors: list[str] = []
+    for lineno, line in _iter_logical_workflow_lines(source):
+        for img_match in _MUTABLE_LATEST_IMAGE_RE.finditer(line):
+            errors.append(
+                f"{label}:{lineno}: mutable ':latest' container image reference "
+                f"is forbidden ({img_match.group(0)}); pin by '@sha256:...' digest"
+            )
+        if _PIPE_TO_SHELL_RE.search(line):
+            errors.append(
+                f"{label}:{lineno}: piping curl/wget directly into a shell "
+                "is forbidden; download a pinned artifact and verify SHA-256 first"
+            )
+        for gh_match in _GH_RELEASE_DOWNLOAD_RE.finditer(line):
+            if not _gh_release_download_has_pinned_tag(gh_match.group(1)):
+                errors.append(
+                    f"{label}:{lineno}: unpinned 'gh release download' is forbidden; "
+                    "specify an explicit release tag and verify checksums"
+                )
+    return errors
+
+
+def scan_workflow_supply_chain(root: pathlib.Path) -> list[str]:
+    """Fail if any workflow uses mutable :latest images or unverified downloads."""
+    workflows_dir = root / ".github" / "workflows"
+    if not workflows_dir.is_dir():
+        return []
+    errors: list[str] = []
+    for path in _iter_tracked_files(root, (".github/workflows",)):
+        if path.parent != workflows_dir or path.suffix.lower() not in {".yml", ".yaml"}:
+            continue
+        rel = path.relative_to(root).as_posix()
+        text = path.read_text(encoding="utf-8", errors="ignore")
+        errors.extend(check_workflow_supply_chain_source(text, rel))
+    return errors
+
+
 def run_all(root: pathlib.Path, base_ref: str | None = None) -> list[str]:
     """Run all non-CPD guardrail checks and return diagnostic messages."""
     errors: list[str] = []
@@ -1495,6 +1608,7 @@ def run_all(root: pathlib.Path, base_ref: str | None = None) -> list[str]:
     errors.extend(scan_docs_guardrails(root))
     errors.extend(scan_workflow_job_timeouts(root))
     errors.extend(scan_workflow_action_pins(root))
+    errors.extend(scan_workflow_supply_chain(root))
     if base_ref:
         errors.extend(scan_pr_diff(root, base_ref))
     return errors
