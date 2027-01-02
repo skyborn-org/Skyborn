@@ -2200,7 +2200,9 @@ class TestInterpolationHelperCoverage:
         with pytest.raises(TypeError, match="missing required argument"):
             interp_pressure_1d(data=np.array([1.0]))
 
-        with pytest.raises(TypeError, match="received both `data` and legacy `values`"):
+        with pytest.raises(
+            TypeError, match="conflicting arguments `data` and `values`"
+        ):
             interp_pressure_1d(
                 data=np.array([1.0, 2.0]),
                 values=np.array([1.0, 2.0]),
@@ -2209,7 +2211,7 @@ class TestInterpolationHelperCoverage:
             )
 
         with pytest.raises(
-            TypeError, match="received both `source_pressure` and legacy `p_in`"
+            TypeError, match="conflicting arguments `source_pressure` and `p_in`"
         ):
             interp_pressure_1d(
                 data=np.array([1.0, 2.0]),
@@ -2219,7 +2221,7 @@ class TestInterpolationHelperCoverage:
             )
 
         with pytest.raises(
-            TypeError, match="received both `target_pressure` and legacy `p_out`"
+            TypeError, match="conflicting arguments `target_pressure` and `p_out`"
         ):
             interp_pressure_1d(
                 data=np.array([1.0, 2.0]),
