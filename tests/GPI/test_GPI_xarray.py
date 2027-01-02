@@ -366,8 +366,12 @@ class TestGPIXarray:
 
         data = xarray_profile_data
 
-        # Test invalid dimension name by creating data with invalid dim
-        invalid_temp = data["temperature"].rename({"level": "invalid_dim"})
+        # Test invalid dimension name (without CF vertical metadata)
+        invalid_temp = xr.DataArray(
+            data["temperature"].values,
+            dims=["invalid_dim"],
+            attrs=data["temperature"].attrs,
+        )
         with pytest.raises(ValueError, match="Could not auto-detect level dimension"):
             potential_intensity_xr(
                 sst=data["sst"],
@@ -446,6 +450,29 @@ class TestGPIXarray:
 
         assert isinstance(result, xr.Dataset)
         assert result.error_flag.values == 1
+
+    def test_coordinate_detection_avoids_substring_collisions(self):
+        """Test year/yr/day classify as time and exp/expver do not collide with lon."""
+        from skyborn.calc.GPI.xarray import _detect_atmospheric_dimensions
+
+        for time_name in ("year", "yr", "day"):
+            data_4d = xr.DataArray(
+                np.zeros((2, 3, 4, 5)), dims=[time_name, "level", "lat", "lon"]
+            )
+            assert _detect_atmospheric_dimensions(data_4d) == (3, 2, 1, 0)
+
+        for bad_dim in ("exp", "expver", "step", "horizon"):
+            data_missing_time = xr.DataArray(
+                np.zeros((2, 3, 4, 5)), dims=[bad_dim, "level", "lat", "lon"]
+            )
+            with pytest.raises(ValueError, match="need time, lat, and lon dimensions"):
+                _detect_atmospheric_dimensions(data_missing_time)
+
+            data_5d = xr.DataArray(
+                np.zeros((2, 3, 4, 5, 2)),
+                dims=["time", "level", "lat", "lon", bad_dim],
+            )
+            assert _detect_atmospheric_dimensions(data_5d) == (3, 2, 1, 0)
 
 
 @pytest.mark.skipif(_has_xarray, reason="Testing when xarray is not available")

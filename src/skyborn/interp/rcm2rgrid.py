@@ -141,8 +141,6 @@ def _regridded_rectilinear_coords(
 # used for any tasks which would not benefit from parallel execution.
 
 
-# TODO: Even though this function is advertised to work on multi-dimensional arrays,
-# it is currently only applicable to 3D-arrays due to the implementation of `_rcm2rgrid`
 def rcm2rgrid(
     lat2d: supported_types,
     lon2d: supported_types,
@@ -281,10 +279,6 @@ def rcm2rgrid(
         )
 
     return fo
-
-
-# TODO: Even though this function is advertised to work on multi-dimensional arrays,
-#  it is currently only applicable to 3D-arrays due to the implementation of `_rcm2rgrid`
 
 
 # TODO: This function requires the input to have the coordinates in the rightmost two dimensions,

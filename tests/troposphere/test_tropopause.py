@@ -1112,3 +1112,86 @@ class TestTropWmoAdditionalCoverage:
         remaining_in_order = info["new_order"][3:]
         expected_remaining = [3, 4]  # dimensions 3 and 4
         assert remaining_in_order == expected_remaining
+
+
+class TestTropWmoUnmockedUnitAndPressureValidation:
+    """Unmocked regression tests for strict pressure_unit and 1D pressure validation."""
+
+    @staticmethod
+    def _sample_profile():
+        pressure_hpa = np.array(
+            [10.0, 20.0, 50.0, 100.0, 200.0, 300.0, 500.0, 700.0, 850.0, 1000.0],
+            dtype=np.float64,
+        )
+        temperature = np.array(
+            [225.0, 220.0, 212.0, 205.0, 218.0, 232.0, 255.0, 272.0, 282.0, 290.0],
+            dtype=np.float64,
+        )
+        return temperature, pressure_hpa
+
+    def test_pressure_unit_aliases_and_pa_conversion_unmocked(self):
+        """hPa/mb/millibar map to punit=0 and Pa/pascal map to punit=1."""
+        temp_1d, pres_hpa = self._sample_profile()
+        pres_pa = pres_hpa * 100.0
+
+        # 1D profile
+        ref_prof = trop_wmo_profile(temp_1d, pres_hpa, pressure_unit="hPa")
+        assert ref_prof["success"]
+
+        for alias in ("hPa ", "  hpa\t", "mb", "MB", "millibar"):
+            res = trop_wmo_profile(temp_1d, pres_hpa, pressure_unit=alias)
+            assert res["pressure"] == pytest.approx(ref_prof["pressure"], rel=1e-6)
+            assert res["height"] == pytest.approx(ref_prof["height"], rel=1e-6)
+
+        for pa_alias in ("Pa", " pa ", "pascal", "PASCAL"):
+            res = trop_wmo_profile(temp_1d, pres_pa, pressure_unit=pa_alias)
+            assert res["pressure"] == pytest.approx(ref_prof["pressure"], rel=1e-6)
+            assert res["height"] == pytest.approx(ref_prof["height"], rel=1e-6)
+
+        # 3D grid
+        temp_3d = np.broadcast_to(temp_1d[:, None, None], (len(pres_hpa), 3, 4)).copy()
+        ref_grid = trop_wmo(
+            temp_3d, pres_hpa, xdim=2, ydim=1, levdim=0, pressure_unit="hPa"
+        )
+        assert np.all(ref_grid["success"])
+
+        for alias in ("hPa ", "mb", "millibar"):
+            res = trop_wmo(
+                temp_3d, pres_hpa, xdim=2, ydim=1, levdim=0, pressure_unit=alias
+            )
+            np.testing.assert_allclose(res["pressure"], ref_grid["pressure"], rtol=1e-6)
+            np.testing.assert_allclose(res["height"], ref_grid["height"], rtol=1e-6)
+
+        for pa_alias in ("Pa", "pascal"):
+            res = trop_wmo(
+                temp_3d, pres_pa, xdim=2, ydim=1, levdim=0, pressure_unit=pa_alias
+            )
+            np.testing.assert_allclose(res["pressure"], ref_grid["pressure"], rtol=1e-6)
+            np.testing.assert_allclose(res["height"], ref_grid["height"], rtol=1e-6)
+
+    def test_invalid_pressure_unit_raises_value_error(self):
+        """Unsupported pressure_unit values must raise ValueError listing valid units."""
+        temp_1d, pres_hpa = self._sample_profile()
+        temp_3d = np.broadcast_to(temp_1d[:, None, None], (len(pres_hpa), 2, 3)).copy()
+
+        for bad_unit in ("kPa", "bar", "", "   ", "hPa_invalid", 123):
+            with pytest.raises(ValueError, match="Unsupported pressure_unit"):
+                trop_wmo_profile(temp_1d, pres_hpa, pressure_unit=bad_unit)
+            with pytest.raises(ValueError, match="Unsupported pressure_unit"):
+                trop_wmo(
+                    temp_3d,
+                    pres_hpa,
+                    xdim=2,
+                    ydim=1,
+                    levdim=0,
+                    pressure_unit=bad_unit,
+                )
+
+    def test_multidimensional_pressure_raises_clear_value_error(self):
+        """Passing non-1D pressure to core.trop_wmo must raise a clear 1D ValueError."""
+        temp_1d, pres_hpa = self._sample_profile()
+        temp_3d = np.broadcast_to(temp_1d[:, None, None], (len(pres_hpa), 2, 3)).copy()
+        pres_3d = np.broadcast_to(pres_hpa[:, None, None], (len(pres_hpa), 2, 3)).copy()
+
+        with pytest.raises(ValueError, match="pressure must be a 1D array"):
+            trop_wmo(temp_3d, pres_3d, xdim=2, ydim=1, levdim=0)

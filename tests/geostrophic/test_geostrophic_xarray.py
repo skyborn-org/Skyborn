@@ -119,13 +119,59 @@ class TestDetectSpatialDimensions:
             _detect_spatial_dimensions(data)
 
     def test_partial_name_matching(self):
-        """Test that partial name matching works correctly."""
-        # Names containing lon/lat should match
+        """Test bare substrings do not match, while token-delimited and CF attrs do."""
+        # Bare partial names containing lon/lat substrings must not match
         data = xr.DataArray(np.random.rand(10, 15), dims=["mylat", "mylon"])
-        xdim, ydim = _detect_spatial_dimensions(data)
+        with pytest.raises(
+            ValueError, match="Could not auto-detect both longitude and latitude"
+        ):
+            _detect_spatial_dimensions(data)
 
-        assert xdim == 1  # mylon dimension
-        assert ydim == 0  # mylat dimension
+        # Token-delimited multi-character names match cleanly
+        data_tokens = xr.DataArray(np.random.rand(10, 15), dims=["lat_0", "lon_0"])
+        assert _detect_spatial_dimensions(data_tokens) == (1, 0)
+
+        # Custom names with CF metadata are detected cleanly
+        data_cf = xr.DataArray(
+            np.random.rand(10, 15),
+            dims=["mylat", "mylon"],
+            coords={
+                "mylat": (
+                    "mylat",
+                    np.linspace(-90, 90, 10),
+                    {"standard_name": "latitude"},
+                ),
+                "mylon": (
+                    "mylon",
+                    np.linspace(0, 360, 15),
+                    {"standard_name": "longitude"},
+                ),
+            },
+        )
+        xdim, ydim = _detect_spatial_dimensions(data_cf)
+        assert xdim == 1
+        assert ydim == 0
+
+    def test_collision_dimension_names_do_not_misassign_spatial_axes(self):
+        """Test year/yr/day/exp/expver/step/horizon do not collide with spatial axes."""
+        for extra_dim in ("exp", "expver", "year", "yr", "day", "step", "horizon"):
+            data_before = xr.DataArray(
+                np.random.rand(2, 10, 15), dims=[extra_dim, "lat", "lon"]
+            )
+            assert _detect_spatial_dimensions(data_before) == (2, 1)
+
+            data_after = xr.DataArray(
+                np.random.rand(10, 15, 2), dims=["lat", "lon", extra_dim]
+            )
+            assert _detect_spatial_dimensions(data_after) == (1, 0)
+
+        data_only_collisions = xr.DataArray(
+            np.random.rand(2, 3), dims=["day", "expver"]
+        )
+        with pytest.raises(
+            ValueError, match="Could not auto-detect both longitude and latitude"
+        ):
+            _detect_spatial_dimensions(data_only_collisions)
 
 
 class TestExtractCoordinates:
@@ -311,8 +357,15 @@ class TestCreateDimOrderString:
             )
             dim_order = _create_dim_order_string(data, xdim=2, ydim=1)
 
-            expected = "tyx" if level_name in {"height", "altitude"} else "zyx"
-            assert dim_order == expected, f"Failed for level name: {level_name}"
+            assert dim_order == "zyx", f"Failed for level name: {level_name}"
+
+    def test_collision_dims_and_time_dim_order(self):
+        """Test year/yr/day/exp/expver/step/horizon map to 't' and not 'z'."""
+        for extra_dim in ("exp", "expver", "year", "yr", "day", "step", "horizon"):
+            data = xr.DataArray(
+                np.random.rand(2, 10, 15), dims=[extra_dim, "lat", "lon"]
+            )
+            assert _create_dim_order_string(data, xdim=2, ydim=1) == "tyx"
 
     def test_mixed_dimension_ordering(self):
         """Test various dimension orderings."""
@@ -855,14 +908,21 @@ class TestEdgeCasesAndErrors:
             assert isinstance(result, xr.Dataset)
 
     def test_partial_coordinate_matching(self):
-        """Test coordinate name matching with partial matches."""
-        # Names containing lat/lon as substrings
+        """Test custom coordinate names use CF metadata rather than bare substrings."""
         z = xr.DataArray(
             np.random.rand(10, 15),
             dims=["mylat", "mylon"],
             coords={
-                "mylat": np.linspace(-90, 90, 10),
-                "mylon": np.linspace(0, 360, 15),
+                "mylat": (
+                    "mylat",
+                    np.linspace(-90, 90, 10),
+                    {"standard_name": "latitude"},
+                ),
+                "mylon": (
+                    "mylon",
+                    np.linspace(0, 360, 15),
+                    {"standard_name": "longitude"},
+                ),
             },
         )
 
@@ -876,7 +936,6 @@ class TestEdgeCasesAndErrors:
 
             result = geostrophic_wind(z)
 
-            # Should work with partial name matching
             assert isinstance(result, xr.Dataset)
             mock_interface.assert_called_once()
 
@@ -1138,3 +1197,76 @@ class TestIntegrationScenarios:
         assert "lat" in result.coords
         assert "lon" in result.coords
         assert result.ug.dims == ("time", "lat", "lon")
+
+
+class TestGeostrophicXarrayUnmockedRegression:
+    """Unmocked end-to-end regression tests for geostrophic xarray wrapper."""
+
+    def test_north_to_south_and_south_to_north_match_by_latitude(self, monkeypatch):
+        """Selecting lat=60 on N-to-S ERA5 grid must match S-to-N grid identically."""
+        monkeypatch.setitem(
+            sys.modules,
+            "geostrophicwind",
+            geostrophic_xarray_module.interface._geostrophic_module,
+        )
+        lat_s2n = np.linspace(-80.0, 80.0, 33, dtype=np.float64)
+        lon = np.linspace(0.0, 350.0, 36, dtype=np.float64)
+        lon_rad = np.deg2rad(lon)[None, :]
+        lat_rad = np.deg2rad(lat_s2n)[:, None]
+        z_vals = (
+            5500.0
+            + 200.0 * np.sin(lat_rad)
+            + 120.0 * np.cos(lat_rad) ** 2
+            + 40.0 * np.sin(lat_rad + 0.4) * np.cos(2.0 * lon_rad)
+        )
+
+        z_s2n = xr.DataArray(
+            z_vals,
+            dims=("lat", "lon"),
+            coords={"lat": lat_s2n, "lon": lon},
+        )
+        z_n2s = z_s2n.isel(lat=slice(None, None, -1))
+
+        res_s2n = geostrophic_wind(z_s2n)
+        res_n2s = geostrophic_wind(z_n2s)
+
+        assert res_s2n.attrs["latitude_ordering"] == "south_to_north"
+        assert res_n2s.attrs["latitude_ordering"] == "north_to_south"
+
+        # Matching at every latitude coordinate (including lat=60 vs lat=-60)
+        np.testing.assert_allclose(
+            res_n2s.ug.sel(lat=60.0).values,
+            res_s2n.ug.sel(lat=60.0).values,
+            rtol=1e-12,
+            atol=1e-12,
+        )
+        np.testing.assert_allclose(
+            res_n2s.vg.sel(lat=60.0).values,
+            res_s2n.vg.sel(lat=60.0).values,
+            rtol=1e-12,
+            atol=1e-12,
+        )
+        np.testing.assert_allclose(
+            res_n2s.ug.sortby("lat").values,
+            res_s2n.ug.values,
+            rtol=1e-12,
+            atol=1e-12,
+        )
+        np.testing.assert_allclose(
+            res_n2s.vg.sortby("lat").values,
+            res_s2n.vg.values,
+            rtol=1e-12,
+            atol=1e-12,
+        )
+
+        # Also verify 2D (lon, lat) DataArray works end-to-end
+        z_xy = z_n2s.transpose("lon", "lat")
+        res_xy = geostrophic_wind(z_xy)
+        assert res_xy.ug.dims == ("lon", "lat")
+        assert res_xy.attrs["latitude_ordering"] == "north_to_south"
+        np.testing.assert_allclose(
+            res_xy.ug.transpose("lat", "lon").values,
+            res_n2s.ug.values,
+            rtol=1e-12,
+            atol=1e-12,
+        )

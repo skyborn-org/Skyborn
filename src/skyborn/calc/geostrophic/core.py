@@ -206,15 +206,28 @@ def geostrophic_wind(
     cyclic = _is_longitude_cyclic(glon)
     iopt = 1 if cyclic else 0
 
-    # Ensure latitude is ordered south-to-north as required by Fortran code
+    glat_arr = np.asarray(glat)
+    was_flipped = bool(len(glat_arr) > 1 and glat_arr[0] > glat_arr[-1])
+    lat_axis = dim_order.lower().find("y")
+
+    # Ensure latitude is ordered south-to-north as required by Fortran/Rust backend
     z, glat = _ensure_south_to_north(z, glat, dim_order)
 
     # Handle multi-dimensional data using windspharm tools
     if len(z.shape) > 2:
-        return _geostrophic_wind_multidim(z, glon, glat, dim_order, missing_value, iopt)
+        ug, vg = _geostrophic_wind_multidim(
+            z, glon, glat, dim_order, missing_value, iopt
+        )
     else:
         # Direct 2D geostrophic wind calculation (ug, vg components)
-        return _calc_geostrophic_2d(z, glon, glat, missing_value, iopt)
+        ug, vg = _calc_geostrophic_2d(z, glon, glat, missing_value, iopt, dim_order)
+
+    # Restore caller's original north-to-south latitude order if input was flipped
+    if was_flipped:
+        ug = np.flip(ug, axis=lat_axis).copy()
+        vg = np.flip(vg, axis=lat_axis).copy()
+
+    return ug, vg
 
 
 def _geostrophic_wind_multidim(
@@ -311,21 +324,33 @@ def _geostrophic_wind_multidim(
     return ug_final, vg_final
 
 
-def _calc_geostrophic_2d(z, glon, glat, missing_value, iopt):
-    """Calculate 2D geostrophic wind components using Fortran backend."""
+def _calc_geostrophic_2d(z, glon, glat, missing_value, iopt, dim_order: str = "yx"):
+    """Calculate 2D geostrophic wind components using Fortran/Rust backend."""
+    dim_lower = dim_order.lower()
+    if dim_lower not in ("yx", "xy"):
+        raise ValueError(
+            f"Unsupported 2D dim_order '{dim_order}'. Expected 'yx' or 'xy'."
+        )
+
+    transpose_xy = dim_lower == "xy"
+    z_work = np.ascontiguousarray(z.T) if transpose_xy else z
+
     z2geouv_func = _active_geostrophic_function("z2geouv")
     z_in = (
-        _as_backend_float_array(z)
+        _as_backend_float_array(z_work)
         if z2geouv_func is _geostrophic_module.z2geouv
-        else np.asarray(z, dtype=np.float32)
+        else np.asarray(z_work, dtype=np.float32)
     )
-    return z2geouv_func(
+    ug, vg = z2geouv_func(
         z_in,
         zmsg=missing_value,
         glon=glon,
         glat=glat,
         iopt=iopt,
     )
+    if transpose_xy:
+        return ug.T.copy(), vg.T.copy()
+    return ug, vg
 
 
 class GeostrophicWind:

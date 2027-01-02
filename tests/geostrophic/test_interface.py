@@ -304,23 +304,29 @@ class TestGeostrophicWindFunction:
             assert call_args["zmsg"] == -888.0
 
     def test_latitude_ordering_correction(self):
-        """Test that north-to-south latitude is corrected."""
+        """Test that north-to-south latitude is corrected and outputs restored."""
         # North-to-south latitude
         lat_n2s = self.lat[::-1]
         z_n2s = self.z_2d[::-1, :]  # Flip data to match
 
+        mock_ug_s2n = np.arange(self.nlat * self.nlon, dtype=np.float32).reshape(
+            self.nlat, self.nlon
+        )
+        mock_vg_s2n = -mock_ug_s2n
+
         with patch("geostrophicwind.z2geouv") as mock_fortran:
-            mock_fortran.return_value = (
-                np.random.randn(self.nlat, self.nlon),
-                np.random.randn(self.nlat, self.nlon),
-            )
+            mock_fortran.return_value = (mock_ug_s2n, mock_vg_s2n)
 
-            geostrophic_wind(z_n2s, self.lon, lat_n2s, "yx")
+            ug, vg = geostrophic_wind(z_n2s, self.lon, lat_n2s, "yx")
 
-            # Check that latitude was corrected to south-to-north
+            # Check that latitude was corrected to south-to-north for backend
             call_args = mock_fortran.call_args[1]
             passed_lat = call_args["glat"]
             assert passed_lat[0] < passed_lat[-1]  # Should be south-to-north
+
+            # Returned winds must be flipped back to caller's north-to-south order
+            np.testing.assert_array_equal(ug, mock_ug_s2n[::-1, :])
+            np.testing.assert_array_equal(vg, mock_vg_s2n[::-1, :])
 
     @patch("skyborn.windspharm.tools.prep_data")
     def test_coordinate_validation_errors(self, mock_prep):
@@ -1131,3 +1137,84 @@ class TestAdditionalStableCoverage:
             gw.longitude, np.array([0.0, 90.0], dtype=np.float32)
         )
         np.testing.assert_array_equal(gw.latitude, np.array([10.0], dtype=np.float32))
+
+
+class TestGeostrophicUnmockedRegression:
+    """Unmocked end-to-end regression tests against the compiled backend."""
+
+    @staticmethod
+    def _make_asymmetric_z_grid():
+        """Create an asymmetric NH/SH geopotential height field on a global grid."""
+        lat_s2n = np.linspace(-80.0, 80.0, 33, dtype=np.float64)
+        lon = np.linspace(0.0, 350.0, 36, dtype=np.float64)
+        lon_rad = np.deg2rad(lon)[None, :]
+        lat_rad = np.deg2rad(lat_s2n)[:, None]
+        # Asymmetric in latitude so NH and SH winds differ strongly
+        z_s2n = (
+            5500.0
+            + 200.0 * np.sin(lat_rad)
+            + 120.0 * np.cos(lat_rad) ** 2
+            + 40.0 * np.sin(lat_rad + 0.4) * np.cos(2.0 * lon_rad)
+        )
+        return z_s2n, lon, lat_s2n
+
+    def test_n2s_matches_s2n_2d_and_multidim_unmocked(self, monkeypatch):
+        """North-to-South and South-to-North calls must match at every latitude."""
+        monkeypatch.setitem(
+            sys.modules, "geostrophicwind", geostrophic_core_module._geostrophic_module
+        )
+        z_s2n, lon, lat_s2n = self._make_asymmetric_z_grid()
+        lat_n2s = lat_s2n[::-1].copy()
+        z_n2s = z_s2n[::-1, :].copy()
+
+        # 2D (lat, lon)
+        ug_s2n, vg_s2n = geostrophic_wind(z_s2n, lon, lat_s2n, "yx")
+        ug_n2s, vg_n2s = geostrophic_wind(z_n2s, lon, lat_n2s, "yx")
+        np.testing.assert_allclose(ug_n2s, ug_s2n[::-1, :], rtol=1e-12, atol=1e-12)
+        np.testing.assert_allclose(vg_n2s, vg_s2n[::-1, :], rtol=1e-12, atol=1e-12)
+        # Confirm field is genuinely asymmetric across hemispheres
+        assert not np.allclose(ug_n2s, ug_s2n)
+
+        # 3D (time, lat, lon)
+        z3_s2n = np.stack([z_s2n, z_s2n * 1.02], axis=0)
+        z3_n2s = z3_s2n[:, ::-1, :].copy()
+        ug3_s2n, vg3_s2n = geostrophic_wind(z3_s2n, lon, lat_s2n, "tyx")
+        ug3_n2s, vg3_n2s = geostrophic_wind(z3_n2s, lon, lat_n2s, "tyx")
+        np.testing.assert_allclose(ug3_n2s, ug3_s2n[:, ::-1, :], rtol=1e-12, atol=1e-12)
+        np.testing.assert_allclose(vg3_n2s, vg3_s2n[:, ::-1, :], rtol=1e-12, atol=1e-12)
+
+        # 4D (time, level, lat, lon)
+        z4_s2n = np.stack([z3_s2n, z3_s2n * 0.98], axis=1)
+        z4_n2s = z4_s2n[:, :, ::-1, :].copy()
+        ug4_s2n, vg4_s2n = geostrophic_wind(z4_s2n, lon, lat_s2n, "tzyx")
+        ug4_n2s, vg4_n2s = geostrophic_wind(z4_n2s, lon, lat_n2s, "tzyx")
+        np.testing.assert_allclose(
+            ug4_n2s, ug4_s2n[:, :, ::-1, :], rtol=1e-12, atol=1e-12
+        )
+        np.testing.assert_allclose(
+            vg4_n2s, vg4_s2n[:, :, ::-1, :], rtol=1e-12, atol=1e-12
+        )
+
+    def test_2d_dim_order_xy_matches_transpose_of_yx_unmocked(self, monkeypatch):
+        """2D dim_order='xy' must transpose inputs/outputs for both S2N and N2S."""
+        monkeypatch.setitem(
+            sys.modules, "geostrophicwind", geostrophic_core_module._geostrophic_module
+        )
+        z_s2n, lon, lat_s2n = self._make_asymmetric_z_grid()
+
+        ug_yx, vg_yx = geostrophic_wind(z_s2n, lon, lat_s2n, "yx")
+        ug_xy, vg_xy = geostrophic_wind(z_s2n.T.copy(), lon, lat_s2n, "xy")
+        assert ug_xy.shape == (len(lon), len(lat_s2n))
+        assert vg_xy.shape == (len(lon), len(lat_s2n))
+        np.testing.assert_allclose(ug_xy, ug_yx.T, rtol=1e-12, atol=1e-12)
+        np.testing.assert_allclose(vg_xy, vg_yx.T, rtol=1e-12, atol=1e-12)
+
+        # Also verify North-to-South with dim_order='xy'
+        lat_n2s = lat_s2n[::-1].copy()
+        z_xy_n2s = z_s2n[::-1, :].T.copy()
+        ug_xy_n2s, vg_xy_n2s = geostrophic_wind(z_xy_n2s, lon, lat_n2s, "xy")
+        np.testing.assert_allclose(ug_xy_n2s, ug_yx[::-1, :].T, rtol=1e-12, atol=1e-12)
+        np.testing.assert_allclose(vg_xy_n2s, vg_yx[::-1, :].T, rtol=1e-12, atol=1e-12)
+
+        with pytest.raises(ValueError, match="Unsupported 2D dim_order"):
+            geostrophic_wind(z_s2n, lon, lat_s2n, "yz")

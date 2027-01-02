@@ -25,6 +25,8 @@ from importlib import import_module
 import numpy as np
 import xarray as xr
 
+from skyborn._units import attach_pint_units, normalize_input, normalize_scalar
+
 __all__ = [
     "calculate_storm_relative_helicity",
     "srh_profile",
@@ -36,6 +38,36 @@ _BACKEND = import_module("skybornbackend.calc.srh.srh_core")
 
 def _as_numpy(values):
     return getattr(values, "values", values)
+
+
+def _normalize_srh_inputs(height, u, v, depth, bottom, storm_u, storm_v):
+    """Normalize SRH array and scalar inputs to canonical (m, m/s)."""
+    h_norm = normalize_input(height, "m", name="height")
+    u_norm = normalize_input(u, "m/s", name="u")
+    v_norm = normalize_input(v, "m/s", name="v")
+    depth_val, depth_pint = normalize_scalar(depth, "m", name="depth")
+    bottom_val, bottom_pint = normalize_scalar(bottom, "m", name="bottom")
+    su_val, su_pint = normalize_scalar(storm_u, "m/s", name="storm_u")
+    sv_val, sv_pint = normalize_scalar(storm_v, "m/s", name="storm_v")
+    any_pint = (
+        h_norm.was_pint
+        or u_norm.was_pint
+        or v_norm.was_pint
+        or depth_pint
+        or bottom_pint
+        or su_pint
+        or sv_pint
+    )
+    return (
+        h_norm.value,
+        u_norm.value,
+        v_norm.value,
+        depth_val,
+        bottom_val,
+        su_val,
+        sv_val,
+        any_pint,
+    )
 
 
 def _as_grid_float_array(values, *, allow_f32_broadcast: bool = False) -> np.ndarray:
@@ -94,25 +126,31 @@ def srh_profile(
     storm_v: float = 0.0,
 ):
     """Compute (positive, negative, total) SRH for a single profile."""
-    h = np.asarray(_as_numpy(height), dtype=np.float64)
-    ua = np.asarray(_as_numpy(u), dtype=np.float64)
-    va = np.asarray(_as_numpy(v), dtype=np.float64)
+    h_in, u_in, v_in, depth_val, bottom_val, su_val, sv_val, any_pint = (
+        _normalize_srh_inputs(height, u, v, depth, bottom, storm_u, storm_v)
+    )
+    h = np.asarray(_as_numpy(h_in), dtype=np.float64)
+    ua = np.asarray(_as_numpy(u_in), dtype=np.float64)
+    va = np.asarray(_as_numpy(v_in), dtype=np.float64)
     if h.ndim != 1:
         raise ValueError(f"height must be 1D, got shape {h.shape}")
     if ua.shape != h.shape or va.shape != h.shape:
         raise ValueError("height, u, and v must share a shape")
-    return tuple(
+    out = tuple(
         float(x)
         for x in _BACKEND.srh_profile(
             np.ascontiguousarray(h),
             np.ascontiguousarray(ua),
             np.ascontiguousarray(va),
-            float(depth),
-            float(bottom),
-            float(storm_u),
-            float(storm_v),
+            float(depth_val),
+            float(bottom_val),
+            float(su_val),
+            float(sv_val),
         )
     )
+    if any_pint:
+        return tuple(attach_pint_units(x, "m**2 / s**2") for x in out)
+    return out
 
 
 def srh_grid(
@@ -125,25 +163,31 @@ def srh_grid(
     storm_v: float = 0.0,
 ):
     """Compute (positive, negative, total) SRH for a 3D grid of profiles."""
-    h = _as_grid_float_array(height, allow_f32_broadcast=True)
-    ua = _as_grid_float_array(u)
-    va = _as_grid_float_array(v)
+    h_in, u_in, v_in, depth_val, bottom_val, su_val, sv_val, any_pint = (
+        _normalize_srh_inputs(height, u, v, depth, bottom, storm_u, storm_v)
+    )
+    h = _as_grid_float_array(h_in, allow_f32_broadcast=True)
+    ua = _as_grid_float_array(u_in)
+    va = _as_grid_float_array(v_in)
     if h.ndim != 3:
         raise ValueError(f"height must be 3D, got shape {h.shape}")
     if ua.shape != h.shape or va.shape != h.shape:
         raise ValueError("height, u, and v must share a shape")
-    return tuple(
+    out = tuple(
         np.asarray(arr, dtype=np.float64)
         for arr in _BACKEND.srh_grid(
             _pack_if_noncontiguous(h, allow_broadcast_1d=True),
             _pack_if_noncontiguous(ua),
             _pack_if_noncontiguous(va),
-            float(depth),
-            float(bottom),
-            float(storm_u),
-            float(storm_v),
+            float(depth_val),
+            float(bottom_val),
+            float(su_val),
+            float(sv_val),
         )
     )
+    if any_pint:
+        return tuple(attach_pint_units(arr, "m**2 / s**2") for arr in out)
+    return out
 
 
 def calculate_storm_relative_helicity(
@@ -161,17 +205,20 @@ def calculate_storm_relative_helicity(
     Parameters
     ----------
     height : np.ndarray or xr.DataArray
-        Atmospheric height in meters. Either 1D (level,) or 3D (level, lat, lon).
+        Atmospheric height (assumed meters when unitless; km/m/Pint
+        converted automatically). Either 1D (level,) or 3D (level, lat, lon).
     u : np.ndarray or xr.DataArray
-        U-component wind in m/s, same shape as ``height``.
+        U-component wind (assumed m/s when unitless; kt/m s-1/Pint
+        converted automatically), same shape as ``height``.
     v : np.ndarray or xr.DataArray
-        V-component wind in m/s, same shape as ``height``.
+        V-component wind (assumed m/s when unitless; kt/m s-1/Pint
+        converted automatically), same shape as ``height``.
     depth : float
-        Depth of the layer in meters.
+        Depth of the layer (assumed meters when unitless; Pint quantities supported).
     bottom : float, optional
-        Height of the layer bottom AGL in meters (default 0, i.e. surface).
+        Height of the layer bottom AGL (assumed meters when unitless; default 0).
     storm_u, storm_v : float, optional
-        U/V components of storm motion in m/s (default 0).
+        U/V components of storm motion (assumed m/s when unitless; default 0).
 
     Returns
     -------
@@ -179,18 +226,26 @@ def calculate_storm_relative_helicity(
         For 1D input: three floats in m^2/s^2. For 3D input: three 2D arrays
         (lat, lon), wrapped as ``xr.DataArray`` for xarray input.
     """
-    h = _as_numpy(height)
-    ua = _as_numpy(u)
-    va = _as_numpy(v)
+    h_in, u_in, v_in, depth_val, bottom_val, su_val, sv_val, any_pint = (
+        _normalize_srh_inputs(height, u, v, depth, bottom, storm_u, storm_v)
+    )
+    h = _as_numpy(h_in)
+    ua = _as_numpy(u_in)
+    va = _as_numpy(v_in)
     is_xarray = hasattr(height, "attrs")
 
     if np.ndim(h) == 1:
-        return srh_profile(h, ua, va, depth, bottom, storm_u, storm_v)
+        out = srh_profile(h, ua, va, depth_val, bottom_val, su_val, sv_val)
+        if any_pint:
+            return tuple(attach_pint_units(x, "m**2 / s**2") for x in out)
+        return out
 
     if np.ndim(h) == 3:
-        out = srh_grid(h, ua, va, depth, bottom, storm_u, storm_v)
+        out = srh_grid(h, ua, va, depth_val, bottom_val, su_val, sv_val)
         if is_xarray:
             out = tuple(_wrap_xarray_result(height, arr) for arr in out)
+        if any_pint:
+            out = tuple(attach_pint_units(item, "m**2 / s**2") for item in out)
         return out
 
     raise ValueError(f"height must be 1D or 3D, got shape {np.shape(h)}")

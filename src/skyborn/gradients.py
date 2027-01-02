@@ -106,21 +106,44 @@ def calculate_gradient(
 def calculate_meridional_gradient(
     field: np.ndarray,
     latitudes: np.ndarray,
-    lat_axis: int = -1,
+    lat_axis: int = -2,
     radius: float = 6371000.0,
 ) -> np.ndarray:
-    """Calculate meridional gradient (gradient along latitude direction)
+    """Calculate meridional gradient (gradient along latitude direction).
 
     Args:
-        field: Data field for gradient calculation, can be any dimensional array
+        field: Data field for gradient calculation, typically with shape ``(..., lat, lon)``
         latitudes: Latitude array (degrees)
-        lat_axis: Specifies the axis for latitude, defaults to the last dimension (-1)
+        lat_axis: Specifies the axis for latitude, defaults to the second-to-last dimension (-2)
+            to match ``calculate_zonal_gradient`` and ``calculate_vertical_gradient``.
+            For 1D latitude profiles or ``(..., lon, lat)`` layouts, pass ``lat_axis`` explicitly
+            (e.g., ``lat_axis=0`` for 1D arrays).
         radius: Earth radius, default is 6371000.0 meters
 
     Returns:
         Meridional gradient field
+
+    Raises:
+        ValueError: If ``lat_axis`` is out of bounds for ``field.ndim`` (including passing a 1D
+            array without specifying ``lat_axis=0``), or if ``latitudes.size`` does not match
+            ``field.shape[lat_axis]``.
+
+    Notes:
+        Breaking change: the default ``lat_axis`` changed from ``-1`` to ``-2`` so that
+        standard ``(..., lat, lon)`` grids differentiate along latitude by default. Callers
+        passing 1D or ``(..., lon, lat)`` arrays must specify ``lat_axis`` explicitly.
     """
-    return calculate_gradient(field, latitudes, axis=lat_axis, radius=radius)
+    field_arr = np.asarray(field)
+    if field_arr.ndim == 1 and lat_axis == -2:
+        raise ValueError(
+            "lat_axis=-2 is out of bounds for a 1D field; pass lat_axis=0 explicitly "
+            "for 1D latitude profiles."
+        )
+    if lat_axis < -field_arr.ndim or lat_axis >= field_arr.ndim:
+        raise ValueError(
+            f"lat_axis={lat_axis} is out of bounds for field with {field_arr.ndim} dimensions."
+        )
+    return calculate_gradient(field_arr, latitudes, axis=lat_axis, radius=radius)
 
 
 def calculate_vertical_gradient(

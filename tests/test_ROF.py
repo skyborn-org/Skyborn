@@ -408,16 +408,23 @@ class TestTrendAnalysis:
             or abs(calculated_trend - trend_min) < 0.2
         )
 
-    def test_calculate_uncertainty_different_alpha(self, sample_trend_data):
+    def test_calculate_uncertainty_different_alpha(
+        self, sample_trend_data, monkeypatch
+    ):
         """Test calculate_uncertainty with different significance levels."""
         y, Cy, expected_trend = sample_trend_data
 
-        # Test with different alpha values
+        # Use common random draws across alphas for deterministic monotonicity
         alphas = [0.01, 0.05, 0.1]
+        base_draws = np.random.default_rng(42).multivariate_normal(y, Cy, size=400)
+        monkeypatch.setattr(
+            "skyborn.ROF.trend.np.random.multivariate_normal",
+            lambda mean, cov, size: base_draws[:size],
+        )
 
         intervals = []
         for alpha in alphas:
-            uncertainty = calculate_uncertainty(y, Cy, alpha=alpha, nsamples=100)
+            uncertainty = calculate_uncertainty(y, Cy, alpha=alpha, nsamples=400)
             intervals.append(uncertainty[1] - uncertainty[0])  # interval width
 
         # Smaller alpha should give wider intervals
