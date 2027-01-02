@@ -22,7 +22,7 @@ import pathlib
 import re
 import sys
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Union, get_args, get_origin
 
 sys.dont_write_bytecode = True
 
@@ -488,8 +488,12 @@ def _format_annotation(ann: Any) -> str:
     """Format a Python type annotation into a deterministic, concise string."""
     if ann is inspect.Parameter.empty:
         return ""
+    if ann is type(None):
+        return "None"
     if isinstance(ann, str):
         return ann.strip()
+    if get_origin(ann) is Union:
+        return " | ".join(_format_annotation(arg) for arg in get_args(ann))
     if hasattr(ann, "__name__") and getattr(ann, "__module__", "") in (
         "builtins",
         "numpy",
