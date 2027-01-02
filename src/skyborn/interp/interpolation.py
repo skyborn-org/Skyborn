@@ -15,6 +15,7 @@ from __future__ import annotations
 import math
 import warnings
 from collections.abc import Sequence
+from typing import Any
 
 import numpy as np
 import xarray as xr
@@ -68,6 +69,7 @@ from skybornbackend.interp.fortran.vinth2p_kernels import (
 )
 
 from skyborn._dask import any_dask_backed, apply_dask_ufunc, is_dask_backed
+from skyborn._param_compat import resolve_deprecated_kwargs
 from skyborn._units import (
     attach_pint_units,
     is_pint_backed,
@@ -3311,9 +3313,10 @@ def interp_multidim(
     lat_in: coordinate_types | None = None,
     lon_in: coordinate_types | None = None,
     cyclic: bool = False,
-    missing_val: np.number | None = None,
+    missing_value: np.number | None = None,
     method: str = "linear",
     fill_value: str | np.number = np.nan,
+    **legacy_kwargs: Any,
 ) -> supported_types:
     """Multidimensional interpolation of variables. Uses ``xarray.interp`` to
     perform interpolation. Will not perform extrapolation by default, returns
@@ -3348,7 +3351,7 @@ def interp_multidim(
         the globe
         (0, 1.5, 3, ..., 354, 355.5) Default is false
 
-    missing_val : :class:`np.number`, optional
+    missing_value : :class:`np.number`, optional
         Provide a number to represent missing data. Alternative to using ``np.nan``
 
     method: str, optional
@@ -3358,6 +3361,11 @@ def interp_multidim(
     fill_value: str, optional
         Set as 'extrapolate' to allow extrapolation of data. Default is
         no extrapolation.
+
+    Notes
+    -----
+    Compatibility: the legacy ``missing_val`` keyword argument is deprecated
+    and scheduled for removal in Skyborn 1.0; use ``missing_value`` instead.
 
     Returns
     -------
@@ -3390,7 +3398,7 @@ def interp_multidim(
     ...                         [0, 1],
     ...                         [0, 50, 360],
     ...                         cyclic=True,
-    ...                         missing_val=99)
+    ...                         missing_value=99)
     >>> print(do)
     <xarray.DataArray (lat: 2, lon: 3)>
     array([[ 1.,  2., 99.],
@@ -3408,6 +3416,14 @@ def interp_multidim(
     Related NCL Function:
     `NCL linint2 <https://www.ncl.ucar.edu/Document/Functions/Built-in/linint2.shtml>`__
     """
+    resolved = resolve_deprecated_kwargs(
+        "interp_multidim",
+        {"missing_value": missing_value},
+        {"missing_val": "missing_value"},
+        legacy_kwargs,
+    )
+    resolved_missing = resolved["missing_value"]
+
     # check for xarray/numpy
     if not isinstance(data_in, xr.DataArray):
         if lat_in is None or lon_in is None:
@@ -3423,10 +3439,10 @@ def interp_multidim(
         data_in.dims[-2]: lat_out,
     }
 
-    data_in_modified = _pre_interp_multidim(data_in, cyclic, missing_val)
+    data_in_modified = _pre_interp_multidim(data_in, cyclic, resolved_missing)
     data_out = data_in_modified.interp(
         output_coords, method=method, kwargs={"fill_value": fill_value}
     )
-    data_out_modified = _post_interp_multidim(data_out, missing_val=missing_val)
+    data_out_modified = _post_interp_multidim(data_out, missing_val=resolved_missing)
 
     return data_out_modified

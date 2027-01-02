@@ -3175,11 +3175,14 @@ class TestMannKendallComprehensive:
         )
         np.testing.assert_allclose(batch, scalar, rtol=0.0, atol=0.0)
 
-    def test_mann_kendall_multidim_dim_takes_precedence(self):
-        """The dim alias should override axis in the multidim numpy path."""
+    def test_mann_kendall_multidim_dim_and_axis_conflict_raises(self):
+        """Passing both dim and legacy axis should raise TypeError."""
         data = np.random.randn(12, 5, 4) + np.arange(12)[:, None, None] * 0.1
-        result_dim = mann_kendall_multidim(data, axis=2, dim=0)
-        result_axis = mann_kendall_multidim(data, axis=0)
+        with pytest.raises(TypeError, match="conflicting"):
+            mann_kendall_multidim(data, axis=2, dim=0)
+        result_dim = mann_kendall_multidim(data, dim=0)
+        with pytest.warns(DeprecationWarning, match="dim"):
+            result_axis = mann_kendall_multidim(data, axis=0)
         np.testing.assert_allclose(result_dim["trend"], result_axis["trend"])
 
     def test_scalar_sen_slope_helper_matches_batch_first_column(self):

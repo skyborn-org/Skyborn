@@ -10,15 +10,19 @@ integration with gridded climate datasets (ERA5, CMIP6, etc.).
 
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 import xarray as xr
 
 from skyborn._optional import import_optional_dependency
+from skyborn._param_compat import resolve_deprecated_kwargs
 from skyborn._units import (
     attach_pint_units,
     convert_level_to_coord_units,
     normalize_input,
 )
+from skyborn.calc._xarray_coords import detect_axis_indices
 
 VI_MAX = 0.145  # Maximum ventilation index for nonzero vPI
 
@@ -49,6 +53,36 @@ def _drop_scalar_coord(da: xr.DataArray, coord_name: str) -> xr.DataArray:
     if coord_name in da.coords and coord_name not in da.dims:
         return da.drop_vars(coord_name)
     return da
+
+
+def _resolve_ventilation_dim_name(
+    ref_da: xr.DataArray,
+    dim: int | str | None,
+    *,
+    kind: str,
+    default_name: str,
+    param_name: str,
+) -> str:
+    """Resolve a canonical dimension spec (``int``, ``str``, or ``None``) to a name."""
+    if dim is None:
+        xdim, ydim, zdim, _ = detect_axis_indices(ref_da)
+        detected = {"lon": xdim, "lat": ydim, "lev": zdim}[kind]
+        if detected is not None:
+            return str(ref_da.dims[detected])
+        return default_name
+    if isinstance(dim, str):
+        return dim
+    if isinstance(dim, (int, np.integer)) and not isinstance(dim, bool):
+        idx = int(dim)
+        if idx < -ref_da.ndim or idx >= ref_da.ndim:
+            raise ValueError(
+                f"{param_name}={idx} is out of bounds for {ref_da.ndim}D DataArray."
+            )
+        return str(ref_da.dims[idx % ref_da.ndim])
+    raise TypeError(
+        f"{param_name} must be a dimension name (str), axis index (int), or None, "
+        f"got {type(dim).__name__}."
+    )
 
 
 def _get_metpy_calc():
@@ -161,7 +195,8 @@ def vertical_wind_shear(
     ds: xr.Dataset,
     u_var: str = "U",
     v_var: str = "V",
-    level_coord: str = "level",
+    lev_dim: int | str | None = None,
+    **legacy_kwargs: Any,
 ) -> xr.DataArray:
     """Calculate the 200–850 hPa vertical wind shear.
 
@@ -173,35 +208,54 @@ def vertical_wind_shear(
         Name of the zonal wind variable (default ``"U"``).
     v_var : str
         Name of the meridional wind variable (default ``"V"``).
-    level_coord : str
-        Name of the pressure-level coordinate (default ``"level"``).
+    lev_dim : int or str, optional
+        Pressure-level dimension name or axis index. When ``None`` (default),
+        auto-detected from CF metadata, falling back to ``"level"``.
+
+    Notes
+    -----
+    Compatibility: the legacy ``level_coord`` keyword argument is deprecated
+    and scheduled for removal in Skyborn 1.0; use ``lev_dim`` instead.
 
     Returns
     -------
     xr.DataArray
         Wind shear magnitude in m/s with pressure-level dimension removed.
     """
-    level_da = ds[level_coord]
-    lev_200 = convert_level_to_coord_units(200.0, "hPa", level_da, name=level_coord)
-    lev_850 = convert_level_to_coord_units(850.0, "hPa", level_da, name=level_coord)
+    resolved = resolve_deprecated_kwargs(
+        "vertical_wind_shear",
+        {"lev_dim": lev_dim},
+        {"level_coord": "lev_dim"},
+        legacy_kwargs,
+    )
+    level_name = _resolve_ventilation_dim_name(
+        ds[u_var],
+        resolved["lev_dim"],
+        kind="lev",
+        default_name="level",
+        param_name="lev_dim",
+    )
+    level_da = ds[level_name]
+    lev_200 = convert_level_to_coord_units(200.0, "hPa", level_da, name=level_name)
+    lev_850 = convert_level_to_coord_units(850.0, "hPa", level_da, name=level_name)
 
     u200_n = normalize_input(
-        _drop_scalar_coord(ds[u_var].sel({level_coord: lev_200}), level_coord),
+        _drop_scalar_coord(ds[u_var].sel({level_name: lev_200}), level_name),
         "m/s",
         name=u_var,
     )
     u850_n = normalize_input(
-        _drop_scalar_coord(ds[u_var].sel({level_coord: lev_850}), level_coord),
+        _drop_scalar_coord(ds[u_var].sel({level_name: lev_850}), level_name),
         "m/s",
         name=u_var,
     )
     v200_n = normalize_input(
-        _drop_scalar_coord(ds[v_var].sel({level_coord: lev_200}), level_coord),
+        _drop_scalar_coord(ds[v_var].sel({level_name: lev_200}), level_name),
         "m/s",
         name=v_var,
     )
     v850_n = normalize_input(
-        _drop_scalar_coord(ds[v_var].sel({level_coord: lev_850}), level_coord),
+        _drop_scalar_coord(ds[v_var].sel({level_name: lev_850}), level_name),
         "m/s",
         name=v_var,
     )
@@ -220,7 +274,8 @@ def entropy_deficit(
     air_sea_disequilibrium: xr.DataArray,
     t_var: str = "T",
     q_var: str = "Q",
-    level_coord: str = "level",
+    lev_dim: int | str | None = None,
+    **legacy_kwargs: Any,
 ) -> xr.DataArray:
     """Calculate the entropy deficit parameter (Chi) at 600 hPa.
 
@@ -242,24 +297,43 @@ def entropy_deficit(
         Name of the temperature variable in Kelvin (default ``"T"``).
     q_var : str
         Name of the specific humidity variable in kg/kg (default ``"Q"``).
-    level_coord : str
-        Name of the pressure-level coordinate (default ``"level"``).
+    lev_dim : int or str, optional
+        Pressure-level dimension name or axis index. When ``None`` (default),
+        auto-detected from CF metadata, falling back to ``"level"``.
+
+    Notes
+    -----
+    Compatibility: the legacy ``level_coord`` keyword argument is deprecated
+    and scheduled for removal in Skyborn 1.0; use ``lev_dim`` instead.
 
     Returns
     -------
     xr.DataArray
         Dimensionless entropy deficit.
     """
+    resolved = resolve_deprecated_kwargs(
+        "entropy_deficit",
+        {"lev_dim": lev_dim},
+        {"level_coord": "lev_dim"},
+        legacy_kwargs,
+    )
+    level_name = _resolve_ventilation_dim_name(
+        ds[t_var],
+        resolved["lev_dim"],
+        kind="lev",
+        default_name="level",
+        param_name="lev_dim",
+    )
     lev_600 = convert_level_to_coord_units(
-        600.0, "hPa", ds[level_coord], name=level_coord
+        600.0, "hPa", ds[level_name], name=level_name
     )
     t600_n = normalize_input(
-        _drop_scalar_coord(ds[t_var].sel({level_coord: lev_600}), level_coord),
+        _drop_scalar_coord(ds[t_var].sel({level_name: lev_600}), level_name),
         "K",
         name=t_var,
     )
     q600_n = normalize_input(
-        _drop_scalar_coord(ds[q_var].sel({level_coord: lev_600}), level_coord),
+        _drop_scalar_coord(ds[q_var].sel({level_name: lev_600}), level_name),
         "kg/kg",
         name=q_var,
     )
@@ -415,14 +489,15 @@ def ventilation_components(
     q_var: str = "Q",
     u_var: str = "U",
     v_var: str = "V",
-    level_coord: str = "level",
-    lat_coord: str = "latitude",
-    lon_coord: str = "longitude",
+    lev_dim: int | str | None = None,
+    lat_dim: int | str | None = None,
+    lon_dim: int | str | None = None,
     ckcd: float = 0.9,
     vi_max: float = VI_MAX,
     vorticity_cap: float = 3.7e-5,
     dx: float = 2.0,
     dy: float = 2.0,
+    **legacy_kwargs: Any,
 ) -> xr.Dataset:
     """Calculate PI, ventilation metrics, and GPIv from one dataset.
 
@@ -436,12 +511,15 @@ def ventilation_components(
         wind components.
     sst_var, psl_var, t_var, q_var, u_var, v_var : str
         Variable names in ``ds``.
-    level_coord : str
-        Name of the pressure-level coordinate.
-    lat_coord : str
-        Name of the latitude coordinate (default ``"latitude"``).
-    lon_coord : str
-        Name of the longitude coordinate (default ``"longitude"``).
+    lev_dim : int or str, optional
+        Pressure-level dimension name or axis index. Auto-detected from CF
+        metadata when ``None``, falling back to ``"level"``.
+    lat_dim : int or str, optional
+        Latitude dimension name or axis index. Auto-detected from CF metadata
+        when ``None``, falling back to ``"latitude"``.
+    lon_dim : int or str, optional
+        Longitude dimension name or axis index. Auto-detected from CF metadata
+        when ``None``, falling back to ``"longitude"``.
     ckcd : float
         Exchange coefficient ratio passed to the GPI diagnostics.
     vi_max : float
@@ -451,6 +529,12 @@ def ventilation_components(
     dx, dy : float
         Grid spacing in degrees for the final GPIv area factor.
 
+    Notes
+    -----
+    Compatibility: the legacy ``level_coord``, ``lat_coord``, and ``lon_coord``
+    keyword arguments are deprecated and scheduled for removal in Skyborn 1.0;
+    use ``lev_dim``, ``lat_dim``, and ``lon_dim`` instead.
+
     Returns
     -------
     xr.Dataset
@@ -458,13 +542,46 @@ def ventilation_components(
     """
     from skyborn.calc.GPI.xarray import pi_log_decomposition
 
+    resolved = resolve_deprecated_kwargs(
+        "ventilation_components",
+        {"lev_dim": lev_dim, "lat_dim": lat_dim, "lon_dim": lon_dim},
+        {
+            "level_coord": "lev_dim",
+            "lat_coord": "lat_dim",
+            "lon_coord": "lon_dim",
+        },
+        legacy_kwargs,
+    )
+    ref_da = ds[u_var]
+    level_name = _resolve_ventilation_dim_name(
+        ref_da,
+        resolved["lev_dim"],
+        kind="lev",
+        default_name="level",
+        param_name="lev_dim",
+    )
+    lat_name = _resolve_ventilation_dim_name(
+        ref_da,
+        resolved["lat_dim"],
+        kind="lat",
+        default_name="latitude",
+        param_name="lat_dim",
+    )
+    lon_name = _resolve_ventilation_dim_name(
+        ref_da,
+        resolved["lon_dim"],
+        kind="lon",
+        default_name="longitude",
+        param_name="lon_dim",
+    )
+
     mixing_ratio = _mixing_ratio_from_specific_humidity(ds[q_var])
     mixing_ratio.attrs = {**ds[q_var].attrs, "units": "kg/kg"}
 
     pi_diagnostics = pi_log_decomposition(
         ds[sst_var],
         ds[psl_var],
-        ds[level_coord],
+        ds[level_name],
         ds[t_var],
         mixing_ratio,
         CKCD=ckcd,
@@ -476,14 +593,14 @@ def ventilation_components(
         ds,
         u_var=u_var,
         v_var=v_var,
-        level_coord=level_coord,
+        lev_dim=level_name,
     )
     chi = entropy_deficit(
         ds,
         asdeq,
         t_var=t_var,
         q_var=q_var,
-        level_coord=level_coord,
+        lev_dim=level_name,
     )
     vi = ventilation_index(vws, chi, pi)
     vpi = ventilated_pi(pi, vi, vi_max=vi_max)
@@ -491,12 +608,12 @@ def ventilation_components(
         ds,
         u_var=u_var,
         v_var=v_var,
-        level_coord=level_coord,
-        lat_coord=lat_coord,
-        lon_coord=lon_coord,
+        lev_dim=level_name,
+        lat_dim=lat_name,
+        lon_dim=lon_name,
         cap=vorticity_cap,
     )
-    gpi_v = genesis_potential_index(vpi, eta_c, dx=dx, dy=dy, lat_coord=lat_coord)
+    gpi_v = genesis_potential_index(vpi, eta_c, dx=dx, dy=dy, lat_dim=lat_name)
 
     result = xr.Dataset(
         data_vars={
@@ -524,10 +641,11 @@ def absolute_vorticity_850(
     ds: xr.Dataset,
     u_var: str = "U",
     v_var: str = "V",
-    level_coord: str = "level",
-    lat_coord: str = "latitude",
-    lon_coord: str = "longitude",
+    lev_dim: int | str | None = None,
+    lat_dim: int | str | None = None,
+    lon_dim: int | str | None = None,
     cap: float = 3.7e-5,
+    **legacy_kwargs: Any,
 ) -> xr.DataArray:
     """Calculate the clipped 850-hPa absolute vorticity.
 
@@ -552,22 +670,64 @@ def absolute_vorticity_850(
         Dataset with wind components on pressure levels.
     u_var, v_var : str
         Variable names for zonal and meridional wind.
-    level_coord : str
-        Name of the pressure-level coordinate (default ``"level"``).
-    lat_coord : str
-        Name of the latitude coordinate (default ``"latitude"``).
-    lon_coord : str
-        Name of the longitude coordinate (default ``"longitude"``).
+    lev_dim : int or str, optional
+        Pressure-level dimension name or axis index. Auto-detected from CF
+        metadata when ``None``, falling back to ``"level"``.
+    lat_dim : int or str, optional
+        Latitude dimension name or axis index. Auto-detected from CF metadata
+        when ``None``, falling back to ``"latitude"``.
+    lon_dim : int or str, optional
+        Longitude dimension name or axis index. Auto-detected from CF metadata
+        when ``None``, falling back to ``"longitude"``.
     cap : float
         Upper bound on absolute vorticity (default 3.7e-5 s^-1).
+
+    Notes
+    -----
+    Compatibility: the legacy ``level_coord``, ``lat_coord``, and ``lon_coord``
+    keyword arguments are deprecated and scheduled for removal in Skyborn 1.0;
+    use ``lev_dim``, ``lat_dim``, and ``lon_dim`` instead.
 
     Returns
     -------
     xr.DataArray
         Clipped absolute vorticity [s^-1], NaN where non-positive.
     """
-    u = _drop_scalar_coord(ds[u_var].sel({level_coord: 850}), level_coord)
-    v = _drop_scalar_coord(ds[v_var].sel({level_coord: 850}), level_coord)
+    resolved = resolve_deprecated_kwargs(
+        "absolute_vorticity_850",
+        {"lev_dim": lev_dim, "lat_dim": lat_dim, "lon_dim": lon_dim},
+        {
+            "level_coord": "lev_dim",
+            "lat_coord": "lat_dim",
+            "lon_coord": "lon_dim",
+        },
+        legacy_kwargs,
+    )
+    ref_da = ds[u_var]
+    level_name = _resolve_ventilation_dim_name(
+        ref_da,
+        resolved["lev_dim"],
+        kind="lev",
+        default_name="level",
+        param_name="lev_dim",
+    )
+    lat_name = _resolve_ventilation_dim_name(
+        ref_da,
+        resolved["lat_dim"],
+        kind="lat",
+        default_name="latitude",
+        param_name="lat_dim",
+    )
+    lon_name = _resolve_ventilation_dim_name(
+        ref_da,
+        resolved["lon_dim"],
+        kind="lon",
+        default_name="longitude",
+        param_name="lon_dim",
+    )
+
+    u = _drop_scalar_coord(ds[u_var].sel({level_name: 850}), level_name)
+    v = _drop_scalar_coord(ds[v_var].sel({level_name: 850}), level_name)
 
     mpcalc = _get_metpy_calc()
     u_for_vorticity = _with_default_units(u, "m/s").metpy.quantify()
@@ -575,10 +735,10 @@ def absolute_vorticity_850(
     eta = mpcalc.absolute_vorticity(
         u_for_vorticity,
         v_for_vorticity,
-        latitude=ds[lat_coord],
-        longitude=ds[lon_coord],
-        x_dim=u.get_axis_num(lon_coord),
-        y_dim=u.get_axis_num(lat_coord),
+        latitude=ds[lat_name],
+        longitude=ds[lon_name],
+        x_dim=u.get_axis_num(lon_name),
+        y_dim=u.get_axis_num(lat_name),
     ).metpy.dequantify()
     eta = eta.rename("absolute_vorticity")
     eta = eta.assign_coords(
@@ -607,7 +767,8 @@ def genesis_potential_index(
     eta_c: xr.DataArray,
     dx: float = 2.0,
     dy: float = 2.0,
-    lat_coord: str = "latitude",
+    lat_dim: int | str | None = None,
+    **legacy_kwargs: Any,
 ) -> xr.DataArray:
     """Calculate the ventilated genesis potential index (GPIv).
 
@@ -625,15 +786,34 @@ def genesis_potential_index(
         Clipped absolute vorticity [s^-1].
     dx, dy : float
         Grid spacing in degrees (default 2.0, matching the paper).
-    lat_coord : str
-        Name of the latitude coordinate (default ``"latitude"``).
+    lat_dim : int or str, optional
+        Latitude dimension name or axis index. Auto-detected from CF metadata
+        when ``None``, falling back to ``"latitude"``.
+
+    Notes
+    -----
+    Compatibility: the legacy ``lat_coord`` keyword argument is deprecated and
+    scheduled for removal in Skyborn 1.0; use ``lat_dim`` instead.
 
     Returns
     -------
     xr.DataArray
         Ventilated genesis potential index.
     """
-    cos_lat = np.cos(np.deg2rad(vpi[lat_coord]))
+    resolved = resolve_deprecated_kwargs(
+        "genesis_potential_index",
+        {"lat_dim": lat_dim},
+        {"lat_coord": "lat_dim"},
+        legacy_kwargs,
+    )
+    lat_name = _resolve_ventilation_dim_name(
+        vpi,
+        resolved["lat_dim"],
+        kind="lat",
+        default_name="latitude",
+        param_name="lat_dim",
+    )
+    cos_lat = np.cos(np.deg2rad(vpi[lat_name]))
     gpi_v = (102.1 * vpi * eta_c) ** 4.90 * cos_lat * dx * dy
     gpi_v = gpi_v.where(np.isfinite(gpi_v) & (gpi_v > 0))
     gpi_v.attrs = {

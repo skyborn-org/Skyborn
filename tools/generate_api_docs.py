@@ -892,11 +892,11 @@ def _detect_optional_extras(obj: Any) -> tuple[str, ...]:
     """Detect Skyborn optional extra names required by ``obj`` via AST inspection.
 
     Inspects ``obj``'s source and transitively follows direct calls to
-    functions defined in the same module (e.g. ``_get_metpy_calc``,
-    ``_mann_kendall_dask``, ``nearest_neighbor_indices``) to collect any
-    ``extra=...`` arguments passed to ``import_optional_dependency``.
+    functions defined in the same module or internal ``skyborn._*`` helper
+    modules (e.g. ``_get_metpy_calc``, ``_dask_mann_kendall``,
+    ``skyborn._dask.require_dask_array``, ``nearest_neighbor_indices``) to
+    collect any ``extra=...`` arguments passed to ``import_optional_dependency``.
     """
-    module = inspect.getmodule(obj)
     found: list[str] = []
     visited: set[int] = set()
     queue: list[Any] = [obj]
@@ -919,15 +919,21 @@ def _detect_optional_extras(obj: Any) -> tuple[str, ...]:
             if extra not in found:
                 found.append(extra)
 
-        if module is None:
+        current_module = inspect.getmodule(current)
+        if current_module is None:
             continue
         for name in sorted(called_names):
-            candidate = getattr(module, name, None)
+            candidate = getattr(current_module, name, None)
             if (
-                candidate is not None
-                and inspect.isfunction(candidate)
-                and inspect.getmodule(candidate) is module
-                and id(candidate) not in visited
+                candidate is None
+                or not inspect.isfunction(candidate)
+                or id(candidate) in visited
+            ):
+                continue
+            cand_module = inspect.getmodule(candidate)
+            if cand_module is current_module or (
+                cand_module is not None
+                and cand_module.__name__.startswith("skyborn._")
             ):
                 queue.append(candidate)
 

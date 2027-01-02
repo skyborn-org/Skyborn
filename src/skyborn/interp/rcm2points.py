@@ -1,7 +1,11 @@
+from typing import Any
+
 import numpy as np
 import xarray as xr
 from skybornbackend.interp.fortran import rcm2points as _rcm2points_backend
 from skybornbackend.interp.fortran.rcm2points import drcm2points
+
+from skyborn._param_compat import resolve_deprecated_kwargs
 
 from .errors import ChunkError, CoordinateError, DimensionError
 from .missing_values import (  # noqa: F401 - kept for test monkeypatching compatibility
@@ -138,8 +142,9 @@ def rcm2points(
     lat1d: supported_types,
     lon1d: supported_types,
     opt: np.number = 0,
-    msg: np.number = None,
+    missing_value: np.number = None,
     meta: bool = False,
+    **legacy_kwargs: Any,
 ) -> supported_types:
     """Interpolates data on a curvilinear grid (i.e. RCM, WRF, NARR) to an
     unstructured grid.
@@ -178,13 +183,18 @@ def rcm2points(
         ``opt=0`` or ``1`` means use an inverse distance weight interpolation.
         ``opt=2`` means use a bilinear interpolation.
 
-    msg : :obj:`numpy.number`
+    missing_value : :obj:`numpy.number`
         A numpy scalar value that represent a missing value in ``fi``. This argument allows a user to
         use a missing value scheme other than NaN or masked arrays, similar to what NCL allows.
 
     meta : :obj:`bool`
         If set to True and the input array is an Xarray, the metadata from the input array will be
         copied to the output array; default is False.
+
+    Notes
+    -----
+    Compatibility: the legacy ``msg`` keyword argument is deprecated and
+    scheduled for removal in Skyborn 1.0; use ``missing_value`` instead.
 
     Returns
     -------
@@ -194,6 +204,13 @@ def rcm2points(
             rightmost dimension sizes have been replaced by the number of coordinate pairs (``lat1d``,
             ``lon1d``).
     """
+    resolved = resolve_deprecated_kwargs(
+        "rcm2points",
+        {"missing_value": missing_value},
+        {"msg": "missing_value"},
+        legacy_kwargs,
+    )
+    resolved_missing = resolved["missing_value"]
 
     # Basic validity checks
     _validity_check(lat2d, lon2d, fi, lat1d, lon1d)
@@ -214,7 +231,9 @@ def rcm2points(
                 "rcm2points: fi must be unchunked along the rightmost two dimensions"
             )
 
-    fo = _rcm2points(lat2d_data, lon2d_data, fi_data, lat1d_data, lon1d_data, msg, opt)
+    fo = _rcm2points(
+        lat2d_data, lon2d_data, fi_data, lat1d_data, lon1d_data, resolved_missing, opt
+    )
 
     # If input was xarray.DataArray, convert output to xarray.DataArray as well
     if is_input_xr:

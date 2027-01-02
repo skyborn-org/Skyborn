@@ -1,4 +1,5 @@
 import warnings
+from typing import Any
 
 import numpy as np
 import xarray as xr
@@ -8,6 +9,7 @@ from skybornbackend.interp.fortran.grid2triple import grid2triple as grid2triple
 from skybornbackend.interp.fortran.triple2grid import triple2grid1
 
 from skyborn._optional import import_optional_dependency
+from skyborn._param_compat import resolve_deprecated_kwargs
 
 from .errors import ChunkError, CoordinateError, DimensionError
 
@@ -240,7 +242,8 @@ def grid_to_triple(
     data: supported_types,
     x_in: supported_types = None,
     y_in: supported_types = None,
-    msg_py: supported_types = None,
+    missing_value: supported_types = None,
+    **legacy_kwargs: Any,
 ) -> supported_types:
     """Converts a two-dimensional grid with one-dimensional coordinate
     variables to an array where each grid value is associated with its
@@ -267,10 +270,15 @@ def grid_to_triple(
         Note: It should only be explicitly provided when the input (``fi``) is
         ``numpy.ndarray``; otherwise, it should come from ``fi.coords``.
 
-    msg_py : :obj:`numpy.number`
+    missing_value : :obj:`numpy.number`
         A numpy scalar value that represent a missing value in ``data``.
         This argument allows a user to use a missing value scheme
         other than NaN or masked arrays, similar to what NCL allows.
+
+    Notes
+    -----
+    Compatibility: the legacy ``msg_py`` keyword argument is deprecated and
+    scheduled for removal in Skyborn 1.0; use ``missing_value`` instead.
 
     Returns
     -------
@@ -303,6 +311,14 @@ def grid_to_triple(
             output = grid_to_triple(data, x_in, y_in)
     """
 
+    resolved = resolve_deprecated_kwargs(
+        "grid_to_triple",
+        {"missing_value": missing_value},
+        {"msg_py": "missing_value"},
+        legacy_kwargs,
+    )
+    resolved_missing = resolved["missing_value"]
+
     # ''' Start of boilerplate
     is_input_xr = isinstance(data, xr.DataArray)
 
@@ -334,7 +350,7 @@ def grid_to_triple(
                 "left dimension of `data`. !\n"
             )
 
-        return _grid_to_triple(x_arr, y_arr, data_arr, msg_py)
+        return _grid_to_triple(x_arr, y_arr, data_arr, resolved_missing)
 
     # x_in and y_in come from xarray input coords
     x_in = data.coords[data.dims[-1]]
@@ -362,7 +378,7 @@ def grid_to_triple(
     # ''' end of boilerplate
 
     # Inner Fortran wrapper call
-    out = _grid_to_triple(x_in.data, y_in.data, data.data, msg_py)
+    out = _grid_to_triple(x_in.data, y_in.data, data.data, resolved_missing)
 
     return xr.DataArray(out, attrs=data.attrs)
 

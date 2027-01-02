@@ -1754,8 +1754,11 @@ pre {
 
 .api-entry__meta {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  max-width: 100%;
+  min-width: 0;
   flex-shrink: 0;
 }
 

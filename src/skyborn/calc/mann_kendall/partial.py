@@ -13,6 +13,7 @@ import numpy as np
 import scipy.stats as stats
 import xarray as xr
 
+from skyborn._param_compat import resolve_deprecated_kwargs
 from skyborn._xarray_dispatch import any_xarray_dataarray, is_xarray_dataarray
 
 from . import bindings as _bindings
@@ -279,21 +280,32 @@ def _broadcast_numpy_covariate(
 def partial_mann_kendall_multidim(
     data: np.ndarray,
     covariate: np.ndarray,
-    axis: int | str = 0,
+    dim: int | str | None = None,
     alpha: float = 0.05,
     method: str = "theilslopes",
     chunk_size: int | None = None,
-    dim: int | str | None = None,
+    **legacy_kwargs: Any,
 ) -> dict[str, np.ndarray]:
-    """Apply the partial Mann-Kendall test along one axis of a NumPy array."""
-    if dim is not None:
-        axis = dim
-    if isinstance(axis, str):
+    """Apply the partial Mann-Kendall test along one dimension of a NumPy array.
+
+    Notes
+    -----
+    Compatibility: the legacy ``axis`` keyword argument is deprecated and
+    scheduled for removal in Skyborn 1.0; use ``dim`` instead.
+    """
+    resolved = resolve_deprecated_kwargs(
+        "partial_mann_kendall_multidim",
+        {"dim": dim},
+        {"axis": "dim"},
+        legacy_kwargs,
+    )
+    resolved_dim = 0 if resolved["dim"] is None else resolved["dim"]
+    if isinstance(resolved_dim, str):
         raise ValueError("String axis names are only supported for xarray inputs.")
 
     normalized_method = _validate_partial_method(method)
     v2_kernel = _bindings._mk_partial_batch_v2_kernel
-    time_axis = int(axis)
+    time_axis = int(resolved_dim)
 
     if v2_kernel is not None:
         response_arr = _as_v2_float_array(data)
@@ -549,7 +561,7 @@ def partial_mann_kendall_xarray(
             res = partial_mann_kendall_multidim(
                 ensure_contiguous_array(data_block),
                 ensure_contiguous_array(cov_block),
-                axis=-1,
+                dim=-1,
                 alpha=alpha,
                 method=method,
             )
@@ -600,7 +612,7 @@ def partial_mann_kendall_xarray(
     results = partial_mann_kendall_multidim(
         data_aligned.values,
         covariate_values,
-        axis=time_axis,
+        dim=time_axis,
         alpha=alpha,
         method=method,
     )

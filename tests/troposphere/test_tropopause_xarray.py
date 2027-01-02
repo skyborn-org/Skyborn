@@ -471,10 +471,10 @@ class TestTropWmoMultiDimensional:
 
         mock_trop.assert_called_once()
         call_args = mock_trop.call_args[1]
-        assert call_args["xdim"] == -1
-        assert call_args["ydim"] == 2
-        assert call_args["levdim"] == 1
-        assert call_args["timedim"] == 0
+        assert call_args["lon_dim"] == -1
+        assert call_args["lat_dim"] == 2
+        assert call_args["lev_dim"] == 1
+        assert call_args["time_dim"] == 0
         assert result.pressure.dims == ("time", "lat")
         assert result.pressure.shape == (self.ntime, self.nlat)
 
@@ -503,10 +503,10 @@ class TestTropWmoMultiDimensional:
 
         mock_trop.assert_called_once()
         call_args = mock_trop.call_args[1]
-        assert call_args["xdim"] == 2
-        assert call_args["ydim"] == -1
-        assert call_args["levdim"] == 1
-        assert call_args["timedim"] == 0
+        assert call_args["lon_dim"] == 2
+        assert call_args["lat_dim"] == -1
+        assert call_args["lev_dim"] == 1
+        assert call_args["time_dim"] == 0
         assert result.pressure.dims == ("time", "lon")
         assert result.pressure.shape == (self.ntime, self.nlon)
 
@@ -531,9 +531,9 @@ class TestTropWmoMultiDimensional:
 
             # Check that dimension indices were converted correctly
             call_args = mock_trop.call_args[1]
-            assert call_args["xdim"] == 2  # lon dimension index
-            assert call_args["ydim"] == 1  # lat dimension index
-            assert call_args["levdim"] == 0  # level dimension index
+            assert call_args["lon_dim"] == 2  # lon dimension index
+            assert call_args["lat_dim"] == 1  # lat dimension index
+            assert call_args["lev_dim"] == 0  # level dimension index
 
     def test_2d_spatial_data(self):
         """Test 2D data (level, spatial) processing."""
@@ -1175,7 +1175,7 @@ class TestTropWmoAdditionalXarrayCoverage:
             timedim="not_a_dimension",
             auto_sort_levels=False,
         )
-        assert captured["kwargs"]["timedim"] == -1
+        assert captured["kwargs"]["time_dim"] == -1
 
         pressure_3d = xr.DataArray(
             np.broadcast_to(
