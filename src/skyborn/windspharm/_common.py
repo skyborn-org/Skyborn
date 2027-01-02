@@ -139,7 +139,7 @@ def inspect_gridtype(latitudes: ArrayLike) -> GridType:
                     f"Maximum difference from Gaussian: {difference.max():.6f} degrees, "
                     f"tolerance: {tolerance:.6f} degrees"
                 )
-            gridtype = "gaussian"
+            return "gaussian"
         except Exception as e:
             raise ValueError(
                 f"Failed to generate Gaussian reference latitudes for {nlat} points: {e}"
@@ -164,8 +164,7 @@ def inspect_gridtype(latitudes: ArrayLike) -> GridType:
                 f"tolerance: {tolerance:.6f} degrees. "
                 f"Grid may be regional or use non-standard spacing."
             )
-        gridtype = "regular"
-    return gridtype
+        return "regular"
 
 
 def to3d(array: ArrayLike) -> np.ndarray:

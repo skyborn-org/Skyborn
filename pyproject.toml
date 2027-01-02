@@ -252,11 +252,6 @@ module = [
     "skyborn.interp.rcm2rgrid",
     "skyborn.interp.regridding",
     "skyborn.interp.triple_to_grid",
-    "skyborn.windspharm._common",
-    "skyborn.windspharm.reduced",
-    "skyborn.windspharm.standard",
-    "skyborn.windspharm.tools",
-    "skyborn.windspharm.xarray",
 ]
 ignore_errors = true
 
