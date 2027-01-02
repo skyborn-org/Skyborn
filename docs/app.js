@@ -34,8 +34,12 @@
       'stage.p2': 'Mann–Kendall',
       'stage.p3': 'Curly Vector',
       'stage.p4': 'GPI & Regrid',
-      'stage.auto': 'AUTO-CYCLING · HOVER TO PAUSE',
+      'stage.auto': 'AUTO-CYCLING',
       'stage.paused': 'PAUSED',
+      'stage.pause': 'PAUSE',
+      'stage.resume': 'RESUME',
+      'marquee.pause': 'PAUSE',
+      'marquee.resume': 'RESUME',
       'eye.ecosystem': '02 / ECOSYSTEM',
       'eye.ecosystemMeta': 'MODULAR CRATES · ZERO COMPILER SETUP',
       'eco.title': 'Six engines, <span class="accent">one import.</span>',
@@ -145,7 +149,14 @@
       'status.copied': 'Copied to clipboard',
       'aria.sectionShortcuts': 'Section shortcuts',
       'aria.scrollRuler': 'Page scroll ruler',
-      'aria.pageNavAside': 'Page navigation and scroll ruler'
+      'aria.pageNavAside': 'Page navigation and scroll ruler',
+      'aria.stageRegion': 'Interactive kernel preview',
+      'aria.stagePause': 'Pause kernel preview auto-cycling',
+      'aria.stageResume': 'Resume kernel preview auto-cycling',
+      'aria.marqueeRegion': 'Skyborn capabilities marquee',
+      'aria.marqueePause': 'Pause capabilities marquee',
+      'aria.marqueeResume': 'Resume capabilities marquee',
+      'aria.benchRegion': 'Verified benchmark highlights'
     },
     zh: {
       'nav.menu': '菜单',
@@ -172,8 +183,12 @@
       'stage.p2': 'Mann–Kendall',
       'stage.p3': '弯曲矢量绘图',
       'stage.p4': 'GPI 与重网格',
-      'stage.auto': '自动轮播 · 悬停暂停',
+      'stage.auto': '自动轮播',
       'stage.paused': '已暂停',
+      'stage.pause': '暂停',
+      'stage.resume': '继续',
+      'marquee.pause': '暂停',
+      'marquee.resume': '继续',
       'eye.ecosystem': '02 / 生态架构',
       'eye.ecosystemMeta': '三大 RUST 引擎 · 零编译环境依赖',
       'eco.title': '六大核心引擎，<span class="accent">统一导入。</span>',
@@ -283,7 +298,14 @@
       'status.copied': '已复制到剪贴板',
       'aria.sectionShortcuts': '章节快捷导航',
       'aria.scrollRuler': '页面滚动标尺',
-      'aria.pageNavAside': '页面导航与滚动标尺'
+      'aria.pageNavAside': '页面导航与滚动标尺',
+      'aria.stageRegion': '交互式内核预览',
+      'aria.stagePause': '暂停内核预览自动轮播',
+      'aria.stageResume': '继续内核预览自动轮播',
+      'aria.marqueeRegion': 'Skyborn 能力跑马灯',
+      'aria.marqueePause': '暂停能力跑马灯',
+      'aria.marqueeResume': '继续能力跑马灯',
+      'aria.benchRegion': '实测性能基准摘要'
     }
   };
 
@@ -524,12 +546,17 @@
     tab: 'spharm',
     stageIdx: 0,
     stagePaused: false,
+    stageManuallyPaused: false,
+    stageHoverPaused: false,
+    stageFocusPaused: false,
+    marqueeManuallyPaused: false,
     stageTimer: null,
     activeSectionIdx: 0
   };
 
   var SECTIONS = [];
   var desktopMQ = window.matchMedia ? window.matchMedia('(min-width: 1024px)') : null;
+  var reducedMotionMQ = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
   var isDraggingRuler = false;
 
   function collectSections() {
@@ -762,12 +789,54 @@
       return;
     }
     var items = MARQUEE_ITEMS[state.lang] || MARQUEE_ITEMS.en;
-    var groupHtml = '<div class="marquee-group">';
+    var itemsHtml = '';
     for (var i = 0; i < items.length; i++) {
-      groupHtml += '<span>' + escapeHtml(items[i]) + '</span><span class="marquee-sep" aria-hidden="true">/</span>';
+      itemsHtml += '<span>' + escapeHtml(items[i]) + '</span><span class="marquee-sep" aria-hidden="true">/</span>';
     }
-    groupHtml += '</div>';
-    track.innerHTML = groupHtml + groupHtml;
+    track.innerHTML =
+      '<div class="marquee-group">' + itemsHtml + '</div>' +
+      '<div class="marquee-group" aria-hidden="true">' + itemsHtml + '</div>';
+  }
+
+  function syncMotionToggleButton(btn, isPaused, textPauseKey, textResumeKey, ariaPauseKey, ariaResumeKey) {
+    if (!btn) {
+      return;
+    }
+    var dict = I18N[state.lang] || I18N.en;
+    var label = isPaused
+      ? (dict[ariaResumeKey] || I18N.en[ariaResumeKey] || 'Resume')
+      : (dict[ariaPauseKey] || I18N.en[ariaPauseKey] || 'Pause');
+    var text = isPaused
+      ? (dict[textResumeKey] || I18N.en[textResumeKey] || 'RESUME')
+      : (dict[textPauseKey] || I18N.en[textPauseKey] || 'PAUSE');
+    btn.setAttribute('aria-pressed', isPaused ? 'true' : 'false');
+    btn.setAttribute('aria-label', label);
+    btn.setAttribute('title', label);
+    btn.classList.toggle('is-paused', isPaused);
+    var iconEl = btn.querySelector('.motion-toggle__icon');
+    if (iconEl) {
+      iconEl.textContent = isPaused ? '▶' : '❚❚';
+    }
+    var textEl = btn.querySelector('.motion-toggle__text');
+    if (textEl) {
+      textEl.textContent = text;
+    }
+  }
+
+  function setMarqueePaused(paused) {
+    state.marqueeManuallyPaused = Boolean(paused);
+    var band = document.getElementById('marquee-band') || document.querySelector('.marquee-band');
+    if (band) {
+      band.classList.toggle('is-paused', state.marqueeManuallyPaused);
+    }
+    syncMotionToggleButton(
+      document.getElementById('marquee-toggle'),
+      state.marqueeManuallyPaused,
+      'marquee.pause',
+      'marquee.resume',
+      'aria.marqueePause',
+      'aria.marqueeResume'
+    );
   }
 
   function renderStage(idx, restartProgress) {
@@ -818,26 +887,74 @@
     }
   }
 
-  function setStagePaused(paused) {
-    state.stagePaused = paused;
+  function setStagePaused(paused, source) {
+    if (source === 'manual') {
+      state.stageManuallyPaused = Boolean(paused);
+      if (!state.stageManuallyPaused) {
+        state.stageHoverPaused = false;
+        state.stageFocusPaused = false;
+      }
+    } else if (source === 'hover') {
+      state.stageHoverPaused = Boolean(paused);
+    } else if (source === 'focus') {
+      state.stageFocusPaused = Boolean(paused);
+    } else if (typeof paused === 'boolean') {
+      state.stageManuallyPaused = paused;
+    }
+
+    var effectivePaused = Boolean(
+      state.stageManuallyPaused || state.stageHoverPaused || state.stageFocusPaused
+    );
+    state.stagePaused = effectivePaused;
+
     var bar = document.getElementById('stage-progress');
     var status = document.getElementById('stage-status');
-    var dict = I18N[state.lang];
+    var dict = I18N[state.lang] || I18N.en;
     if (bar) {
-      bar.classList.toggle('is-paused', paused);
+      bar.classList.toggle('is-paused', effectivePaused);
+      if (!effectivePaused && !bar.classList.contains('is-running')) {
+        void bar.offsetWidth;
+        bar.classList.add('is-running');
+      }
     }
     if (status && dict) {
-      status.textContent = paused ? dict['stage.paused'] : dict['stage.auto'];
+      status.textContent = effectivePaused ? dict['stage.paused'] : dict['stage.auto'];
     }
+    syncMotionToggleButton(
+      document.getElementById('stage-toggle'),
+      state.stageManuallyPaused,
+      'stage.pause',
+      'stage.resume',
+      'aria.stagePause',
+      'aria.stageResume'
+    );
   }
 
   function startStageCycle() {
+    var hasReducedMotion = Boolean(reducedMotionMQ && reducedMotionMQ.matches);
+    setMarqueePaused(hasReducedMotion);
+
+    if (reducedMotionMQ) {
+      var handleReducedMotionChange = function (e) {
+        if (e.matches) {
+          setStagePaused(true, 'manual');
+          setMarqueePaused(true);
+        }
+      };
+      if (typeof reducedMotionMQ.addEventListener === 'function') {
+        reducedMotionMQ.addEventListener('change', handleReducedMotionChange);
+      } else if (typeof reducedMotionMQ.addListener === 'function') {
+        reducedMotionMQ.addListener(handleReducedMotionChange);
+      }
+    }
+
     if (!document.getElementById('hero-stage')) {
       return;
     }
     if (state.stageTimer) {
       window.clearInterval(state.stageTimer);
     }
+    setStagePaused(hasReducedMotion, 'manual');
     renderStage(state.stageIdx, true);
     state.stageTimer = window.setInterval(function () {
       if (state.stagePaused) {
@@ -1053,6 +1170,21 @@
       statusRegion.setAttribute('lang', isZh ? 'zh-CN' : 'en');
     }
 
+    var heroStage = document.getElementById('hero-stage');
+    if (heroStage && dict['aria.stageRegion']) {
+      heroStage.setAttribute('aria-label', dict['aria.stageRegion']);
+    }
+
+    var marqueeBand = document.getElementById('marquee-band') || document.querySelector('.marquee-band');
+    if (marqueeBand && dict['aria.marqueeRegion']) {
+      marqueeBand.setAttribute('aria-label', dict['aria.marqueeRegion']);
+    }
+
+    var benchStrip = document.querySelector('.bench-strip');
+    if (benchStrip && dict['aria.benchRegion']) {
+      benchStrip.setAttribute('aria-label', dict['aria.benchRegion']);
+    }
+
     var rulerLabels = document.getElementById('ruler-labels');
     if (rulerLabels && dict['aria.sectionShortcuts']) {
       rulerLabels.setAttribute('aria-label', dict['aria.sectionShortcuts']);
@@ -1105,8 +1237,9 @@
     }
 
     renderMarquee();
+    setMarqueePaused(state.marqueeManuallyPaused);
     renderStage(state.stageIdx, false);
-    setStagePaused(state.stagePaused);
+    setStagePaused();
     renderCodeTab(state.tab);
     updateRulerLabelsLanguage();
     syncLanguageMetadata();
@@ -1936,20 +2069,42 @@
 
     var stageCard = document.getElementById('hero-stage');
     if (stageCard) {
-      stageCard.addEventListener('mouseenter', function () { setStagePaused(true); });
-      stageCard.addEventListener('mouseleave', function () {
-        if (!stageCard.contains(document.activeElement)) {
-          setStagePaused(false);
-        }
+      stageCard.addEventListener('mouseenter', function () {
+        setStagePaused(true, 'hover');
       });
-      stageCard.addEventListener('focusin', function () { setStagePaused(true); });
+      stageCard.addEventListener('mouseleave', function () {
+        setStagePaused(false, 'hover');
+      });
+      stageCard.addEventListener('focusin', function () {
+        setStagePaused(true, 'focus');
+      });
+      stageCard.addEventListener('focusout', function (e) {
+        if (e.relatedTarget && stageCard.contains(e.relatedTarget)) {
+          return;
+        }
+        setStagePaused(false, 'focus');
+      });
+    }
+
+    var stageToggle = document.getElementById('stage-toggle');
+    if (stageToggle) {
+      stageToggle.addEventListener('click', function () {
+        setStagePaused(!state.stageManuallyPaused, 'manual');
+      });
+    }
+
+    var marqueeToggle = document.getElementById('marquee-toggle');
+    if (marqueeToggle) {
+      marqueeToggle.addEventListener('click', function () {
+        setMarqueePaused(!state.marqueeManuallyPaused);
+      });
     }
 
     initTablist(
       document.querySelector('#hero-stage [role="tablist"]'),
       document.getElementById('stage-split'),
       function (_tab, idx) {
-        setStagePaused(true);
+        setStagePaused(true, 'manual');
         renderStage(idx, false);
       }
     );
