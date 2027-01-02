@@ -868,12 +868,12 @@ def test_vorticity_with_metpy_crs():
     # Verify metpy_crs was added by MetPy
     if "metpy_crs" in eta_with_crs.coords:
         # Now test that our function removes it
-        from skyborn.calc.ventilation.ventilation import vorticity
+        from skyborn.calc.ventilation.ventilation import absolute_vorticity_850
 
-        result = vorticity(
-            ds["U"],
-            ds["V"],
-            level=850,
+        result = absolute_vorticity_850(
+            ds,
+            u_var="U",
+            v_var="V",
             level_coord="level",
             lat_coord="latitude",
             lon_coord="longitude",
