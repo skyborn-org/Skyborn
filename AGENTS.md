@@ -1,7 +1,8 @@
 # Skyborn Contributor and Agent Guide
 
 This guide documents the exact local verification commands that match
-`.github/workflows/stable-ci.yml` and `.github/workflows/pre-commit-ci.yml`.
+`.github/workflows/stable-ci.yml`, `.github/workflows/pre-commit-ci.yml`, and
+`.github/workflows/build-wheels.yml`.
 Run all Python commands with `-B` (or `PYTHONDONTWRITEBYTECODE=1`) and
 cache-disabled flags so zero bytecode or cache artifacts (`__pycache__`,
 `*.pyc`, `.pytest_cache`, `.ruff_cache`, `.mypy_cache`) are left in the tree.
@@ -42,7 +43,7 @@ python3 -B tools/check_ci_guardrails.py --cpd --cpd-threshold 0.5
 ### 5. Unit Test Suite (matches `stable-ci.yml`)
 
 ```bash
-python -B -m pytest -o addopts= -p no:cacheprovider --ignore=tests/test_gradients.py -k "not test_vorticity_with_metpy_crs" -q
+python -B -m pytest -o addopts= -p no:cacheprovider -q
 ```
 
 ### 6. Pre-commit Hooks (full local parity)
@@ -62,3 +63,37 @@ pre-commit run --all-files
 - **Mypy waiver ratchet**: Do not add new modules to `[[tool.mypy.overrides]]`
   with `ignore_errors = true`. When fixing type errors in a legacy module,
   remove it from `[[tool.mypy.overrides]]` so the ratchet locks in the gain.
+
+## Packaging & Pure-Python Wheel Verification
+
+`skyborn` builds a pure-Python `py3-none-any` wheel using `hatchling`. Always run Python with `-B` (or `PYTHONDONTWRITEBYTECODE=1`) to avoid leaving `__pycache__` or `.pyc` artifacts in the repository.
+
+### Build wheel and source distribution locally
+
+```bash
+python -B -m pip install --upgrade pip build
+python -B -m build --outdir dist
+```
+
+### Verify pure-Python wheel installation without compiling
+
+Run the following in an isolated virtual environment (or clean Python environment) to verify that the built wheel installs without dependencies or bytecode compilation and exposes the expected `skyborn.__version__`:
+
+```bash
+WHEEL=$(python -B -c "import glob; print(glob.glob('dist/skyborn-*-py3-none-any.whl')[0])")
+python -B -m pip install --no-deps --no-compile "$WHEEL"
+python -B -c "import skyborn; print('skyborn pure wheel import passed:', skyborn.__version__)"
+```
+
+To match CI's version parity check in `.github/workflows/build-wheels.yml`, set `EXPECTED_VERSION` to the version defined in `src/skyborn/__init__.py`:
+
+```bash
+EXPECTED_VERSION=$(python -B -c "import ast, pathlib; tree = ast.parse(pathlib.Path('src/skyborn/__init__.py').read_text(encoding='utf-8')); print(next(ast.literal_eval(s.value) for s in tree.body if isinstance(s, ast.Assign) and any(isinstance(t, ast.Name) and t.id == '__version__' for t in s.targets)))")
+python -B -c "import os, skyborn; assert skyborn.__version__ == os.environ['EXPECTED_VERSION']; print('skyborn pure wheel import passed:', skyborn.__version__)"
+```
+
+Clean up `dist/` before committing, and verify repository hygiene with:
+
+```bash
+python3 -B tools/check_ci_guardrails.py
+```

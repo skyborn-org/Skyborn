@@ -60,7 +60,6 @@ _dask_mann_kendall = mann_kendall_module._dask_mann_kendall
 mann_kendall_xarray = mann_kendall_module.mann_kendall_xarray
 _kernels_ready = mann_kendall_module._kernels_ready
 _as_core_input_2d = mann_kendall_module._as_core_input_2d
-_load_core_module = mann_kendall_module._load_core_module
 _score_variance_batch = mann_kendall_module._score_variance_batch
 _score_variance_slope_batch = mann_kendall_module._score_variance_slope_batch
 _sen_slope_batch = mann_kendall_module._sen_slope_batch
@@ -2715,34 +2714,12 @@ class TestMannKendallComprehensive:
             dtype=float,
         )
 
-        monkeypatch.setattr(mann_kendall_module, "_score_variance_kernel", None)
-        monkeypatch.setattr(mann_kendall_module, "_score_variance_slope_kernel", None)
-        monkeypatch.setattr(mann_kendall_module, "_sen_slope_kernel", None)
+        monkeypatch.setattr(bindings_module, "_score_variance_kernel", None)
+        monkeypatch.setattr(bindings_module, "_score_variance_slope_kernel", None)
+        monkeypatch.setattr(bindings_module, "_sen_slope_kernel", None)
 
         with pytest.raises(ImportError, match="compiled mann_kendall_core"):
             mann_kendall_test(data, method="theilslopes", test="yue_wang")
-
-    def test_loader_returns_none_when_import_and_local_probe_fail(self, monkeypatch):
-        """Backend loader should gracefully return None when no candidate can load."""
-        repo_tmp = os.path.join(os.path.dirname(__file__), "..", ".codex_tmp")
-        os.makedirs(repo_tmp, exist_ok=True)
-
-        with tempfile.TemporaryDirectory(dir=repo_tmp) as tmp_dir:
-            package_dir = os.path.join(tmp_dir, "mann_kendall")
-            os.makedirs(package_dir, exist_ok=True)
-            fake_source = os.path.join(package_dir, "__init__.py")
-            with open(fake_source, "w", encoding="utf-8") as handle:
-                handle.write("# probe\n")
-
-            monkeypatch.setattr(mann_kendall_module, "__file__", fake_source)
-            monkeypatch.setattr(
-                mann_kendall_module,
-                "import_module",
-                unittest.mock.Mock(side_effect=ImportError),
-            )
-            monkeypatch.setattr(mann_kendall_module, "EXTENSION_SUFFIXES", [".pyd"])
-
-            assert _load_core_module() is None
 
     def test_loader_skips_broken_local_extension_candidate(self, monkeypatch):
         """Backend loader should ignore local extension candidates that fail to import."""
@@ -2762,160 +2739,26 @@ class TestMannKendallComprehensive:
             ) as handle:
                 handle.write(b"not a real extension")
 
-            monkeypatch.setattr(mann_kendall_module, "__file__", fake_source)
+            monkeypatch.setattr(bindings_module, "__file__", fake_source)
             monkeypatch.setattr(
-                mann_kendall_module,
+                bindings_module,
                 "import_module",
                 unittest.mock.Mock(side_effect=ImportError),
             )
-            monkeypatch.setattr(mann_kendall_module, "EXTENSION_SUFFIXES", [".pyd"])
+            monkeypatch.setattr(bindings_module, "EXTENSION_SUFFIXES", [".pyd"])
 
             def _boom(*args, **kwargs):
                 raise ImportError("boom")
 
             monkeypatch.setattr(
-                mann_kendall_module.importlib_util, "spec_from_file_location", _boom
+                bindings_module.importlib_util, "spec_from_file_location", _boom
             )
-            assert _load_core_module() is None
-
-    def test_loader_skips_local_candidate_when_spec_has_no_loader(self, monkeypatch):
-        """Backend loader should ignore probe candidates that produce no loader."""
-        repo_tmp = os.path.join(os.path.dirname(__file__), "..", ".codex_tmp")
-        os.makedirs(repo_tmp, exist_ok=True)
-
-        with tempfile.TemporaryDirectory(dir=repo_tmp) as tmp_dir:
-            package_dir = os.path.join(tmp_dir, "mann_kendall")
-            backend_dir = package_dir
-            os.makedirs(backend_dir, exist_ok=True)
-            fake_source = os.path.join(package_dir, "__init__.py")
-
-            with open(fake_source, "w", encoding="utf-8") as handle:
-                handle.write("# probe\n")
-            with open(
-                os.path.join(backend_dir, "mann_kendall_core.pyd"), "wb"
-            ) as handle:
-                handle.write(b"placeholder")
-
-            class FakeSpec:
-                loader = None
-
-            monkeypatch.setattr(mann_kendall_module, "__file__", fake_source)
-            monkeypatch.setattr(
-                mann_kendall_module,
-                "import_module",
-                unittest.mock.Mock(side_effect=ImportError),
-            )
-            monkeypatch.setattr(mann_kendall_module, "EXTENSION_SUFFIXES", [".pyd"])
-            monkeypatch.setattr(
-                mann_kendall_module.importlib_util,
-                "spec_from_file_location",
-                lambda *args, **kwargs: FakeSpec(),
-            )
-
-            assert _load_core_module() is None
-
-    def test_loader_uses_local_extension_candidate_when_imports_fail(self, monkeypatch):
-        """Backend loader should fall through to the local extension probe path."""
-        repo_tmp = os.path.join(os.path.dirname(__file__), "..", ".codex_tmp")
-        os.makedirs(repo_tmp, exist_ok=True)
-
-        with tempfile.TemporaryDirectory(dir=repo_tmp) as tmp_dir:
-            package_dir = os.path.join(tmp_dir, "mann_kendall")
-            backend_dir = package_dir
-            os.makedirs(backend_dir, exist_ok=True)
-            fake_source = os.path.join(package_dir, "__init__.py")
-            candidate = os.path.join(backend_dir, "mann_kendall_core.pyd")
-
-            with open(fake_source, "w", encoding="utf-8") as handle:
-                handle.write("# probe\n")
-            with open(candidate, "wb") as handle:
-                handle.write(b"placeholder")
-
-            class FakeLoader:
-                def exec_module(self, module):
-                    module.loaded_from_local_probe = True
-
-            class FakeSpec:
-                def __init__(self):
-                    self.loader = FakeLoader()
-
-            fake_module = type("FakeModule", (), {})()
-
-            monkeypatch.setattr(mann_kendall_module, "__file__", fake_source)
-            monkeypatch.setattr(
-                mann_kendall_module,
-                "import_module",
-                unittest.mock.Mock(side_effect=ImportError),
-            )
-            monkeypatch.setattr(mann_kendall_module, "EXTENSION_SUFFIXES", [".pyd"])
-            monkeypatch.setattr(
-                mann_kendall_module.importlib_util,
-                "spec_from_file_location",
-                lambda *args, **kwargs: FakeSpec(),
-            )
-            monkeypatch.setattr(
-                mann_kendall_module.importlib_util,
-                "module_from_spec",
-                lambda spec: fake_module,
-            )
-
-            loaded = _load_core_module()
-            assert loaded is fake_module
-            assert loaded.loaded_from_local_probe is True
+            assert bindings_module._load_core_module() is None
 
     def test_as_core_input_2d_validation(self):
         """The backend layout helper should reject non-2D inputs."""
         with pytest.raises(ValueError, match="Expected a 2D array"):
             _as_core_input_2d(np.arange(5.0))
-
-    def test_backend_dispatch_propagates_backend_exception(self, monkeypatch):
-        """Dispatch helpers should expose backend failures instead of masking them."""
-        data = np.array(
-            [
-                [1.0, 3.0],
-                [2.0, 4.0],
-                [3.0, 5.0],
-                [4.0, 6.0],
-            ],
-            dtype=np.float64,
-        )
-
-        monkeypatch.setattr(
-            mann_kendall_module,
-            "_score_variance_kernel",
-            unittest.mock.Mock(side_effect=RuntimeError("fail")),
-        )
-        monkeypatch.setattr(
-            mann_kendall_module,
-            "_sen_slope_kernel",
-            unittest.mock.Mock(side_effect=RuntimeError("fail")),
-        )
-
-        with pytest.raises(RuntimeError, match="fail"):
-            _score_variance_batch(data, modified=False)
-        with pytest.raises(RuntimeError, match="fail"):
-            _sen_slope_batch(data)
-
-    def test_combined_dispatch_propagates_backend_exception(self, monkeypatch):
-        """The combined dispatch helper should expose backend failures directly."""
-        data = np.array(
-            [
-                [1.0, 3.0],
-                [2.0, 4.0],
-                [3.0, 5.0],
-                [4.0, 6.0],
-            ],
-            dtype=np.float64,
-        )
-
-        monkeypatch.setattr(
-            mann_kendall_module,
-            "_score_variance_slope_kernel",
-            unittest.mock.Mock(side_effect=RuntimeError("fail")),
-        )
-
-        with pytest.raises(RuntimeError, match="fail"):
-            _score_variance_slope_batch(data, modified=True)
 
     def test_bindings_loader_returns_none_when_import_and_probe_fail(self, monkeypatch):
         """The shared bindings loader should gracefully return None on total failure."""

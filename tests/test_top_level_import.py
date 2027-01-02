@@ -108,3 +108,90 @@ def test_calc_unknown_attribute_raises_attribute_error():
             assert "this_does_not_exist" in str(exc)
         else:
             raise AssertionError("Expected AttributeError for unknown calc attribute")
+
+
+@contextmanager
+def _isolated_plot_imports():
+    original_modules = {
+        name: module
+        for name, module in sys.modules.items()
+        if name in {"skyborn", "skybornplot"}
+        or name.startswith(("skyborn.", "skybornplot."))
+    }
+    original_meta_path = list(sys.meta_path)
+
+    for name in list(original_modules):
+        sys.modules.pop(name, None)
+
+    try:
+        yield
+    finally:
+        for name in list(sys.modules):
+            if name in {"skyborn", "skybornplot"} or name.startswith(
+                ("skyborn.", "skybornplot.")
+            ):
+                sys.modules.pop(name, None)
+        sys.modules.update(original_modules)
+        sys.meta_path[:] = original_meta_path
+
+
+def test_skyborn_plot_exports_match_skybornplot_and_stay_lazy():
+    with _isolated_plot_imports():
+        plot = importlib.import_module("skyborn.plot")
+        skybornplot = importlib.import_module("skybornplot")
+
+        assert plot.__all__ == list(skybornplot.__all__)
+
+        plot_dir = dir(plot)
+        for name in (
+            "streamline",
+            "geo_raster",
+            "lic_plot",
+            "repel_labels",
+            "split_vertical_axes",
+        ):
+            assert name in plot_dir
+
+        for submodule in (
+            "skybornplot.contour",
+            "skybornplot.lic",
+            "skybornplot.plotting",
+            "skybornplot.raster",
+            "skybornplot.scatter",
+            "skybornplot.streamline",
+            "skybornplot.text",
+            "skybornplot.vector",
+            "skyborn.plot.streamline",
+            "skyborn.plot.vector",
+        ):
+            assert submodule not in sys.modules
+
+
+def test_skyborn_plot_submodule_imports_do_not_shadow_exported_callables():
+    with _isolated_plot_imports():
+        plot = importlib.import_module("skyborn.plot")
+        skybornplot = importlib.import_module("skybornplot")
+
+        streamline_mod = importlib.import_module("skyborn.plot.streamline")
+        assert sys.modules["skyborn.plot.streamline"] is streamline_mod
+        assert callable(plot.streamline)
+        assert plot.streamline is skybornplot.streamline
+        assert plot.streamline is streamline_mod.streamline
+
+        scatter_mod = importlib.import_module("skyborn.plot.scatter")
+        assert sys.modules["skyborn.plot.scatter"] is scatter_mod
+        assert callable(plot.scatter)
+        assert plot.scatter is skybornplot.scatter
+        assert plot.scatter is scatter_mod.scatter
+
+
+def test_skyborn_plot_unknown_attribute_raises_attribute_error():
+    with _isolated_plot_imports():
+        plot = importlib.import_module("skyborn.plot")
+
+        try:
+            plot.this_does_not_exist
+        except AttributeError as exc:
+            assert "this_does_not_exist" in str(exc)
+        else:
+            raise AssertionError("Expected AttributeError for unknown plot attribute")

@@ -147,11 +147,12 @@ class TestMeridionalGradient:
         assert gradient.shape == temp_slice.shape
         assert np.all(np.isfinite(gradient))
 
-        # Temperature gradient should be generally negative (decreasing toward poles)
-        # Check that the mean gradient has the right sign in the tropics
-        tropical_mask = (temp_slice.lat >= -30) & (temp_slice.lat <= 30)
-        tropical_gradient = gradient[tropical_mask, :]
-        assert np.mean(tropical_gradient) < 0  # Generally decreasing northward
+        # Temperature peaks near the equator (~cos(lat)) and decreases toward both poles,
+        # so dT/dy is negative in the Northern Hemisphere and positive in the Southern Hemisphere.
+        nh_mask = (temp_slice.lat > 0) & (temp_slice.lat <= 60)
+        sh_mask = (temp_slice.lat >= -60) & (temp_slice.lat < 0)
+        assert np.mean(gradient[nh_mask, :]) < 0  # Decreasing northward in NH
+        assert np.mean(gradient[sh_mask, :]) > 0  # Increasing northward toward equator in SH
 
     def test_calculate_meridional_gradient_different_axes(self):
         """Test meridional gradient calculation with different axis positions."""
@@ -194,8 +195,16 @@ class TestZonalGradient:
         gradient_mid = np.mean(gradient[1, 10:-10])  # 30°N
         gradient_high = np.mean(gradient[2, 10:-10])  # 60°N
 
-        # Gradient should decrease as we move away from equator
-        assert gradient_equator > gradient_mid > gradient_high
+        # Physical zonal distance per degree shrinks as cos(lat), so for a constant
+        # df/d(lon) the zonal gradient df/dx = (df/d(lon)) / (R * cos(lat)) increases
+        # with latitude away from the equator.
+        assert gradient_equator < gradient_mid < gradient_high
+        assert np.isclose(
+            gradient_mid, gradient_equator / np.cos(np.radians(30)), rtol=1e-6
+        )
+        assert np.isclose(
+            gradient_high, gradient_equator / np.cos(np.radians(60)), rtol=1e-6
+        )
 
     def test_calculate_zonal_gradient_3d(self):
         """Test zonal gradient for 3D data."""
