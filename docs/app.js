@@ -322,7 +322,7 @@
   var STAGE_PRESETS = {
     spharm: {
       en: {
-        cmd: 'from skyborn.spharm import SpharmTransform\nsht = SpharmTransform(1920, 960, gridtype="gaussian")\nspec = sht.grdtospec(era5_t2m_s2n, ntrunc=85)\nsmooth = sht.spectogrd(spec)',
+        cmd: 'from skyborn.spharm import SpharmTransform\nsht = SpharmTransform(1920, 960, gridtype="gaussian", lat_order="S2N")\nspec = sht.grdtospec(era5_t2m_s2n, ntrunc=85)\nsmooth = sht.spectogrd(spec)',
         out: '✓ F480 (960×1920) S2N C-order transform\n✓ T85 spectral truncation · zero N2S copy',
         title: 'skyborn.spharm · F480 S2N Spectral',
         m1k: 'Grid Resolution', m1v: 'F480 (960×1920)',
@@ -332,7 +332,7 @@
         note: 'Backed by skyborn-spharm (faer + rustfft) · drop-in Spharmt & VectorWind'
       },
       zh: {
-        cmd: 'from skyborn.spharm import SpharmTransform\nsht = SpharmTransform(1920, 960, gridtype="gaussian")\nspec = sht.grdtospec(era5_t2m_s2n, ntrunc=85)\nsmooth = sht.spectogrd(spec)',
+        cmd: 'from skyborn.spharm import SpharmTransform\nsht = SpharmTransform(1920, 960, gridtype="gaussian", lat_order="S2N")\nspec = sht.grdtospec(era5_t2m_s2n, ntrunc=85)\nsmooth = sht.spectogrd(spec)',
         out: '✓ F480 (960×1920) S2N C-order 球谐变换\n✓ T85 三角截断平滑 · 零纬度翻转拷贝',
         title: 'skyborn.spharm · F480 S2N 谱变换',
         m1k: '网格分辨率', m1v: 'F480 (960×1920)',
@@ -388,7 +388,7 @@
     },
     thermo: {
       en: {
-        cmd: 'from skyborn.calc import potential_intensity\nfrom skyborn.interp import ConservativeRegridder\nvmax, pmin, ifl, t0, otl = potential_intensity(sst, slp, p, t, q)\nregridder = ConservativeRegridder(src_grid, dst_grid)',
+        cmd: 'from skyborn.calc import potential_intensity\nfrom skyborn.interp import ConservativeRegridder\npmin, vmax, ifl = potential_intensity(sst_k, psl_pa, p_mb, t_k, q_kgkg)\nregridder = ConservativeRegridder(src_grid, dst_grid)',
         out: '✓ 1.57M GPI profiles/s on global 2.5° grids\n✓ Exact conservative area-weighted remapping',
         title: 'skyborn.calc & interp · Thermo & Regrid',
         m1k: 'GPI Gridded', m1v: '1.30 ms (28.8×)',
@@ -398,7 +398,7 @@
         note: 'Backed by skyborn-backend (_backend_rs) · zero-copy C-order Rust kernels'
       },
       zh: {
-        cmd: 'from skyborn.calc import potential_intensity\nfrom skyborn.interp import ConservativeRegridder\nvmax, pmin, ifl, t0, otl = potential_intensity(sst, slp, p, t, q)\nregridder = ConservativeRegridder(src_grid, dst_grid)',
+        cmd: 'from skyborn.calc import potential_intensity\nfrom skyborn.interp import ConservativeRegridder\npmin, vmax, ifl = potential_intensity(sst_k, psl_pa, p_mb, t_k, q_kgkg)\nregridder = ConservativeRegridder(src_grid, dst_grid)',
         out: '✓ 2.5° 全球网格 GPI 吞吐达 157 万廓线/秒\n✓ 面积守恒与混合层插值全流程 Rust 加速',
         title: 'skyborn.calc & interp · 热力与重网格',
         m1k: '网格 GPI 耗时', m1v: '1.30 ms (28.8×)',
@@ -425,7 +425,7 @@
         'rws = vw.rossbywavesource()',
         '',
         '# High-res South-to-North (S2N) C-order transform on F480 Gaussian grid',
-        'sht = SpharmTransform(1920, 960, gridtype="gaussian")',
+        'sht = SpharmTransform(1920, 960, gridtype="gaussian", lat_order="S2N")',
         'spec = sht.grdtospec(ds["t"].values, ntrunc=85)'
       ].join('\n'),
       footEn: 'VectorWind computes vorticity, divergence, Helmholtz decomposition, streamfunction, velocity potential, and Rossby wave source over Pure-Rust _spharm_rs.',
@@ -447,7 +447,7 @@
         ')',
         '',
         'sig_mask = mk["p"] < 0.05',
-        'sen_slope_per_decade = mk["slope"] * 120.0'
+        'sen_slope_per_decade = mk["trend"] * 120.0'
       ].join('\n'),
       footEn: 'Supports original, hamed_rao, yue_wang, seasonal, correlated_seasonal, multivariate, regional, and partial tests on NumPy, xarray, and Dask.',
       footZh: '原生支持 original、hamed_rao、yue_wang、seasonal、multivariate、regional 与 partial 等 10 种 Mann–Kendall 检验及 Theil–Sen 斜率估计。'
@@ -484,13 +484,13 @@
         'sst_filled = gridfill(sst_with_gaps, method="harmonic")',
         '',
         '# Conservative area-weighted regridding between regular grids',
-        'src = Grid(lon_src, lat_src)',
-        'dst = Grid(lon_dst, lat_dst)',
+        'src = Grid.from_degrees(lon_src, lat_src)',
+        'dst = Grid.from_degrees(lon_dst, lat_dst)',
         'regridder = ConservativeRegridder(src, dst)',
-        'precip_out = regridder.regrid(precip_in)',
+        'precip_out = regridder.regrid_array(precip_in)',
         '',
-        '# Hybrid-sigma to pressure interpolation',
-        'temp_pl = interp_hybrid_to_pressure(temp_ml, ps, hyam, hybm, new_levels=[850, 500, 200])'
+        '# Hybrid-sigma to pressure interpolation (new_levels in Pa)',
+        'temp_pl = interp_hybrid_to_pressure(temp_ml, ps, hyam, hybm, new_levels=[85000.0, 50000.0, 20000.0], lev_dim="lev")'
       ].join('\n'),
       footEn: 'Includes unified skyborn.gridfill (gridfill, gridfill_vector, GridFillPlan, SphericalPlan, and legacy fill), bilinear/conservative/nearest regridding, hybrid-pressure remapping, and WRF curvilinear helpers.',
       footZh: '涵盖统一 skyborn.gridfill（gridfill、gridfill_vector、GridFillPlan、SphericalPlan 与传统 fill）、双线性/守恒/最近邻重网格、模式混合层转气压层及 WRF 曲线网格插值。'
@@ -505,11 +505,12 @@
         ')',
         '',
         '# Tropical cyclone potential intensity (1.57M profiles/s on 2.5-deg global grids)',
-        'vmax, pmin, ifl, t0, otl = potential_intensity(sst_c, msl_hpa, p_hpa, t_c, q_gkg)',
+        'pmin, vmax, ifl = potential_intensity(sst_k, psl_pa, p_mb, t_k, q_kgkg)',
         '',
         '# Eady-style baroclinic growth rate & Liang–Kleeman information flow causality',
-        'sigma = baroc_growth_rate(u_prof, t_prof, p_hpa, lat=45.0, solver_levels=45)',
-        'T_xy, tau_xy, error = liang_causality(x_series, y_series, dt=1.0)'
+        'sigma = baroc_growth_rate(u_prof, t_prof, p_mb, lat=45.0, solver_levels=45)',
+        'res = liang_causality(x_series, y_series)',
+        'T21, tau21 = res["T21"], res["tau21"]'
       ].join('\n'),
       footEn: 'All thermodynamic, growth-rate, and causality wrappers run over Pure-Rust _backend_rs with zero Fortran runtime dependencies.',
       footZh: '热力学诊断、斜压/正压增长率与 Liang 信息流因果检验全部由纯 Rust _backend_rs 加速，无需任何 Fortran 运行库。'
@@ -583,7 +584,7 @@
             return '<span class="syn-str">' + m + '</span>';
           })
           .replace(/\b(import|from|as|for|in|if|True|False|None)\b/g, '<span class="syn-kw">$1</span>')
-          .replace(/\b(VectorWind|SpharmTransform|Spharmt|Grid|ConservativeRegridder|BilinearRegridder|NearestRegridder|AttributionModel|mann_kendall_xarray|potential_intensity|calculate_cape_cin|baroc_growth_rate|liang_causality|curly_vector|curly_vector_key|arrow_contour|arrow_contour_clabel|scatter|fill|interp_hybrid_to_pressure|grdtospec|spectogrd|sfvp|helmholtz|rossbywavesource|regrid|open_dataset)\b/g, '<span class="syn-fn">$1</span>');
+          .replace(/\b(VectorWind|SpharmTransform|Spharmt|Grid|ConservativeRegridder|BilinearRegridder|NearestRegridder|AttributionModel|mann_kendall_xarray|potential_intensity|calculate_cape_cin|baroc_growth_rate|liang_causality|curly_vector|curly_vector_key|arrow_contour|arrow_contour_clabel|scatter|fill|interp_hybrid_to_pressure|grdtospec|spectogrd|sfvp|helmholtz|rossbywavesource|from_degrees|regrid_array|regrid_dataset|open_dataset)\b/g, '<span class="syn-fn">$1</span>');
 
         if (cmtPart) {
           html += '<span class="syn-cmt">' + escapeHtml(cmtPart) + '</span>';
