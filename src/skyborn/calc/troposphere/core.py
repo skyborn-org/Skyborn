@@ -36,7 +36,7 @@ Examples:
     >>>
     >>> # Calculate tropopause properties
     >>> result = trop_wmo(temperature, pressure_levels,
-    ...                   xdim=3, ydim=2, levdim=1, timedim=0)
+    ...                   lon_dim=3, lat_dim=2, lev_dim=1, time_dim=0)
     >>> print(f"Tropopause pressure shape: {result['pressure'].shape}")
     >>> print(f"Tropopause height shape: {result['height'].shape}")
 """
@@ -47,9 +47,16 @@ import numpy as np
 import numpy.ma as ma
 from skybornbackend.calc.troposphere import tropopause_height
 
+from skyborn._param_compat import resolve_deprecated_kwargs
 from skyborn._xarray_dispatch import is_xarray_dataarray
 
 _UNSET: Any = object()
+_TROP_LEGACY_ALIASES = {
+    "xdim": "lon_dim",
+    "ydim": "lat_dim",
+    "levdim": "lev_dim",
+    "timedim": "time_dim",
+}
 
 __all__ = ["trop_wmo", "trop_wmo_profile"]
 
@@ -236,10 +243,10 @@ def _restore_dims_from_fortran(
 def trop_wmo(
     temperature: np.ndarray | ma.MaskedArray | Any,
     pressure: np.ndarray | ma.MaskedArray | list | Any | None = None,
-    xdim: int | str | None = None,
-    ydim: int | str | None = None,
-    levdim: int | str | None = None,
-    timedim: int | str | None = None,
+    lon_dim: int | str | None = None,
+    lat_dim: int | str | None = None,
+    lev_dim: int | str | None = None,
+    time_dim: int | str | None = None,
     pressure_unit: str = "hPa",
     lapse_criterion: float = 2.0,
     missing_value: float = _UNSET,
@@ -247,6 +254,7 @@ def trop_wmo(
     *,
     keep_attrs: Any = _UNSET,
     auto_sort_levels: Any = _UNSET,
+    **legacy_kwargs: Any,
 ) -> Any:
     """
     Calculate WMO tropopause properties for multi-dimensional atmospheric data.
@@ -267,14 +275,18 @@ def trop_wmo(
         **CRITICAL**: Pressure levels must be sorted in ascending order
         (from low pressure/high altitude to high pressure/low altitude).
         This is required by the underlying WMO tropopause algorithm.
-    xdim : int
-        Longitude dimension index
-    ydim : int
-        Latitude dimension index
-    levdim : int
-        Vertical level dimension index
-    timedim : int, optional
-        Time dimension index for 4D data
+    lon_dim : int or str, optional
+        Longitude dimension index (or dimension name for ``xarray.DataArray``).
+        Auto-detected when ``None`` for xarray inputs.
+    lat_dim : int or str, optional
+        Latitude dimension index (or dimension name for ``xarray.DataArray``).
+        Auto-detected when ``None`` for xarray inputs.
+    lev_dim : int or str, optional
+        Vertical level dimension index (or dimension name for
+        ``xarray.DataArray``). Auto-detected when ``None`` for xarray inputs.
+    time_dim : int or str, optional
+        Time dimension index (or dimension name for ``xarray.DataArray``) for
+        4D data. Auto-detected when ``None`` for xarray inputs.
     pressure_unit : str, default 'hPa'
         Unit of pressure data. Supported values (case-insensitive):
         ``'hPa'``, ``'mb'``, ``'millibar'`` (punit=0) or ``'Pa'``, ``'pascal'`` (punit=1).
@@ -309,7 +321,7 @@ def trop_wmo(
     >>> pressure_levels = np.array([10, 20, 50, 100, 200, 300, 500, 700, 850, 1000])  # hPa
     >>> temperature = 300 - np.random.rand(12, 10, 180, 360) * 80  # K
     >>> result = trop_wmo(temperature, pressure_levels,
-    ...                   xdim=3, ydim=2, levdim=1, timedim=0)
+    ...                   lon_dim=3, lat_dim=2, lev_dim=1, time_dim=0)
     >>> print(f"Pressure shape: {result['pressure'].shape}")  # (12, 180, 360)
     >>> print(f"Height shape: {result['height'].shape}")      # (12, 180, 360)
 
@@ -318,7 +330,7 @@ def trop_wmo(
     >>> pressure_levels = np.array([50, 100, 200, 300, 500, 700, 850, 1000])  # hPa
     >>> temperature_3d = 300 - np.random.rand(8, 180, 360) * 80  # K
     >>> result = trop_wmo(temperature_3d, pressure_levels,
-    ...                   xdim=2, ydim=1, levdim=0)
+    ...                   lon_dim=2, lat_dim=1, lev_dim=0)
     >>> print(f"Pressure shape: {result['pressure'].shape}")  # (180, 360)
 
     Notes
@@ -327,7 +339,27 @@ def trop_wmo(
     - For model level data, first interpolate to pressure levels.
     - Compiled kernels ship with ``skyborn-backend`` (installed automatically with ``skyborn``).
     - The underlying algorithm follows the WMO (1957) tropopause definition.
+    - Compatibility: the legacy keyword aliases ``xdim``, ``ydim``, ``levdim``,
+      and ``timedim`` are still accepted with a ``DeprecationWarning`` and are
+      scheduled for removal in Skyborn 1.0; prefer ``lon_dim``, ``lat_dim``,
+      ``lev_dim``, and ``time_dim``.
     """
+    resolved = resolve_deprecated_kwargs(
+        "trop_wmo",
+        {
+            "lon_dim": lon_dim,
+            "lat_dim": lat_dim,
+            "lev_dim": lev_dim,
+            "time_dim": time_dim,
+        },
+        _TROP_LEGACY_ALIASES,
+        legacy_kwargs,
+    )
+    xdim = resolved["lon_dim"]
+    ydim = resolved["lat_dim"]
+    levdim = resolved["lev_dim"]
+    timedim = resolved["time_dim"]
+
     if is_xarray_dataarray(temperature):
         resolved_missing = np.nan if missing_value is _UNSET else missing_value
         resolved_keep_attrs = True if keep_attrs is _UNSET else bool(keep_attrs)
@@ -341,10 +373,10 @@ def trop_wmo(
         return _trop_wmo_xarray(
             temperature,
             pressure=pressure,
-            xdim=xdim,
-            ydim=ydim,
-            levdim=levdim,
-            timedim=timedim,
+            lon_dim=xdim,
+            lat_dim=ydim,
+            lev_dim=levdim,
+            time_dim=timedim,
             pressure_unit=pressure_unit,
             lapse_criterion=lapse_criterion,
             missing_value=resolved_missing,
@@ -367,7 +399,7 @@ def trop_wmo(
     if pressure is None or xdim is None or ydim is None or levdim is None:
         raise TypeError(
             "trop_wmo() missing required arguments for NumPy arrays: "
-            "'pressure', 'xdim', 'ydim', and 'levdim'"
+            "'pressure', 'lon_dim', 'lat_dim', and 'lev_dim'"
         )
     if (
         isinstance(xdim, str)
@@ -376,7 +408,7 @@ def trop_wmo(
         or isinstance(timedim, str)
     ):
         raise TypeError(
-            "Dimension indices (xdim, ydim, levdim, timedim) must be integers for NumPy arrays."
+            "Dimension indices (lon_dim, lat_dim, lev_dim, time_dim) must be integers for NumPy arrays."
         )
 
     missing_value = -999.0 if missing_value is _UNSET else missing_value

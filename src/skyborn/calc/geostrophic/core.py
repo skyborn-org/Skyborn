@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from skyborn._param_compat import warn_deprecated_param
 from skyborn._xarray_dispatch import (
     any_xarray_dataarray,
     is_real_scalar,
@@ -29,21 +30,165 @@ from skyborn.windspharm import tools as _windspharm_tools
 _UNSET: Any = object()
 
 
+def _build_dim_order_from_indices(
+    func_name: str,
+    z: Any,
+    lon_dim: Any,
+    lat_dim: Any,
+    lev_dim: Any,
+    time_dim: Any,
+) -> str:
+    """Convert canonical integer axis indices to a ``dim_order`` string."""
+    for name, val in (
+        ("lon_dim", lon_dim),
+        ("lat_dim", lat_dim),
+        ("lev_dim", lev_dim),
+        ("time_dim", time_dim),
+    ):
+        if val is not None and (
+            not isinstance(val, (int, np.integer)) or isinstance(val, bool)
+        ):
+            raise TypeError(
+                "Dimension indices (lon_dim, lat_dim, lev_dim, time_dim) must be "
+                f"integers for NumPy arrays, got {name}={val!r}."
+            )
+
+    ndim = np.asarray(z).ndim
+    if ndim < 2 or ndim > 4:
+        raise ValueError(
+            f"{func_name}() requires 2D, 3D, or 4D geopotential height data, got {ndim}D."
+        )
+
+    dim_chars = [""] * ndim
+    used: dict[int, str] = {}
+
+    def _assign(axis_val: int, char: str, param_name: str) -> None:
+        idx = int(axis_val)
+        if idx < -ndim or idx >= ndim:
+            raise ValueError(
+                f"{param_name}={idx} is out of bounds for {ndim}D array."
+            )
+        idx = idx % ndim
+        if idx in used:
+            raise ValueError(
+                f"{param_name}={axis_val} conflicts with {used[idx]} on axis {idx}."
+            )
+        dim_chars[idx] = char
+        used[idx] = param_name
+
+    _assign(int(lon_dim), "x", "lon_dim")
+    _assign(int(lat_dim), "y", "lat_dim")
+    if lev_dim is not None:
+        _assign(int(lev_dim), "z", "lev_dim")
+    if time_dim is not None:
+        _assign(int(time_dim), "t", "time_dim")
+
+    # Fill any unassigned axes (e.g., 3D array with only lon_dim and lat_dim)
+    for i, ch in enumerate(dim_chars):
+        if ch == "":
+            dim_chars[i] = "t" if "t" not in dim_chars else "z"
+
+    return "".join(dim_chars)
+
+
+def _resolve_numpy_dim_order(
+    func_name: str,
+    z: Any,
+    lon_dim: Any,
+    lat_dim: Any,
+    lev_dim: Any,
+    time_dim: Any,
+    legacy_kwargs: dict[str, Any],
+    *,
+    stacklevel: int = 4,
+) -> str | None:
+    """Resolve canonical dimension indices or deprecated ``dim_order``."""
+    has_legacy_kw = "dim_order" in legacy_kwargs
+    dim_order_kw = legacy_kwargs.pop("dim_order", None)
+
+    if legacy_kwargs:
+        unexpected = ", ".join(f"`{name}`" for name in sorted(legacy_kwargs))
+        raise TypeError(
+            f"{func_name}() got unexpected keyword argument(s): {unexpected}"
+        )
+
+    canonical_provided = [
+        name
+        for name, val in (
+            ("lon_dim", lon_dim),
+            ("lat_dim", lat_dim),
+            ("lev_dim", lev_dim),
+            ("time_dim", time_dim),
+        )
+        if val is not None
+    ]
+
+    if has_legacy_kw:
+        if canonical_provided:
+            raise TypeError(
+                f"{func_name}() received conflicting arguments "
+                f"`{canonical_provided[0]}` and `dim_order`; use only "
+                "`lon_dim`, `lat_dim`, `lev_dim`, and `time_dim`."
+            )
+        if dim_order_kw is not None:
+            warn_deprecated_param(
+                func_name,
+                "dim_order",
+                "lon_dim, lat_dim, lev_dim, time_dim",
+                stacklevel=stacklevel,
+            )
+        return dim_order_kw
+
+    # Positional legacy dim_order string: geostrophic_wind(z, glon, glat, 'tzyx')
+    if (
+        isinstance(lon_dim, str)
+        and lat_dim is None
+        and lev_dim is None
+        and time_dim is None
+    ):
+        warn_deprecated_param(
+            func_name,
+            "dim_order",
+            "lon_dim, lat_dim, lev_dim, time_dim",
+            stacklevel=stacklevel,
+        )
+        return lon_dim
+
+    if lon_dim is None and lat_dim is None and lev_dim is None and time_dim is None:
+        return None
+
+    if lon_dim is None or lat_dim is None:
+        raise TypeError(
+            f"{func_name}() requires both `lon_dim` and `lat_dim` for NumPy arrays."
+        )
+
+    return _build_dim_order_from_indices(
+        func_name, z, lon_dim, lat_dim, lev_dim, time_dim
+    )
+
+
 def _resolve_xarray_geostrophic_args(
     func_name: str,
     glon: Any,
     glat: Any,
-    dim_order: Any,
+    lon_dim: Any,
     missing_value: Any,
     keep_attrs: Any,
+    legacy_kwargs: dict[str, Any],
     *,
     unset_default: float | None = None,
 ) -> tuple[float, bool]:
     """Resolve optional positional/keyword args for xarray geostrophic calls."""
+    dim_order = legacy_kwargs.pop("dim_order", None)
+    if legacy_kwargs:
+        unexpected = ", ".join(f"`{name}`" for name in sorted(legacy_kwargs))
+        raise TypeError(
+            f"{func_name}() got unexpected keyword argument(s): {unexpected}"
+        )
     if dim_order is not None:
         raise TypeError(
             "For xarray.DataArray inputs, dim_order is detected automatically; "
-            "omit glon, glat, and dim_order."
+            "omit glon, glat, and dim_order (or pass lon_dim/lat_dim/lev_dim/time_dim)."
         )
     if glon is not None:
         if is_real_scalar(glon) and (glat is None or isinstance(glat, bool)):
@@ -104,7 +249,7 @@ def _validate_numpy_geostrophic_args(
     if glon is None or glat is None or dim_order is None:
         raise TypeError(
             f"{func_name}() missing required arguments for NumPy arrays: "
-            "'glon', 'glat', and 'dim_order'"
+            "'glon', 'glat', 'lon_dim', and 'lat_dim' (or legacy 'dim_order')"
         )
     if is_real_scalar(glon) or isinstance(glat, bool):
         raise TypeError("For NumPy arrays, glon and glat must be 1D coordinate arrays.")
@@ -237,91 +382,14 @@ def _ensure_south_to_north(
     return z_ordered, glat_ordered
 
 
-def geostrophic_wind(
-    z: np.ndarray | Any,
-    glon: np.ndarray | float | None = None,
-    glat: np.ndarray | bool | None = None,
-    dim_order: str | None = None,
-    missing_value: float = _UNSET,
-    *,
-    keep_attrs: Any = _UNSET,
-) -> Any:
-    """
-    Calculate geostrophic wind components from geopotential height.
-
-    This function can handle various input shapes by using windspharm's prep_data
-    and recover_data utilities to reshape data for batch processing.
-
-    Parameters
-    ----------
-    z : ndarray
-        Geopotential height data [gpm]. Can be 2D, 3D, or 4D.
-        Must contain latitude ('y') and longitude ('x') dimensions.
-    glon : ndarray, shape (nlon,)
-        Longitude coordinates in degrees
-    glat : ndarray, shape (nlat,)
-        Latitude coordinates in degrees (south to north)
-    dim_order : str
-        String specifying dimension order using:
-        - 'x' for longitude
-        - 'y' for latitude
-        - 't' for time
-        - 'z' for level
-        Example: 'tzyx' for (time, level, lat, lon)
-    missing_value : float, optional
-        Missing value identifier (default: -999.0 for NumPy arrays, np.nan for xarray.DataArray)
-    keep_attrs : bool, optional
-        Whether to preserve input ``xarray.DataArray`` attributes on the returned
-        xarray wind components (defaults to ``True`` for xarray inputs).
-
-    Returns
-    -------
-    ug : ndarray
-        Zonal geostrophic wind component [m/s] (same shape as input z)
-    vg : ndarray
-        Meridional geostrophic wind component [m/s] (same shape as input z)
-
-    Examples
-    --------
-    # 2D case: single time/level
-    >>> z2d = np.random.randn(73, 144)  # (lat, lon)
-    >>> ug, vg = geostrophic_wind(z2d, glon, glat, 'yx')
-
-    # 3D case: multiple times
-    >>> z3d = np.random.randn(73, 144, 12)  # (lat, lon, time)
-    >>> ug, vg = geostrophic_wind(z3d, glon, glat, 'yxt')
-
-    # 4D case: multiple levels and times
-    >>> z4d = np.random.randn(12, 17, 73, 144)  # (time, level, lat, lon)
-    >>> ug, vg = geostrophic_wind(z4d, glon, glat, 'tzyx')
-
-    # Alternative 4D ordering
-    >>> z4d_alt = np.random.randn(73, 144, 17, 12)  # (lat, lon, level, time)
-    >>> ug, vg = geostrophic_wind(z4d_alt, glon, glat, 'yxzt')
-    """
-    if is_xarray_dataarray(z):
-        resolved_missing, resolved_keep_attrs = _resolve_xarray_geostrophic_args(
-            "geostrophic_wind",
-            glon,
-            glat,
-            dim_order,
-            missing_value,
-            keep_attrs,
-            unset_default=np.nan,
-        )
-        _geostrophic_wind_xarray = load_xarray_attr(
-            "skyborn.calc.geostrophic", "geostrophic_wind"
-        )
-        return _geostrophic_wind_xarray(
-            z, missing_value=resolved_missing, keep_attrs=resolved_keep_attrs
-        )
-
-    _validate_numpy_geostrophic_args(
-        "geostrophic_wind", glon, glat, dim_order, keep_attrs
-    )
-
-    missing_value = -999.0 if missing_value is _UNSET else missing_value
-
+def _geostrophic_wind_numpy(
+    z: np.ndarray,
+    glon: np.ndarray,
+    glat: np.ndarray,
+    dim_order: str,
+    missing_value: float,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Core NumPy geostrophic wind implementation given resolved ``dim_order``."""
     if (
         np.isfinite(missing_value)
         and np.issubdtype(np.asarray(z).dtype, np.floating)
@@ -356,6 +424,119 @@ def geostrophic_wind(
         vg = np.flip(vg, axis=lat_axis).copy()
 
     return ug, vg
+
+
+def geostrophic_wind(
+    z: np.ndarray | Any,
+    glon: np.ndarray | float | None = None,
+    glat: np.ndarray | bool | None = None,
+    lon_dim: int | str | None = None,
+    missing_value: float = _UNSET,
+    *,
+    lat_dim: int | str | None = None,
+    lev_dim: int | str | None = None,
+    time_dim: int | str | None = None,
+    keep_attrs: Any = _UNSET,
+    **legacy_kwargs: Any,
+) -> Any:
+    """
+    Calculate geostrophic wind components from geopotential height.
+
+    This function can handle various input shapes by using windspharm's prep_data
+    and recover_data utilities to reshape data for batch processing.
+
+    Parameters
+    ----------
+    z : ndarray or xarray.DataArray
+        Geopotential height data [gpm]. Can be 2D, 3D, or 4D.
+        Must contain latitude and longitude dimensions.
+    glon : ndarray, shape (nlon,), optional
+        Longitude coordinates in degrees (required for NumPy arrays; omitted
+        for ``xarray.DataArray`` inputs).
+    glat : ndarray, shape (nlat,), optional
+        Latitude coordinates in degrees (required for NumPy arrays; omitted
+        for ``xarray.DataArray`` inputs).
+    lon_dim : int or str, optional
+        Longitude dimension index (for NumPy or xarray) or dimension name
+        (for xarray). Auto-detected when ``None`` for xarray inputs.
+    missing_value : float, optional
+        Missing value identifier (default: -999.0 for NumPy arrays, np.nan for xarray.DataArray)
+    lat_dim : int or str, optional
+        Latitude dimension index (for NumPy or xarray) or dimension name
+        (for xarray). Auto-detected when ``None`` for xarray inputs.
+    lev_dim : int or str, optional
+        Vertical level dimension index (for NumPy or xarray) or dimension name
+        (for xarray). Auto-detected when ``None`` for xarray inputs.
+    time_dim : int or str, optional
+        Time dimension index (for NumPy or xarray) or dimension name
+        (for xarray). Auto-detected when ``None`` for xarray inputs.
+    keep_attrs : bool, optional
+        Preserve input DataArray attributes for ``xarray.DataArray`` inputs.
+
+    Returns
+    -------
+    ug : ndarray
+        Zonal geostrophic wind component [m/s] (same shape as input z)
+    vg : ndarray
+        Meridional geostrophic wind component [m/s] (same shape as input z)
+
+    Notes
+    -----
+    Compatibility: the legacy ``dim_order`` string parameter (for example
+    ``dim_order='tzyx'`` or passed as the 4th positional argument for NumPy
+    calls) is deprecated and scheduled for removal in Skyborn 1.0; prefer
+    ``lon_dim``, ``lat_dim``, ``lev_dim``, and ``time_dim``.
+
+    Examples
+    --------
+    # 2D case: single time/level
+    >>> z2d = np.random.randn(73, 144)  # (lat, lon)
+    >>> ug, vg = geostrophic_wind(z2d, glon, glat, lon_dim=1, lat_dim=0)
+
+    # 3D case: multiple times
+    >>> z3d = np.random.randn(73, 144, 12)  # (lat, lon, time)
+    >>> ug, vg = geostrophic_wind(z3d, glon, glat, lon_dim=1, lat_dim=0, time_dim=2)
+
+    # 4D case: multiple levels and times
+    >>> z4d = np.random.randn(12, 17, 73, 144)  # (time, level, lat, lon)
+    >>> ug, vg = geostrophic_wind(z4d, glon, glat, lon_dim=3, lat_dim=2, lev_dim=1, time_dim=0)
+    """
+    if is_xarray_dataarray(z):
+        resolved_missing, resolved_keep_attrs = _resolve_xarray_geostrophic_args(
+            "geostrophic_wind",
+            glon,
+            glat,
+            lon_dim,
+            missing_value,
+            keep_attrs,
+            legacy_kwargs,
+            unset_default=np.nan,
+        )
+        _geostrophic_wind_xarray = load_xarray_attr(
+            "skyborn.calc.geostrophic", "geostrophic_wind"
+        )
+        return _geostrophic_wind_xarray(
+            z,
+            missing_value=resolved_missing,
+            keep_attrs=resolved_keep_attrs,
+            lon_dim=lon_dim,
+            lat_dim=lat_dim,
+            lev_dim=lev_dim,
+            time_dim=time_dim,
+        )
+
+    dim_order = _resolve_numpy_dim_order(
+        "geostrophic_wind", z, lon_dim, lat_dim, lev_dim, time_dim, legacy_kwargs
+    )
+    _validate_numpy_geostrophic_args(
+        "geostrophic_wind", glon, glat, dim_order, keep_attrs
+    )
+
+    resolved_missing = -999.0 if missing_value is _UNSET else missing_value
+    return _geostrophic_wind_numpy(z, glon, glat, dim_order, resolved_missing)
+
+
+_DEFAULT_GEOSTROPHIC_WIND = geostrophic_wind
 
 
 def _geostrophic_wind_multidim(
@@ -491,10 +672,14 @@ class _GeostrophicWindMeta(ABCMeta):
             z: Any,
             glon: Any = None,
             glat: Any = None,
-            dim_order: Any = None,
+            lon_dim: Any = None,
             missing_value: float = -999.0,
             *,
+            lat_dim: Any = None,
+            lev_dim: Any = None,
+            time_dim: Any = None,
             keep_attrs: Any = _UNSET,
+            **legacy_kwargs: Any,
         ) -> Any:
             if cls is GeostrophicWind and is_xarray_dataarray(z):
                 resolved_missing, resolved_keep_attrs = (
@@ -502,9 +687,10 @@ class _GeostrophicWindMeta(ABCMeta):
                         "GeostrophicWind",
                         glon,
                         glat,
-                        dim_order,
+                        lon_dim,
                         missing_value,
                         keep_attrs,
+                        legacy_kwargs,
                     )
                 )
                 xr_cls = load_xarray_attr("skyborn.calc.geostrophic", "GeostrophicWind")
@@ -512,14 +698,22 @@ class _GeostrophicWindMeta(ABCMeta):
                     z,
                     missing_value=resolved_missing,
                     keep_attrs=resolved_keep_attrs,
+                    lon_dim=lon_dim,
+                    lat_dim=lat_dim,
+                    lev_dim=lev_dim,
+                    time_dim=time_dim,
                 )
             return super().__call__(
                 z,
                 glon,
                 glat,
-                dim_order,
+                lon_dim,
                 missing_value=missing_value,
+                lat_dim=lat_dim,
+                lev_dim=lev_dim,
+                time_dim=time_dim,
                 keep_attrs=keep_attrs,
+                **legacy_kwargs,
             )
 
 
@@ -530,7 +724,7 @@ class GeostrophicWind(metaclass=_GeostrophicWindMeta):
     Automatically dispatches ``xarray.DataArray`` inputs to
     :class:`skyborn.calc.geostrophic.xarray.GeostrophicWind` (preserving
     coordinates and CF metadata without requiring ``glon``, ``glat``, or
-    ``dim_order``) while routing NumPy array inputs directly to the compiled
+    dimension indices) while routing NumPy array inputs directly to the compiled
     backend.
 
     Parameters
@@ -543,19 +737,30 @@ class GeostrophicWind(metaclass=_GeostrophicWindMeta):
     glat : ndarray, optional
         Latitude coordinates [degrees] (required for NumPy arrays; omitted for
         ``xarray.DataArray`` inputs)
-    dim_order : str, optional
-        Dimension ordering specification (required for NumPy arrays; omitted
-        for ``xarray.DataArray`` inputs)
+    lon_dim : int or str, optional
+        Longitude dimension index or name.
     missing_value : float, optional
         Missing value identifier (default: -999.0)
+    lat_dim : int or str, optional
+        Latitude dimension index or name.
+    lev_dim : int or str, optional
+        Vertical level dimension index or name.
+    time_dim : int or str, optional
+        Time dimension index or name.
     keep_attrs : bool, optional
         Preserve input DataArray attributes in xarray outputs (only supported
         for ``xarray.DataArray`` inputs)
 
+    Notes
+    -----
+    Compatibility: the legacy ``dim_order`` parameter is deprecated and
+    scheduled for removal in Skyborn 1.0; prefer ``lon_dim``, ``lat_dim``,
+    ``lev_dim``, and ``time_dim``.
+
     Examples
     --------
     >>> # Create GeostrophicWind instance (longitude cyclicity auto-detected)
-    >>> gw = GeostrophicWind(z, glon, glat, 'tzyx')
+    >>> gw = GeostrophicWind(z, glon, glat, lon_dim=3, lat_dim=2, lev_dim=1, time_dim=0)
     >>>
     >>> # Get wind components
     >>> ug, vg = gw.uv_components()
@@ -572,11 +777,25 @@ class GeostrophicWind(metaclass=_GeostrophicWindMeta):
         z: np.ndarray | Any,
         glon: np.ndarray | float | None = None,
         glat: np.ndarray | bool | None = None,
-        dim_order: str | None = None,
+        lon_dim: int | str | None = None,
         missing_value: float = -999.0,
         *,
+        lat_dim: int | str | None = None,
+        lev_dim: int | str | None = None,
+        time_dim: int | str | None = None,
         keep_attrs: Any = _UNSET,
+        **legacy_kwargs: Any,
     ):
+        dim_order = _resolve_numpy_dim_order(
+            "GeostrophicWind",
+            z,
+            lon_dim,
+            lat_dim,
+            lev_dim,
+            time_dim,
+            legacy_kwargs,
+            stacklevel=5,
+        )
         _validate_numpy_geostrophic_args(
             "GeostrophicWind", glon, glat, dim_order, keep_attrs
         )
@@ -585,10 +804,15 @@ class GeostrophicWind(metaclass=_GeostrophicWindMeta):
         self._glat = np.asarray(glat)
         self._dim_order = dim_order
         self._missing_value = missing_value
-        # Calculate winds on initialization
-        self._ug, self._vg = geostrophic_wind(
-            z, glon, glat, dim_order, missing_value=missing_value
-        )
+        # Calculate winds on initialization without triggering duplicate warnings
+        if geostrophic_wind is _DEFAULT_GEOSTROPHIC_WIND:
+            self._ug, self._vg = _geostrophic_wind_numpy(
+                z, glon, glat, dim_order, missing_value
+            )
+        else:
+            self._ug, self._vg = geostrophic_wind(
+                z, glon, glat, dim_order, missing_value=missing_value
+            )
 
     @property
     def geopotential_height(self) -> np.ndarray:
@@ -652,6 +876,7 @@ GeostrophicWind.__signature__ = _gw_init_sig.replace(
     parameters=tuple(_gw_init_sig.parameters.values())[1:],
     return_annotation=inspect.Signature.empty,
 )
+_DEFAULT_GEOSTROPHIC_WIND_CLS = GeostrophicWind
 
 
 # Convenience functions matching windspharm naming conventions
@@ -661,10 +886,14 @@ def geostrophic_uv(
     z: np.ndarray | Any,
     glon: np.ndarray | float | None = None,
     glat: np.ndarray | bool | None = None,
-    dim_order: str | None = None,
+    lon_dim: int | str | None = None,
     missing_value: float = -999.0,
     *,
+    lat_dim: int | str | None = None,
+    lev_dim: int | str | None = None,
+    time_dim: int | str | None = None,
     keep_attrs: Any = _UNSET,
+    **legacy_kwargs: Any,
 ) -> Any:
     """
     Calculate geostrophic wind components directly.
@@ -672,28 +901,29 @@ def geostrophic_uv(
     This function calculates geostrophic wind components (ug, vg) from
     geopotential height fields. Automatically dispatches ``xarray.DataArray``
     inputs to :class:`skyborn.calc.geostrophic.xarray.GeostrophicWind` without
-    requiring ``glon``, ``glat``, or ``dim_order``.
+    requiring ``glon``, ``glat``, or dimension indices.
 
     Parameters
     ----------
     z : ndarray or xr.DataArray
         Geopotential height data [gpm]. Can be 2D, 3D, or 4D.
-        Must contain latitude ('y') and longitude ('x') dimensions.
+        Must contain latitude and longitude dimensions.
     glon : ndarray, shape (nlon,), optional
         Longitude coordinates in degrees (required for NumPy arrays; omitted
         for ``xarray.DataArray`` inputs)
     glat : ndarray, shape (nlat,), optional
         Latitude coordinates in degrees (required for NumPy arrays; omitted for
         ``xarray.DataArray`` inputs)
-    dim_order : str, optional
-        String specifying dimension order for NumPy arrays using:
-        - 'x' for longitude
-        - 'y' for latitude
-        - 't' for time
-        - 'z' for level
-        Example: 'tzyx' for (time, level, lat, lon)
+    lon_dim : int or str, optional
+        Longitude dimension index or name.
     missing_value : float, optional
         Missing value identifier (default: -999.0)
+    lat_dim : int or str, optional
+        Latitude dimension index or name.
+    lev_dim : int or str, optional
+        Vertical level dimension index or name.
+    time_dim : int or str, optional
+        Time dimension index or name.
     keep_attrs : bool, optional
         Preserve input DataArray attributes in xarray outputs (only supported
         for ``xarray.DataArray`` inputs)
@@ -710,19 +940,39 @@ def geostrophic_uv(
     - Longitude cyclicity is automatically detected
     - Latitude ordering is automatically ensured to be south-to-north
     - Uses optimized Fortran backend with SIMD optimization
+    - Compatibility: the legacy ``dim_order`` parameter is deprecated and
+      scheduled for removal in Skyborn 1.0; prefer ``lon_dim``, ``lat_dim``,
+      ``lev_dim``, and ``time_dim``.
     """
     if is_xarray_dataarray(z):
         resolved_missing, resolved_keep_attrs = _resolve_xarray_geostrophic_args(
-            "geostrophic_uv", glon, glat, dim_order, missing_value, keep_attrs
+            "geostrophic_uv",
+            glon,
+            glat,
+            lon_dim,
+            missing_value,
+            keep_attrs,
+            legacy_kwargs,
         )
         xr_cls = load_xarray_attr("skyborn.calc.geostrophic", "GeostrophicWind")
         return xr_cls(
-            z, missing_value=resolved_missing, keep_attrs=resolved_keep_attrs
+            z,
+            missing_value=resolved_missing,
+            keep_attrs=resolved_keep_attrs,
+            lon_dim=lon_dim,
+            lat_dim=lat_dim,
+            lev_dim=lev_dim,
+            time_dim=time_dim,
         ).uv_components()
 
+    dim_order = _resolve_numpy_dim_order(
+        "geostrophic_uv", z, lon_dim, lat_dim, lev_dim, time_dim, legacy_kwargs
+    )
     _validate_numpy_geostrophic_args(
         "geostrophic_uv", glon, glat, dim_order, keep_attrs
     )
+    if GeostrophicWind is _DEFAULT_GEOSTROPHIC_WIND_CLS:
+        return _geostrophic_wind_numpy(z, glon, glat, dim_order, missing_value)
     gw = GeostrophicWind(z, glon, glat, dim_order, missing_value=missing_value)
     return gw.uv_components()
 
@@ -731,10 +981,14 @@ def geostrophic_speed(
     z: np.ndarray | Any,
     glon: np.ndarray | float | None = None,
     glat: np.ndarray | bool | None = None,
-    dim_order: str | None = None,
+    lon_dim: int | str | None = None,
     missing_value: float = -999.0,
     *,
+    lat_dim: int | str | None = None,
+    lev_dim: int | str | None = None,
+    time_dim: int | str | None = None,
     keep_attrs: Any = _UNSET,
+    **legacy_kwargs: Any,
 ) -> Any:
     """
     Calculate geostrophic wind speed directly.
@@ -742,28 +996,29 @@ def geostrophic_speed(
     This function calculates geostrophic wind speed from geopotential height
     fields. Automatically dispatches ``xarray.DataArray`` inputs to
     :class:`skyborn.calc.geostrophic.xarray.GeostrophicWind` without requiring
-    ``glon``, ``glat``, or ``dim_order``.
+    ``glon``, ``glat``, or dimension indices.
 
     Parameters
     ----------
     z : ndarray or xr.DataArray
         Geopotential height data [gpm]. Can be 2D, 3D, or 4D.
-        Must contain latitude ('y') and longitude ('x') dimensions.
+        Must contain latitude and longitude dimensions.
     glon : ndarray, shape (nlon,), optional
         Longitude coordinates in degrees (required for NumPy arrays; omitted
         for ``xarray.DataArray`` inputs)
     glat : ndarray, shape (nlat,), optional
         Latitude coordinates in degrees (required for NumPy arrays; omitted for
         ``xarray.DataArray`` inputs)
-    dim_order : str, optional
-        String specifying dimension order for NumPy arrays using:
-        - 'x' for longitude
-        - 'y' for latitude
-        - 't' for time
-        - 'z' for level
-        Example: 'tzyx' for (time, level, lat, lon)
+    lon_dim : int or str, optional
+        Longitude dimension index or name.
     missing_value : float, optional
         Missing value identifier (default: -999.0)
+    lat_dim : int or str, optional
+        Latitude dimension index or name.
+    lev_dim : int or str, optional
+        Vertical level dimension index or name.
+    time_dim : int or str, optional
+        Time dimension index or name.
     keep_attrs : bool, optional
         Preserve input DataArray attributes in xarray outputs (only supported
         for ``xarray.DataArray`` inputs)
@@ -779,18 +1034,48 @@ def geostrophic_speed(
     - Latitude ordering is automatically ensured to be south-to-north
     - Speed calculated as sqrt(ug² + vg²)
     - Missing values are properly handled
+    - Compatibility: the legacy ``dim_order`` parameter is deprecated and
+      scheduled for removal in Skyborn 1.0; prefer ``lon_dim``, ``lat_dim``,
+      ``lev_dim``, and ``time_dim``.
     """
     if is_xarray_dataarray(z):
         resolved_missing, resolved_keep_attrs = _resolve_xarray_geostrophic_args(
-            "geostrophic_speed", glon, glat, dim_order, missing_value, keep_attrs
+            "geostrophic_speed",
+            glon,
+            glat,
+            lon_dim,
+            missing_value,
+            keep_attrs,
+            legacy_kwargs,
         )
         xr_cls = load_xarray_attr("skyborn.calc.geostrophic", "GeostrophicWind")
         return xr_cls(
-            z, missing_value=resolved_missing, keep_attrs=resolved_keep_attrs
+            z,
+            missing_value=resolved_missing,
+            keep_attrs=resolved_keep_attrs,
+            lon_dim=lon_dim,
+            lat_dim=lat_dim,
+            lev_dim=lev_dim,
+            time_dim=time_dim,
         ).speed()
 
+    dim_order = _resolve_numpy_dim_order(
+        "geostrophic_speed", z, lon_dim, lat_dim, lev_dim, time_dim, legacy_kwargs
+    )
     _validate_numpy_geostrophic_args(
         "geostrophic_speed", glon, glat, dim_order, keep_attrs
     )
-    gw = GeostrophicWind(z, glon, glat, dim_order, missing_value=missing_value)
-    return gw.speed()
+    if GeostrophicWind is not _DEFAULT_GEOSTROPHIC_WIND_CLS:
+        gw = GeostrophicWind(z, glon, glat, dim_order, missing_value=missing_value)
+        return gw.speed()
+    ug, vg = _geostrophic_wind_numpy(z, glon, glat, dim_order, missing_value)
+    if np.isnan(missing_value):
+        ug_missing = np.isnan(ug)
+        vg_missing = np.isnan(vg)
+    else:
+        ug_missing = ug == missing_value
+        vg_missing = vg == missing_value
+    ug_valid = np.where(ug_missing, 0, ug)
+    vg_valid = np.where(vg_missing, 0, vg)
+    speed = np.sqrt(ug_valid**2 + vg_valid**2)
+    return np.where(ug_missing | vg_missing, missing_value, speed)

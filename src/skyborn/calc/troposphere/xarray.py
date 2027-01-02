@@ -30,6 +30,7 @@ Examples:
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 __all__ = ["trop_wmo"]
 
@@ -37,8 +38,17 @@ __all__ = ["trop_wmo"]
 import numpy as np
 import xarray as xr
 
+from skyborn._param_compat import resolve_deprecated_kwargs
+
 from .._xarray_coords import detect_axis_indices
 from . import core
+
+_TROP_XR_LEGACY_ALIASES = {
+    "xdim": "lon_dim",
+    "ydim": "lat_dim",
+    "levdim": "lev_dim",
+    "timedim": "time_dim",
+}
 
 logger = logging.getLogger(__name__)
 
@@ -123,15 +133,16 @@ def _detect_atmospheric_dimensions(
 def trop_wmo(
     temperature: DataArray,
     pressure: DataArray | None = None,
-    xdim: int | str | None = None,
-    ydim: int | str | None = None,
-    levdim: int | str | None = None,
-    timedim: int | str | None = None,
+    lon_dim: int | str | None = None,
+    lat_dim: int | str | None = None,
+    lev_dim: int | str | None = None,
+    time_dim: int | str | None = None,
     pressure_unit: str = "hPa",
     lapse_criterion: float = 2.0,
     missing_value: float = np.nan,
     keep_attrs: bool = True,
     auto_sort_levels: bool = True,
+    **legacy_kwargs: Any,
 ) -> xr.Dataset:
     """
     Calculate WMO tropopause properties for xarray DataArrays.
@@ -156,17 +167,17 @@ def trop_wmo(
         **CRITICAL**: Pressure levels MUST be sorted in ASCENDING order
         (from low pressure/high altitude to high pressure/low altitude).
         This is required by the underlying WMO tropopause algorithm.
-    xdim : int or str, optional
+    lon_dim : int or str, optional
         Longitude dimension index/name. Auto-detected if None. Not required for 1D profiles.
         For `(time, level, lat)` cross-sections, the missing longitude axis may be
         left as None or passed explicitly as -1.
-    ydim : int or str, optional
+    lat_dim : int or str, optional
         Latitude dimension index/name. Auto-detected if None. Not required for 1D profiles.
         For `(time, level, lon)` cross-sections, the missing latitude axis may be
         left as None or passed explicitly as -1.
-    levdim : int or str, optional
+    lev_dim : int or str, optional
         Vertical level dimension index/name. Auto-detected if None.
-    timedim : int or str, optional
+    time_dim : int or str, optional
         Time dimension index/name. Auto-detected if None.
     pressure_unit : str, default 'hPa'
         Unit of pressure data ('hPa' or 'Pa')
@@ -234,10 +245,10 @@ def trop_wmo(
     >>> # Explicitly mark the missing horizontal axis if desired
     >>> result = trop_wmo(
     ...     temp_time_lat,
-    ...     xdim=None,  # xdim=-1 is also accepted in the xarray wrapper
-    ...     ydim='lat',
-    ...     levdim='level',
-    ...     timedim='time',
+    ...     lon_dim=None,  # lon_dim=-1 is also accepted in the xarray wrapper
+    ...     lat_dim='lat',
+    ...     lev_dim='level',
+    ...     time_dim='time',
     ... )
 
     **Advanced usage with explicit isobaric pressure:**
@@ -246,7 +257,7 @@ def trop_wmo(
     >>> result = trop_wmo(
     ...     temperature_data,  # On isobaric levels
     ...     pressure=pressure_data,  # Corresponding isobaric pressure levels
-    ...     xdim='longitude', ydim='latitude', levdim='level',
+    ...     lon_dim='longitude', lat_dim='latitude', lev_dim='level',
     ...     lapse_criterion=2.5  # Custom WMO criterion
     ... )
 
@@ -263,6 +274,10 @@ def trop_wmo(
     - For model level data, first interpolate to pressure levels before using this function.
     - Requires the compiled `skyborn-backend` wheel (`pip install skyborn-backend`).
     - The underlying algorithm follows the WMO (1957) tropopause definition.
+    - Compatibility: the legacy keyword aliases ``xdim``, ``ydim``, ``levdim``,
+      and ``timedim`` are still accepted with a ``DeprecationWarning`` and are
+      scheduled for removal in Skyborn 1.0; prefer ``lon_dim``, ``lat_dim``,
+      ``lev_dim``, and ``time_dim``.
 
     The function automatically:
     - Detects spatial and temporal coordinates using metadata
@@ -274,6 +289,22 @@ def trop_wmo(
     --------
     skyborn.calc.troposphere.core.trop_wmo : Lower-level function for numpy arrays
     """
+    resolved = resolve_deprecated_kwargs(
+        "trop_wmo",
+        {
+            "lon_dim": lon_dim,
+            "lat_dim": lat_dim,
+            "lev_dim": lev_dim,
+            "time_dim": time_dim,
+        },
+        _TROP_XR_LEGACY_ALIASES,
+        legacy_kwargs,
+    )
+    xdim = resolved["lon_dim"]
+    ydim = resolved["lat_dim"]
+    levdim = resolved["lev_dim"]
+    timedim = resolved["time_dim"]
+
     # Validate input types
     if not isinstance(temperature, xr.DataArray):
         raise TypeError(
@@ -476,10 +507,10 @@ def trop_wmo(
                     res_2d = core.trop_wmo(
                         t_2d,
                         p_in,
-                        xdim=-1,
-                        ydim=0,
-                        levdim=1,
-                        timedim=-1,
+                        lon_dim=-1,
+                        lat_dim=0,
+                        lev_dim=1,
+                        time_dim=-1,
                         pressure_unit=pressure_unit,
                         lapse_criterion=lapse_criterion,
                         missing_value=missing_value,
@@ -498,10 +529,10 @@ def trop_wmo(
                 res = core.trop_wmo(
                     t_c,
                     p_c,
-                    xdim=b_xdim,
-                    ydim=b_ydim,
-                    levdim=b_levdim,
-                    timedim=b_timedim,
+                    lon_dim=b_xdim,
+                    lat_dim=b_ydim,
+                    lev_dim=b_levdim,
+                    time_dim=b_timedim,
                     pressure_unit=pressure_unit,
                     lapse_criterion=lapse_criterion,
                     missing_value=missing_value,
@@ -572,10 +603,10 @@ def trop_wmo(
             result = core.trop_wmo(
                 temperature_data,
                 pressure_data,  # This will be 1D for isobaric data
-                xdim=xdim_arg,
-                ydim=ydim_arg,
-                levdim=levdim,
-                timedim=timedim_arg,
+                lon_dim=xdim_arg,
+                lat_dim=ydim_arg,
+                lev_dim=levdim,
+                time_dim=timedim_arg,
                 pressure_unit=pressure_unit,
                 lapse_criterion=lapse_criterion,
                 missing_value=missing_value,
