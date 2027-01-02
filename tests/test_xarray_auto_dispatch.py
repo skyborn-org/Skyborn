@@ -494,3 +494,409 @@ class TestMannKendallAutoDispatch:
         # Mixed invalid arguments
         with pytest.raises(TypeError, match="Mixed xarray.DataArray and NumPy"):
             skyborn.calc.partial_mann_kendall_test(da_y, cov_1d)
+
+
+class TestLazyPackageXarrayImports:
+    """Verify importing core packages does not eagerly load xarray."""
+
+    @pytest.mark.parametrize(
+        "module_name",
+        [
+            "skyborn.gridfill",
+            "skyborn.calc.GPI",
+            "skyborn.calc.geostrophic",
+            "skyborn.windspharm",
+        ],
+    )
+    def test_importing_core_package_does_not_load_xarray(self, module_name: str):
+        code = (
+            f"import importlib, sys; "
+            f"mod = importlib.import_module({module_name!r}); "
+            f"assert 'xarray' not in sys.modules, "
+            f"'xarray was eagerly imported by {module_name}'; "
+            f"xr_sub = mod.xarray; "
+            f"assert xr_sub.__name__ == '{module_name}.xarray'; "
+            f"assert 'xarray' in sys.modules"
+        )
+        proc = subprocess.run(
+            [sys.executable, "-B", "-c", code],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert proc.returncode == 0, proc.stderr
+
+    def test_dispatch_helpers_validation_and_kwargs(self):
+        from skyborn._xarray_dispatch import (
+            is_real_scalar,
+            load_xarray_attr,
+            reject_unsupported_kwargs,
+            validate_all_xarray_dataarrays,
+        )
+
+        da = xr.DataArray([1.0, 2.0], dims=["x"])
+        arr = np.array([1.0, 2.0])
+
+        assert is_real_scalar(1) is True
+        assert is_real_scalar(np.float64(2.5)) is True
+        assert is_real_scalar(True) is False
+        assert is_real_scalar(np.bool_(True)) is False
+        assert is_real_scalar(arr) is False
+
+        validate_all_xarray_dataarrays("demo", {"a": da, "b": da})
+        validate_all_xarray_dataarrays(
+            "demo", {"a": da, "s": 300.0}, allow_scalar_names=("s",)
+        )
+        with pytest.raises(TypeError, match="Mixed xarray.DataArray and NumPy"):
+            validate_all_xarray_dataarrays("demo", {"a": da, "b": arr})
+
+        reject_unsupported_kwargs("demo", {"ok": 1}, ("bad",), context="NumPy inputs")
+        with pytest.raises(TypeError, match="unsupported keyword argument"):
+            reject_unsupported_kwargs(
+                "demo", {"bad": 1}, ("bad",), context="NumPy inputs"
+            )
+
+        assert callable(load_xarray_attr("skyborn.gridfill", "gridfill"))
+
+
+class TestSphericalGridfillAutoDispatch:
+    """Verify skyborn.gridfill.gridfill and gridfill_vector xarray auto-dispatch."""
+
+    @staticmethod
+    def _sample_spherical_fields():
+        lats = np.linspace(90.0, -90.0, 19)
+        lons = np.linspace(0.0, 360.0, 36, endpoint=False)
+        lon2d, lat2d = np.meshgrid(lons, lats)
+        u_np = 10.0 * np.cos(np.radians(lat2d)) * np.sin(np.radians(lon2d))
+        v_np = 5.0 * np.cos(np.radians(lat2d)) * np.cos(np.radians(lon2d))
+        u_np[8:11, 15:18] = np.nan
+        v_np[8:11, 15:18] = np.nan
+
+        u_da = xr.DataArray(
+            u_np.copy(),
+            dims=["lat", "lon"],
+            coords={"lat": lats, "lon": lons},
+            attrs={"units": "m s-1", "long_name": "Zonal wind"},
+            name="u",
+        )
+        v_da = xr.DataArray(
+            v_np.copy(),
+            dims=["lat", "lon"],
+            coords={"lat": lats, "lon": lons},
+            attrs={"units": "m s-1", "long_name": "Meridional wind"},
+            name="v",
+        )
+        return lats, u_np, v_np, u_da, v_da
+
+    def test_gridfill_numpy_and_xarray_dispatch(self):
+        import importlib
+
+        import skyborn.gridfill as gf
+        from skyborn.gridfill import GridFillInfo, gridfill
+        from skyborn.gridfill.xarray import gridfill as xr_gridfill
+
+        lats, u_np, _, u_da, _ = self._sample_spherical_fields()
+
+        # NumPy path
+        filled_np, info_np = gridfill(u_np, lat=lats, return_info=True)
+        assert isinstance(filled_np, np.ndarray)
+        assert isinstance(info_np, GridFillInfo)
+        assert np.isfinite(filled_np).all()
+
+        # Xarray path matches skyborn.gridfill.xarray.gridfill
+        filled_da, info_da = gridfill(u_da, return_info=True)
+        expected_da, _ = xr_gridfill(u_da, return_info=True)
+        assert isinstance(filled_da, xr.DataArray)
+        assert isinstance(info_da, GridFillInfo)
+        assert filled_da.dims == u_da.dims
+        assert filled_da.attrs == u_da.attrs
+        assert filled_da.name == u_da.name
+        np.testing.assert_allclose(filled_da.values, expected_da.values)
+
+        # _GUARDED_EXPORTS protects skyborn.gridfill.gridfill from shadowing
+        submod = importlib.import_module("skyborn.gridfill.gridfill")
+        assert gf.gridfill is gridfill
+        assert gf.gridfill is not submod
+        assert callable(gf.gridfill)
+
+        # Unsupported kwargs raise clear TypeError
+        with pytest.raises(TypeError, match="unsupported keyword argument"):
+            gridfill(u_np, lat=lats, keep_attrs=True)
+        with pytest.raises(TypeError, match="unsupported keyword argument"):
+            gridfill(u_da, inplace=True)
+        with pytest.raises(TypeError, match="Mixed xarray.DataArray and NumPy"):
+            gridfill(
+                u_np, lat=lats, mask=xr.DataArray(np.isnan(u_np), dims=["lat", "lon"])
+            )
+
+    def test_gridfill_vector_numpy_and_xarray_dispatch(self):
+        from skyborn.gridfill import GridFillInfo, gridfill_vector
+        from skyborn.gridfill.xarray import gridfill_vector as xr_gridfill_vector
+
+        lats, u_np, v_np, u_da, v_da = self._sample_spherical_fields()
+
+        # NumPy path
+        u_f_np, v_f_np, info_np = gridfill_vector(
+            u_np, v_np, lat=lats, return_info=True
+        )
+        assert isinstance(u_f_np, np.ndarray)
+        assert isinstance(v_f_np, np.ndarray)
+        assert isinstance(info_np, GridFillInfo)
+
+        # Xarray path matches skyborn.gridfill.xarray.gridfill_vector
+        u_f_da, v_f_da, info_da = gridfill_vector(u_da, v_da, return_info=True)
+        u_exp, v_exp, _ = xr_gridfill_vector(u_da, v_da, return_info=True)
+        assert isinstance(u_f_da, xr.DataArray)
+        assert isinstance(v_f_da, xr.DataArray)
+        assert isinstance(info_da, GridFillInfo)
+        assert u_f_da.attrs == u_da.attrs
+        assert v_f_da.attrs == v_da.attrs
+        np.testing.assert_allclose(u_f_da.values, u_exp.values)
+        np.testing.assert_allclose(v_f_da.values, v_exp.values)
+
+        # Mixed inputs and unsupported kwargs raise clear TypeError
+        with pytest.raises(TypeError, match="Mixed xarray.DataArray and NumPy"):
+            gridfill_vector(u_da, v_np)
+        with pytest.raises(TypeError, match="Mixed xarray.DataArray and NumPy"):
+            gridfill_vector(u_np, v_da)
+        with pytest.raises(TypeError, match="unsupported keyword argument"):
+            gridfill_vector(u_np, v_np, lat=lats, x_dim="lon")
+        with pytest.raises(TypeError, match="unsupported keyword argument"):
+            gridfill_vector(u_da, v_da, layout="c")
+
+
+class TestPiLogDecompositionAutoDispatch:
+    """Verify skyborn.calc.GPI.pi_log_decomposition auto-dispatches xarray inputs."""
+
+    def test_profile_and_gridded_xarray_dispatch(self):
+        from skyborn.calc.GPI import pi_log_decomposition
+        from skyborn.calc.GPI.xarray import (
+            pi_log_decomposition as xr_pi_log_decomposition,
+        )
+
+        sst, psl, p_levels, temp, mixr = (
+            TestPotentialIntensityAutoDispatch._sample_profile()
+        )
+
+        # NumPy path returns dict
+        np_res = pi_log_decomposition(sst, psl, p_levels, temp, mixr)
+        assert isinstance(np_res, dict)
+        assert "lnpi" in np_res
+
+        # 1D profile DataArrays (both DataArray and scalar sst/psl)
+        p_da = xr.DataArray(p_levels, dims=["level"], coords={"level": p_levels})
+        t_da = xr.DataArray(temp, dims=["level"], coords={"level": p_levels})
+        q_da = xr.DataArray(mixr, dims=["level"], coords={"level": p_levels})
+        sst_da = xr.DataArray(sst)
+        psl_da = xr.DataArray(psl)
+
+        xr_res = pi_log_decomposition(sst_da, psl_da, p_da, t_da, q_da)
+        xr_expected = xr_pi_log_decomposition(sst_da, psl_da, p_da, t_da, q_da)
+        assert isinstance(xr_res, xr.Dataset)
+        for var in ("min_pressure", "pi", "t0", "otl", "lnpi", "lneff", "lndiseq"):
+            np.testing.assert_allclose(
+                xr_res[var].values, xr_expected[var].values, equal_nan=True
+            )
+
+        xr_scalar = pi_log_decomposition(sst, psl, p_da, t_da, q_da)
+        assert isinstance(xr_scalar, xr.Dataset)
+
+        # 3D gridded DataArrays preserve coordinates
+        lats = np.array([15.0, 20.0])
+        lons = np.array([120.0, 125.0, 130.0])
+        sst_3d = xr.DataArray(
+            np.full((2, 3), sst), dims=["lat", "lon"], coords={"lat": lats, "lon": lons}
+        )
+        psl_3d = xr.DataArray(
+            np.full((2, 3), psl), dims=["lat", "lon"], coords={"lat": lats, "lon": lons}
+        )
+        t_3d = xr.DataArray(
+            np.broadcast_to(temp[:, None, None], (len(p_levels), 2, 3)).copy(),
+            dims=["level", "lat", "lon"],
+            coords={"level": p_levels, "lat": lats, "lon": lons},
+        )
+        q_3d = xr.DataArray(
+            np.broadcast_to(mixr[:, None, None], (len(p_levels), 2, 3)).copy(),
+            dims=["level", "lat", "lon"],
+            coords={"level": p_levels, "lat": lats, "lon": lons},
+        )
+        ds_3d = pi_log_decomposition(sst_3d, psl_3d, p_da, t_3d, q_3d)
+        assert isinstance(ds_3d, xr.Dataset)
+        assert ds_3d["lnpi"].dims == ("lat", "lon")
+        np.testing.assert_array_equal(ds_3d.coords["lat"].values, lats)
+        np.testing.assert_array_equal(ds_3d.coords["lon"].values, lons)
+
+        # Mixed inputs raise TypeError
+        with pytest.raises(TypeError, match="Mixed xarray.DataArray and NumPy"):
+            pi_log_decomposition(sst, psl, p_levels, t_da, mixr)
+        with pytest.raises(TypeError, match="Mixed xarray.DataArray and NumPy"):
+            pi_log_decomposition(sst, psl_3d, p_da, t_3d, q_3d)
+
+
+class TestGeostrophicClassAndConvenienceAutoDispatch:
+    """Verify GeostrophicWind, geostrophic_uv, and geostrophic_speed xarray dispatch."""
+
+    @pytest.fixture(autouse=True)
+    def _real_geostrophic_backend(self, monkeypatch):
+        from importlib import import_module
+
+        real_backend = import_module("skybornbackend.calc.geostrophic.geostrophicwind")
+        monkeypatch.setitem(sys.modules, "geostrophicwind", real_backend)
+
+    def test_geostrophic_class_uv_and_speed_dispatch(self):
+        from skyborn.calc.geostrophic import (
+            GeostrophicWind,
+            geostrophic_speed,
+            geostrophic_uv,
+        )
+        from skyborn.calc.geostrophic.xarray import GeostrophicWind as XrGeostrophicWind
+
+        lat = np.linspace(20.0, 60.0, 9)
+        lon = np.linspace(0.0, 80.0, 11)
+        lon2d, lat2d = np.meshgrid(lon, lat)
+        z_np = 5500.0 - 15.0 * (lat2d - 40.0) + 5.0 * np.sin(np.radians(lon2d))
+        z_da = xr.DataArray(
+            z_np,
+            dims=["lat", "lon"],
+            coords={"lat": lat, "lon": lon},
+            attrs={"units": "m"},
+        )
+
+        # NumPy path
+        gw_np = GeostrophicWind(z_np, lon, lat, "yx")
+        assert isinstance(gw_np, GeostrophicWind)
+        assert not isinstance(gw_np, XrGeostrophicWind)
+        ug_np, vg_np = geostrophic_uv(z_np, lon, lat, "yx")
+        spd_np = geostrophic_speed(z_np, lon, lat, "yx")
+        assert isinstance(ug_np, np.ndarray)
+        assert isinstance(spd_np, np.ndarray)
+
+        # Xarray path without glon, glat, dim_order
+        gw_xr = GeostrophicWind(z_da)
+        assert isinstance(gw_xr, GeostrophicWind)
+        assert isinstance(gw_xr, XrGeostrophicWind)
+        ug_xr, vg_xr = gw_xr.uv_components()
+        spd_xr = gw_xr.speed()
+        assert isinstance(ug_xr, xr.DataArray)
+        assert isinstance(vg_xr, xr.DataArray)
+        assert isinstance(spd_xr, xr.DataArray)
+        assert ug_xr.dims == ("lat", "lon")
+        np.testing.assert_array_equal(ug_xr.coords["lat"].values, lat)
+        np.testing.assert_allclose(ug_xr.values, ug_np, rtol=1e-5, atol=1e-5)
+        np.testing.assert_allclose(vg_xr.values, vg_np, rtol=1e-5, atol=1e-5)
+        np.testing.assert_allclose(spd_xr.values, spd_np, rtol=1e-5, atol=1e-5)
+
+        ug_fn, vg_fn = geostrophic_uv(z_da)
+        spd_fn = geostrophic_speed(z_da)
+        assert isinstance(ug_fn, xr.DataArray)
+        assert isinstance(spd_fn, xr.DataArray)
+        np.testing.assert_allclose(ug_fn.values, ug_np, rtol=1e-5, atol=1e-5)
+        np.testing.assert_allclose(spd_fn.values, spd_np, rtol=1e-5, atol=1e-5)
+
+        # Positional missing_value / keep_attrs for xarray
+        gw_pos = GeostrophicWind(z_da, -9999.0, False)
+        assert isinstance(gw_pos, GeostrophicWind)
+        assert isinstance(gw_pos, XrGeostrophicWind)
+
+        # Error cases
+        with pytest.raises(TypeError, match="missing required arguments"):
+            geostrophic_uv(z_np)
+        with pytest.raises(TypeError, match="missing required arguments"):
+            geostrophic_speed(z_np)
+        with pytest.raises(TypeError, match="missing required arguments"):
+            GeostrophicWind(z_np)
+        with pytest.raises(TypeError, match="automatically"):
+            geostrophic_uv(z_da, lon, lat, "yx")
+        with pytest.raises(TypeError, match="Mixed xarray.DataArray and NumPy"):
+            geostrophic_uv(z_np, z_da.coords["lon"], lat, "yx")
+
+
+class TestVectorWindAutoDispatch:
+    """Verify skyborn.windspharm.VectorWind xarray auto-dispatch and arg order."""
+
+    @staticmethod
+    def _sample_s2n_winds():
+        # South-to-north regular latitude grid
+        lat = np.linspace(-90.0, 90.0, 13)
+        lon = np.linspace(0.0, 360.0, 24, endpoint=False)
+        lat_rad = np.deg2rad(lat)[:, None]
+        lon_rad = np.deg2rad(lon)[None, :]
+        u_s2n = 10.0 * np.cos(lat_rad) * np.cos(lon_rad)
+        v_s2n = 5.0 * np.cos(lat_rad) * np.sin(lon_rad)
+        u_da = xr.DataArray(
+            u_s2n,
+            dims=("lat", "lon"),
+            coords={"lat": lat, "lon": lon},
+            attrs={"units": "m s-1"},
+        )
+        v_da = xr.DataArray(
+            v_s2n,
+            dims=("lat", "lon"),
+            coords={"lat": lat, "lon": lon},
+            attrs={"units": "m s-1"},
+        )
+        return u_s2n[::-1].copy(), v_s2n[::-1].copy(), u_da, v_da
+
+    def test_vectorwind_numpy_and_s2n_xarray_dispatch(self):
+        from skyborn.windspharm import VectorWind
+        from skyborn.windspharm.standard import VectorWind as StdVectorWind
+        from skyborn.windspharm.xarray import VectorWind as XrVectorWind
+
+        u_n2s, v_n2s, u_da, v_da = self._sample_s2n_winds()
+
+        # NumPy path instantiates standard.VectorWind
+        vw_np = VectorWind(u_n2s, v_n2s, "regular")
+        assert type(vw_np) is StdVectorWind
+        assert isinstance(vw_np, VectorWind)
+        vrt_np = vw_np.vorticity()
+        assert isinstance(vrt_np, np.ndarray)
+
+        # Xarray path instantiates xarray.VectorWind, reorders S->N, keeps CF metadata
+        vw_xr = VectorWind(u_da, v_da)
+        assert type(vw_xr) is XrVectorWind
+        assert isinstance(vw_xr, VectorWind)
+        vrt_xr = vw_xr.vorticity()
+        assert isinstance(vrt_xr, xr.DataArray)
+        assert vrt_xr.dims == ("lat", "lon")
+        assert "units" in vrt_xr.attrs
+        assert "standard_name" in vrt_xr.attrs
+
+        # Compare with explicit skyborn.windspharm.xarray.VectorWind
+        vrt_ref = XrVectorWind(u_da, v_da).vorticity()
+        np.testing.assert_allclose(vrt_xr.values, vrt_ref.values)
+
+    def test_vectorwind_constructor_argument_order_and_mixed_inputs(self):
+        from skyborn.windspharm import VectorWind
+        from skyborn.windspharm.xarray import VectorWind as XrVectorWind
+
+        u_n2s, v_n2s, u_da, v_da = self._sample_s2n_winds()
+
+        # Standard positional order: (u, v, gridtype, rsphere, legfunc)
+        vw_std_pos = VectorWind(u_da, v_da, "regular", 6.3712e6, "computed")
+        assert isinstance(vw_std_pos, XrVectorWind)
+        assert vw_std_pos._api.gridtype == "regular"
+        assert vw_std_pos._api.legfunc == "computed"
+
+        # Xarray positional order: (u, v, rsphere, legfunc, gridtype)
+        vw_xr_pos = VectorWind(u_da, v_da, 6.3712e6, "computed", "regular")
+        assert isinstance(vw_xr_pos, XrVectorWind)
+        assert vw_xr_pos._api.gridtype == "regular"
+        assert vw_xr_pos._api.legfunc == "computed"
+
+        # Keyword arguments
+        vw_kw = VectorWind(u_da, v_da, gridtype="regular", legfunc="computed")
+        assert isinstance(vw_kw, XrVectorWind)
+
+        # Ambiguous/duplicate positional arguments raise TypeError
+        with pytest.raises(TypeError, match="Ambiguous or invalid positional argument"):
+            VectorWind(u_da, v_da, "computed")
+        with pytest.raises(TypeError, match="multiple values for argument 'rsphere'"):
+            VectorWind(u_da, v_da, 6.3712e6, rsphere=6.3712e6)
+        with pytest.raises(TypeError, match="expected numeric 'rsphere'"):
+            VectorWind(u_da, v_da, "regular", "computed")
+
+        # Mixed xarray and NumPy inputs raise TypeError
+        with pytest.raises(TypeError, match="Mixed xarray.DataArray and NumPy"):
+            VectorWind(u_da, v_n2s)
+        with pytest.raises(TypeError, match="Mixed xarray.DataArray and NumPy"):
+            VectorWind(u_n2s, v_da)

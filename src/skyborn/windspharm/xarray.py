@@ -1498,3 +1498,6 @@ def _find_longitude_coordinate(array: DataArray) -> tuple[Any, int]:
         )
 
     return _find_coord_and_dim(array, is_longitude, "longitude")
+
+
+standard.VectorWind.register(VectorWind)

@@ -1,17 +1,30 @@
-"""Lightweight type-detection helpers for xarray auto-dispatch.
+"""Lightweight type-detection and lazy dispatch helpers for xarray auto-dispatch.
 
-This module intentionally avoids importing ``xarray`` at import time so that
-importing ``skyborn`` or NumPy-only code paths does not pay the startup cost
-of loading ``xarray`` until a caller actually passes an ``xarray.DataArray``.
+This module intentionally avoids importing ``xarray`` or ``numpy`` at import time
+so that importing ``skyborn`` or NumPy-only code paths does not pay the startup
+cost of loading ``xarray`` until a caller actually passes an
+``xarray.DataArray``.
 """
 
 from __future__ import annotations
 
+import numbers
 import sys
+from collections.abc import Collection, Mapping
+from importlib import import_module
 from typing import TYPE_CHECKING, Any, TypeGuard
 
 if TYPE_CHECKING:
     from xarray import DataArray
+
+__all__ = [
+    "any_xarray_dataarray",
+    "is_real_scalar",
+    "is_xarray_dataarray",
+    "load_xarray_attr",
+    "reject_unsupported_kwargs",
+    "validate_all_xarray_dataarrays",
+]
 
 
 def is_xarray_dataarray(obj: Any) -> TypeGuard[DataArray]:
@@ -32,3 +45,73 @@ def any_xarray_dataarray(*objs: Any) -> bool:
     if dataarray_cls is None:
         return False
     return any(isinstance(obj, dataarray_cls) for obj in objs)
+
+
+def is_real_scalar(obj: Any) -> bool:
+    """Return ``True`` for non-boolean real scalars without importing NumPy."""
+    return isinstance(obj, numbers.Real) and not isinstance(obj, bool)
+
+
+def load_xarray_attr(package_name: str, attr_name: str) -> Any:
+    """Lazily import ``<package_name>.xarray`` and return ``attr_name``."""
+    module = import_module(f"{package_name}.xarray")
+    return getattr(module, attr_name)
+
+
+def validate_all_xarray_dataarrays(
+    func_name: str,
+    named_values: Mapping[str, Any],
+    *,
+    allow_scalar_names: Collection[str] = (),
+) -> None:
+    """Validate that all named inputs are ``xarray.DataArray`` objects.
+
+    Raises a descriptive ``TypeError`` when a caller mixes ``xarray.DataArray``
+    and NumPy/non-DataArray inputs.
+    """
+    allow_scalars = set(allow_scalar_names)
+    invalid_names: list[str] = []
+    for name, value in named_values.items():
+        if is_xarray_dataarray(value):
+            continue
+        if name in allow_scalars and is_real_scalar(value):
+            continue
+        invalid_names.append(name)
+
+    if not invalid_names:
+        return
+
+    joined = ", ".join(invalid_names)
+    if allow_scalars and all(name in allow_scalars for name in invalid_names):
+        raise TypeError(
+            f"Mixed xarray.DataArray and NumPy inputs are not supported in "
+            f"{func_name}(): pass {joined} as xarray.DataArray objects "
+            f"(or real scalars for 1D profiles), or pass all inputs as NumPy arrays."
+        )
+    raise TypeError(
+        f"Mixed xarray.DataArray and NumPy inputs are not supported in "
+        f"{func_name}(): pass {joined} as xarray.DataArray objects, "
+        f"or pass all inputs as NumPy arrays."
+    )
+
+
+def reject_unsupported_kwargs(
+    func_name: str,
+    kwargs: Mapping[str, Any],
+    disallowed: Collection[str],
+    *,
+    context: str,
+    hint: str | None = None,
+) -> None:
+    """Raise a clear ``TypeError`` if any disallowed keyword argument was passed."""
+    bad = [name for name in disallowed if name in kwargs]
+    if not bad:
+        return
+    formatted = ", ".join(repr(name) for name in sorted(bad))
+    message = (
+        f"{func_name}() got unsupported keyword argument(s) for {context}: "
+        f"{formatted}."
+    )
+    if hint:
+        message = f"{message} {hint}"
+    raise TypeError(message)

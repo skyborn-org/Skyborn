@@ -77,13 +77,111 @@ from __future__ import annotations
 
 import sys
 import types
-from typing import Any
-
-from . import xarray
-from .gridfill import fill
+from importlib import import_module
+from typing import TYPE_CHECKING, Any
 
 from skybornbackend.gridfill._gridfill import ReducedPlan, SphericalPlan
-from skybornspharm import GridFillInfo, GridFillPlan, gridfill, gridfill_vector
+from skybornspharm import (
+    GridFillInfo,
+    GridFillPlan,
+)
+from skybornspharm import gridfill as _spharm_gridfill
+from skybornspharm import gridfill_vector as _spharm_gridfill_vector
+
+from .._xarray_dispatch import (
+    any_xarray_dataarray,
+    is_xarray_dataarray,
+    load_xarray_attr,
+    reject_unsupported_kwargs,
+    validate_all_xarray_dataarrays,
+)
+from .gridfill import fill
+
+if TYPE_CHECKING:
+    from . import xarray as xarray
+
+_XARRAY_ONLY_KWARGS: frozenset[str] = frozenset({"x_dim", "y_dim", "keep_attrs"})
+_NUMPY_ONLY_KWARGS: frozenset[str] = frozenset({"pl", "layout", "inplace"})
+
+
+def gridfill(data: Any, **kwargs: Any) -> Any:
+    """Fill missing values in a global scalar field on the sphere.
+
+    Automatically dispatches ``xarray.DataArray`` inputs to
+    :func:`skyborn.gridfill.xarray.gridfill` (preserving coordinates,
+    dimension order, and attributes) and routes NumPy array inputs to
+    :func:`skybornspharm.gridfill`.
+    """
+    if is_xarray_dataarray(data):
+        reject_unsupported_kwargs(
+            "gridfill",
+            kwargs,
+            _NUMPY_ONLY_KWARGS,
+            context="xarray.DataArray inputs",
+            hint=(
+                "Use NumPy arrays for low-level layout, reduced-grid pl, "
+                "or inplace options."
+            ),
+        )
+        xr_gridfill = load_xarray_attr("skyborn.gridfill", "gridfill")
+        return xr_gridfill(data, **kwargs)
+
+    if any_xarray_dataarray(kwargs.get("mask")):
+        raise TypeError(
+            "Mixed xarray.DataArray and NumPy inputs are not supported in "
+            "gridfill(): pass data as an xarray.DataArray or pass mask as a "
+            "NumPy array."
+        )
+    reject_unsupported_kwargs(
+        "gridfill",
+        kwargs,
+        _XARRAY_ONLY_KWARGS,
+        context="NumPy array inputs",
+        hint="Pass an xarray.DataArray to use x_dim, y_dim, or keep_attrs.",
+    )
+    return _spharm_gridfill(data, **kwargs)
+
+
+def gridfill_vector(u: Any, v: Any, **kwargs: Any) -> Any:
+    """Fill missing values in paired vector wind fields ``(u, v)`` on the sphere.
+
+    Automatically dispatches ``xarray.DataArray`` inputs to
+    :func:`skyborn.gridfill.xarray.gridfill_vector` (preserving coordinates,
+    dimension order, and attributes) and routes NumPy array inputs to
+    :func:`skybornspharm.gridfill_vector`.
+    """
+    if any_xarray_dataarray(u, v):
+        validate_all_xarray_dataarrays("gridfill_vector", {"u": u, "v": v})
+        reject_unsupported_kwargs(
+            "gridfill_vector",
+            kwargs,
+            _NUMPY_ONLY_KWARGS,
+            context="xarray.DataArray inputs",
+            hint=(
+                "Use NumPy arrays for low-level layout, reduced-grid pl, "
+                "or inplace options."
+            ),
+        )
+        xr_gridfill_vector = load_xarray_attr("skyborn.gridfill", "gridfill_vector")
+        return xr_gridfill_vector(u, v, **kwargs)
+
+    if any_xarray_dataarray(
+        kwargs.get("mask"), kwargs.get("mask_u"), kwargs.get("mask_v")
+    ):
+        raise TypeError(
+            "Mixed xarray.DataArray and NumPy inputs are not supported in "
+            "gridfill_vector(): pass u and v as xarray.DataArray objects or pass "
+            "masks as NumPy arrays."
+        )
+    reject_unsupported_kwargs(
+        "gridfill_vector",
+        kwargs,
+        _XARRAY_ONLY_KWARGS,
+        context="NumPy array inputs",
+        hint="Pass xarray.DataArray inputs to use x_dim, y_dim, or keep_attrs.",
+    )
+    return _spharm_gridfill_vector(u, v, **kwargs)
+
 
 __all__ = [
     "fill",
@@ -97,6 +195,20 @@ __all__ = [
 ]
 
 _GUARDED_EXPORTS: frozenset[str] = frozenset({"gridfill"})
+
+
+def __getattr__(name: str) -> Any:
+    """Resolve optional submodules lazily on first access."""
+    if name == "xarray":
+        module = import_module(f"{__name__}.xarray")
+        globals()[name] = module
+        return module
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__() -> list[str]:
+    """Include lazy submodule exports in interactive introspection."""
+    return sorted(set(globals()) | set(__all__))
 
 
 class _SkybornGridfillModule(types.ModuleType):

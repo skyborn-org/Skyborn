@@ -482,3 +482,8 @@ class GeostrophicWind:
         }
 
         return attach_pint_units(speed, "m / s") if was_pint else speed
+
+
+from .core import GeostrophicWind as _CoreGeostrophicWind  # noqa: E402
+
+_CoreGeostrophicWind.register(GeostrophicWind)

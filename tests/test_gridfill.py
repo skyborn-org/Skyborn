@@ -1330,16 +1330,16 @@ class TestGridfillUnifiedFacade:
         assert expected.issubset(set(gf.__all__))
 
         assert facade_fill is gridfill_module.fill
-        assert gridfill is skybornspharm.gridfill
-        assert gridfill_vector is skybornspharm.gridfill_vector
+        assert callable(gridfill)
+        assert callable(gridfill_vector)
         assert GridFillPlan is skybornspharm.GridFillPlan
         assert GridFillInfo is skybornspharm.GridFillInfo
         assert SphericalPlan is backend_gf.SphericalPlan
         assert ReducedPlan is backend_gf.ReducedPlan
 
         # Backward-compatible skyborn.spharm re-exports remain intact.
-        assert sp.gridfill is gridfill
-        assert sp.gridfill_vector is gridfill_vector
+        assert sp.gridfill is skybornspharm.gridfill
+        assert sp.gridfill_vector is skybornspharm.gridfill_vector
         assert sp.GridFillPlan is GridFillPlan
         assert sp.GridFillInfo is GridFillInfo
 
