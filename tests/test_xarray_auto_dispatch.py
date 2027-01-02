@@ -201,6 +201,13 @@ class TestGridfillAutoDispatch:
 class TestGeostrophicAutoDispatchAndExport:
     """Verify geostrophic_wind auto-dispatch and geostrophic.xarray submodule export."""
 
+    @pytest.fixture(autouse=True)
+    def _real_geostrophic_backend(self, monkeypatch):
+        from importlib import import_module
+
+        real_backend = import_module("skybornbackend.calc.geostrophic.geostrophicwind")
+        monkeypatch.setitem(sys.modules, "geostrophicwind", real_backend)
+
     def test_geostrophic_xarray_submodule_exported(self):
         import skyborn.calc.geostrophic as geo
 
