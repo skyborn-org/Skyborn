@@ -20,6 +20,8 @@ from .core import tropopause_height as tropopause_height
 register_module_alias(
     "skyborn.calc.troposphere.tropopause_height",
     "skybornbackend.calc.troposphere.tropopause_height",
+    distribution="skyborn-backend",
+    install_hint="pip install skyborn-backend",
 )
 
 __all__ = ["trop_wmo", "trop_wmo_profile"]
