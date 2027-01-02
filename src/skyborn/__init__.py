@@ -18,6 +18,9 @@ __version__ = "0.5.4"
 _SUBMODULE_EXPORTS = {
     "ROF",
     "calc",
+    "causality",
+    "cdo",
+    "gradients",
     "gridfill",
     "interp",
     "plot",

@@ -25,6 +25,7 @@ _SUBMODULE_EXPORTS = {
     "cape",
     "causality",
     "dcape",
+    "filter",
     "geostrophic",
     "growth_rate",
     "mann_kendall",

@@ -7,7 +7,7 @@ import sys
 import types
 from typing import TYPE_CHECKING, Any
 
-from .._package_alias import register_subpackage_alias
+from .._package_alias import import_companion_module, register_subpackage_alias
 
 if TYPE_CHECKING:
     from skybornplot import (
@@ -39,9 +39,19 @@ if TYPE_CHECKING:
         streamline,
     )
 
-register_subpackage_alias("skyborn.plot", "skybornplot")
+register_subpackage_alias(
+    "skyborn.plot",
+    "skybornplot",
+    distribution="skyborn-plot",
+    install_hint="pip install skyborn-plot",
+)
 
-import skybornplot as _skybornplot
+_skybornplot = import_companion_module(
+    "skybornplot",
+    alias_name="skyborn.plot",
+    distribution="skyborn-plot",
+    install_hint="pip install skyborn-plot",
+)
 
 __all__: list[str] = list(_skybornplot.__all__)
 
