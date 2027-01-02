@@ -14,6 +14,8 @@ from typing import Any
 import numpy as np
 import xarray as xr
 
+from skyborn._optional import import_optional_dependency
+
 STANDARD_GRAVITY: float = 9.80665  # m s^-2
 
 _UNITS_REGISTRY: Any = None
@@ -179,9 +181,12 @@ def get_unit_registry() -> Any:
     """Lazily import and return MetPy's Pint UnitRegistry."""
     global _UNITS_REGISTRY
     if _UNITS_REGISTRY is None:
-        from metpy.units import units
-
-        _UNITS_REGISTRY = units
+        metpy_units = import_optional_dependency(
+            "metpy.units",
+            extra="meteo",
+            feature="unit conversion",
+        )
+        _UNITS_REGISTRY = getattr(metpy_units, "units")
     return _UNITS_REGISTRY
 
 
@@ -445,6 +450,14 @@ def normalize_input(
                 source_unit_str=None,
             )
         unit_str = str(raw_unit_attr).strip()
+        if normalize_unit_string(unit_str) == normalize_unit_string(canonical_unit):
+            return NormalizedInput(
+                value=value,
+                was_pint=False,
+                was_converted=False,
+                original_units=None,
+                source_unit_str=unit_str,
+            )
         src_unit = parse_cf_unit(unit_str, name=name)
         tgt_unit = parse_cf_unit(canonical_unit, name=name)
         converted, was_converted = _convert_numeric_array(
@@ -530,6 +543,8 @@ def convert_level_to_coord_units(
         return level_value
 
     unit_str = str(raw_unit_attr).strip()
+    if normalize_unit_string(unit_str) == normalize_unit_string(level_unit):
+        return level_value
     ureg = get_unit_registry()
     coord_unit = parse_cf_unit(unit_str, name=name)
     src_unit = parse_cf_unit(level_unit, name=name)

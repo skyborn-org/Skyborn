@@ -13,6 +13,7 @@ from __future__ import annotations
 import numpy as np
 import xarray as xr
 
+from skyborn._optional import import_optional_dependency
 from skyborn._units import (
     attach_pint_units,
     convert_level_to_coord_units,
@@ -52,9 +53,11 @@ def _drop_scalar_coord(da: xr.DataArray, coord_name: str) -> xr.DataArray:
 
 def _get_metpy_calc():
     """Lazy import of metpy.calc to avoid loading MetPy at module import time."""
-    import metpy.calc as mpcalc
-
-    return mpcalc
+    return import_optional_dependency(
+        "metpy.calc",
+        extra="meteo",
+        feature="absolute_vorticity_850",
+    )
 
 
 def _with_default_units(da: xr.DataArray, units: str) -> xr.DataArray:

@@ -56,7 +56,6 @@ from typing import TYPE_CHECKING, Any
 
 # Import high-level Python core interface (user-facing API)
 from ..._package_alias import register_module_alias
-from . import xarray as xarray
 from .core import GeostrophicWind, geostrophic_speed, geostrophic_uv, geostrophic_wind
 
 if TYPE_CHECKING:

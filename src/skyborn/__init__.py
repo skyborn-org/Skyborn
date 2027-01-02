@@ -118,6 +118,7 @@ if TYPE_CHECKING:
         kendall_correlation as kendall_correlation,
         linear_regression as linear_regression,
         pearson_correlation as pearson_correlation,
+        spatial_correlation as spatial_correlation,
         spearman_correlation as spearman_correlation,
     )
     from skyborn.calc.causality import (
