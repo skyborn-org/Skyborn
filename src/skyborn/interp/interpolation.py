@@ -67,6 +67,7 @@ from skybornbackend.interp.fortran.vinth2p_kernels import (
     dvinth2p_nodes_pa_into as _dvinth2p_nodes_pa_into,
 )
 
+from skyborn._dask import any_dask_backed, apply_dask_ufunc, is_dask_backed
 from skyborn._units import (
     attach_pint_units,
     is_pint_backed,
@@ -316,6 +317,74 @@ def _interp_to_isentropic_fortran_corder(
     )
 
 
+def _interp_to_isentropic_dask(
+    data: xr.DataArray,
+    temperature: xr.DataArray,
+    pressure: xr.DataArray,
+    theta_levels: np.ndarray,
+    *,
+    lev_dim: str,
+    p0: float,
+    kappa: float,
+    spvl: float,
+    extrapolate: bool,
+) -> xr.DataArray:
+    """Run lazy Dask isentropic interpolation through the compiled Fortran backend."""
+
+    if _dinterp_to_isentropic_corder_into is None:
+        raise RuntimeError("isentropic interpolation backend is not available")
+
+    interp_axis = data.dims.index(lev_dim)
+    out_dtype = _compiled_interp_output_dtype(data)
+    theta_vec = _compiled_float64_vector(theta_levels)
+    ntheta = theta_vec.size
+
+    def _isentropic_block(data_block, temp_block, pres_block):
+        lead_shape = data_block.shape[:-1]
+        nlev = data_block.shape[-1]
+        nouter = math.prod(lead_shape)
+        output_values = _compiled_float64_output((*lead_shape, ntheta), order="C")
+        _dinterp_to_isentropic_corder_into(
+            _compiled_float64_flat_with_missing(data_block, spvl),
+            _compiled_float64_flat_with_missing(temp_block, spvl),
+            _compiled_float64_flat_with_missing(pres_block, spvl),
+            theta_vec,
+            output_values.reshape(-1),
+            float(p0),
+            float(kappa),
+            float(spvl),
+            int(bool(extrapolate)),
+            nouter,
+            nlev,
+            1,
+        )
+        spvl_mask = output_values == spvl
+        if spvl_mask.any():
+            output_values[spvl_mask] = np.nan
+        return _restore_compiled_interp_output_dtype(output_values, data)
+
+    out_core_dim = "__theta_out__"
+    result = apply_dask_ufunc(
+        _isentropic_block,
+        data,
+        temperature,
+        pressure,
+        input_core_dims=[[lev_dim], [lev_dim], [lev_dim]],
+        output_core_dims=[[out_core_dim]],
+        output_dtypes=[out_dtype],
+        output_sizes={out_core_dim: ntheta},
+        function_name="interp_to_isentropic",
+    )
+    result = result.rename({out_core_dim: "theta"})
+    target_dims = tuple(
+        dim if idx != interp_axis else "theta" for idx, dim in enumerate(data.dims)
+    )
+    result = result.transpose(*target_dims)
+    result.name = data.name
+    result.attrs = data.attrs.copy()
+    return result
+
+
 def _interp_to_isentropic(
     data: xr.DataArray,
     temperature: xr.DataArray,
@@ -329,6 +398,19 @@ def _interp_to_isentropic(
     extrapolate: bool,
 ) -> xr.DataArray:
     """Interpolate to isentropic levels through the compiled Fortran backend."""
+
+    if any_dask_backed(data, temperature, pressure):
+        return _interp_to_isentropic_dask(
+            data,
+            temperature,
+            pressure,
+            theta_levels,
+            lev_dim=lev_dim,
+            p0=p0,
+            kappa=kappa,
+            spvl=spvl,
+            extrapolate=extrapolate,
+        )
 
     return _interp_to_isentropic_fortran_corder(
         data,
@@ -548,6 +630,97 @@ def interp_pressure_1d(
     else:
         raise ValueError("`method` must be either 'linear' or 'log'")
 
+    if any_dask_backed(data, source_pressure, target_pressure):
+        if (
+            np.ndim(data) != 1
+            or np.ndim(source_pressure) != 1
+            or np.ndim(target_pressure) != 1
+        ):
+            raise ValueError(
+                "`data`, `source_pressure`, and `target_pressure` must each be "
+                "one-dimensional"
+            )
+        if np.shape(data) != np.shape(source_pressure):
+            raise ValueError(
+                "`data` and `source_pressure` must have the same length for "
+                "pressure interpolation"
+            )
+
+        data_da = (
+            data
+            if isinstance(data, xr.DataArray)
+            else xr.DataArray(data, dims=("__p1d_data__",))
+        )
+        src_da = (
+            source_pressure
+            if isinstance(source_pressure, xr.DataArray)
+            else xr.DataArray(source_pressure, dims=("__p1d_src__",))
+        )
+        tgt_da = (
+            target_pressure
+            if isinstance(target_pressure, xr.DataArray)
+            else xr.DataArray(target_pressure, dims=("__p1d_tgt__",))
+        )
+        data_dim = data_da.dims[0]
+        src_dim = src_da.dims[0]
+        tgt_dim = tgt_da.dims[0]
+        out_core_dim = "__p1d_out__"
+        target_size = tgt_da.shape[0]
+
+        def _interp_pressure_1d_block(data_block, src_block, tgt_block):
+            return interp_pressure_1d(
+                np.asarray(data_block, dtype=np.float64),
+                np.asarray(src_block, dtype=np.float64),
+                np.asarray(tgt_block, dtype=np.float64),
+                method=normalized_method,
+                extrapolate=extrapolate,
+                missing_value=missing_value,
+            )
+
+        out = apply_dask_ufunc(
+            _interp_pressure_1d_block,
+            data_da,
+            src_da,
+            tgt_da,
+            input_core_dims=[[data_dim], [src_dim], [tgt_dim]],
+            output_core_dims=[[out_core_dim]],
+            output_dtypes=[np.float64],
+            output_sizes={out_core_dim: target_size},
+            function_name="interp_pressure_1d",
+        )
+        if isinstance(target_pressure, xr.DataArray):
+            output_dim = target_pressure.dims[0]
+        elif isinstance(data, xr.DataArray):
+            output_dim = data.dims[0]
+        else:
+            output_dim = "plev"
+
+        out = out.rename({out_core_dim: output_dim})
+        if isinstance(target_pressure, xr.DataArray):
+            if not is_dask_backed(target_pressure):
+                output_coord = xr.DataArray(
+                    np.asarray(target_pressure.data),
+                    dims=(output_dim,),
+                    attrs=target_pressure.attrs.copy(),
+                )
+                out = out.assign_coords({output_dim: output_coord})
+            elif output_dim in target_pressure.coords:
+                out = out.assign_coords(
+                    {output_dim: target_pressure.coords[output_dim]}
+                )
+        else:
+            out = out.assign_coords(
+                {
+                    output_dim: xr.DataArray(
+                        np.asarray(target_pressure), dims=(output_dim,)
+                    )
+                }
+            )
+        if isinstance(data, xr.DataArray):
+            out.name = data.name
+            out.attrs = data.attrs.copy()
+        return out
+
     data_array = np.asarray(
         data.data if isinstance(data, xr.DataArray) else data,
         dtype=np.float64,
@@ -755,15 +928,45 @@ def pressure_at_hybrid_levels(
     hya, hyb = _rename_colliding_coeff_dim(psfc, hya, hyb)
     lev_name = hya.dims[0]
     lev_coord = _dimension_coord_or_default(hya, lev_name)
-    output_columns = _pressure_at_hybrid_levels_flat(psfc.data, hya.data, hyb.data, p0)
-    output_values = output_columns.reshape((hya.shape[0],) + psfc.shape, order="C")
-    coords = {name: coord for name, coord in psfc.coords.items()}
-    coords[lev_name] = lev_coord
-    pressure = xr.DataArray(
-        output_values,
-        dims=(lev_name, *psfc.dims),
-        coords=coords,
-    )
+    if any_dask_backed(psfc, hya, hyb):
+
+        def _pressure_hybrid_block(psfc_block, hya_block, hyb_block):
+            output_columns = _pressure_at_hybrid_levels_flat(
+                psfc_block, hya_block, hyb_block, p0
+            )
+            return output_columns.T.reshape(psfc_block.shape + (hya_block.shape[0],))
+
+        pressure = apply_dask_ufunc(
+            _pressure_hybrid_block,
+            psfc,
+            hya,
+            hyb,
+            input_core_dims=[[], [lev_name], [lev_name]],
+            output_core_dims=[[lev_name]],
+            output_dtypes=[np.float64],
+            output_sizes={lev_name: hya.shape[0]},
+            function_name="pressure_at_hybrid_levels",
+        )
+        pressure = pressure.transpose(lev_name, *psfc.dims)
+        extra_coords = {
+            name: coord
+            for name, coord in psfc.coords.items()
+            if name not in pressure.coords
+        }
+        if extra_coords:
+            pressure = pressure.assign_coords(extra_coords)
+    else:
+        output_columns = _pressure_at_hybrid_levels_flat(
+            psfc.data, hya.data, hyb.data, p0
+        )
+        output_values = output_columns.reshape((hya.shape[0],) + psfc.shape, order="C")
+        coords = {name: coord for name, coord in psfc.coords.items()}
+        coords[lev_name] = lev_coord
+        pressure = xr.DataArray(
+            output_values,
+            dims=(lev_name, *psfc.dims),
+            coords=coords,
+        )
     if any_pint or "units" in psfc.attrs:
         pressure.attrs["units"] = "Pa"
     result = _finalize_hybrid_level_output(
@@ -880,8 +1083,10 @@ def delta_pressure_hybrid(
         hya = xr.DataArray(hya, dims=("lev",))
         hyb = xr.DataArray(hyb, dims=("lev",))
     else:
-        hya = _with_dataarray_metadata(hya, np.asarray(hya.data))
-        hyb = _with_dataarray_metadata(hyb, np.asarray(hyb.data))
+        if not is_dask_backed(hya):
+            hya = _with_dataarray_metadata(hya, np.asarray(hya.data))
+        if not is_dask_backed(hyb):
+            hyb = _with_dataarray_metadata(hyb, np.asarray(hyb.data))
         if hya.dims != hyb.dims:
             warnings.warn(
                 "hya and hyb have different dimension names, attempting rename",
@@ -893,15 +1098,44 @@ def delta_pressure_hybrid(
 
     lev_name = hya.dims[0]
     lev_coord = _dimension_coord_or_default(hya, lev_name, size=hya.shape[0] - 1)
-    output_columns = _delta_pressure_hybrid_flat(ps.data, hya.data, hyb.data, p0)
-    output_values = output_columns.reshape((hya.shape[0] - 1,) + ps.shape, order="C")
-    coords = {name: coord for name, coord in ps.coords.items()}
-    coords[lev_name] = lev_coord
-    dph = xr.DataArray(
-        output_values,
-        dims=(lev_name, *ps.dims),
-        coords=coords,
-    )
+    if any_dask_backed(ps, hya, hyb):
+
+        def _delta_pressure_block(ps_block, hya_block, hyb_block):
+            output_columns = _delta_pressure_hybrid_flat(
+                ps_block, hya_block, hyb_block, p0
+            )
+            return output_columns.T.reshape(ps_block.shape + (hya_block.shape[0] - 1,))
+
+        out_core_dim = "__dph_lev__"
+        dph = apply_dask_ufunc(
+            _delta_pressure_block,
+            ps,
+            hya,
+            hyb,
+            input_core_dims=[[], [lev_name], [lev_name]],
+            output_core_dims=[[out_core_dim]],
+            output_dtypes=[np.float64],
+            output_sizes={out_core_dim: hya.shape[0] - 1},
+            function_name="delta_pressure_hybrid",
+        )
+        dph = dph.rename({out_core_dim: lev_name}).transpose(lev_name, *ps.dims)
+        extra_coords = {
+            name: coord for name, coord in ps.coords.items() if name not in dph.coords
+        }
+        if extra_coords:
+            dph = dph.assign_coords(extra_coords)
+    else:
+        output_columns = _delta_pressure_hybrid_flat(ps.data, hya.data, hyb.data, p0)
+        output_values = output_columns.reshape(
+            (hya.shape[0] - 1,) + ps.shape, order="C"
+        )
+        coords = {name: coord for name, coord in ps.coords.items()}
+        coords[lev_name] = lev_coord
+        dph = xr.DataArray(
+            output_values,
+            dims=(lev_name, *ps.dims),
+            coords=coords,
+        )
     dph.name = "dph"
     dph.attrs = {
         "long_name": "pressure layer thickness",
@@ -1084,19 +1318,113 @@ def geopotential_height_at_hybrid_levels(
     ):
         raise ValueError("`q` must have the same dims and shape as `temperature`")
 
-    result = _geopotential_height_hybrid_corder(
-        temperature=temperature,
-        q=q,
-        ps=ps,
-        phis=phis,
-        hyai=hyai,
-        hybi=hybi,
-        hyam=hyam,
-        p0=float(p0),
+    if any_dask_backed(temperature, q, ps, phis, hyai, hybi, hyam, hybm):
+        result = _geopotential_height_hybrid_dask(
+            temperature=temperature,
+            q=q,
+            ps=ps,
+            phis=phis,
+            hyai=hyai,
+            hybi=hybi,
+            hyam=hyam,
+            p0=float(p0),
+            lev_dim=lev_dim,
+            output_dims=output_dims,
+        )
+    else:
+        result = _geopotential_height_hybrid_corder(
+            temperature=temperature,
+            q=q,
+            ps=ps,
+            phis=phis,
+            hyai=hyai,
+            hybi=hybi,
+            hyam=hyam,
+            p0=float(p0),
+            lev_dim=lev_dim,
+            output_dims=output_dims,
+        )
+    return attach_pint_units(result, "m") if any_pint else result
+
+
+def _geopotential_height_hybrid_dask(
+    temperature: xr.DataArray,
+    q: xr.DataArray,
+    ps: xr.DataArray,
+    phis: xr.DataArray,
+    hyai: xr.DataArray,
+    hybi: xr.DataArray,
+    hyam: xr.DataArray,
+    p0: float,
+    lev_dim: str,
+    output_dims,
+) -> xr.DataArray:
+    """Run lazy Dask geopotential-height calculation through the compiled backend."""
+
+    hyai_dim = hyai.dims[0]
+    out_dtype = _compiled_interp_output_dtype(temperature)
+    nlev_total = temperature.sizes[lev_dim]
+
+    def _geopotential_block(
+        temp_block, q_block, ps_block, phis_block, hyai_block, hybi_block
+    ):
+        lead_shape = temp_block.shape[:-1]
+        nlev = temp_block.shape[-1]
+        nouter = math.prod(lead_shape)
+        temp_flat = _compiled_float64_flat(temp_block)
+        q_flat = _compiled_float64_flat(q_block)
+        ps_flat = _compiled_float64_flat(np.broadcast_to(ps_block, lead_shape))
+        phis_flat = _compiled_float64_flat(np.broadcast_to(phis_block, lead_shape))
+        hyai_vec = _compiled_float64_vector(hyai_block)
+        hybi_vec = _compiled_float64_vector(hybi_block)
+        output_values = _compiled_float64_output(temp_block.shape, order="C")
+        _dgeopotential_height_hybrid_corder_pa_into(
+            temp_flat,
+            q_flat,
+            output_values.reshape(-1),
+            ps_flat,
+            phis_flat,
+            hyai_vec,
+            hybi_vec,
+            float(p0),
+            nouter=nouter,
+            nlev=nlev,
+            ninner=1,
+        )
+        return _restore_compiled_interp_output_dtype(output_values, temperature)
+
+    z3 = apply_dask_ufunc(
+        _geopotential_block,
+        temperature,
+        q,
+        ps,
+        phis,
+        hyai,
+        hybi,
+        input_core_dims=[[lev_dim], [lev_dim], [], [], [hyai_dim], [hyai_dim]],
+        output_core_dims=[[lev_dim]],
+        output_dtypes=[out_dtype],
+        output_sizes={lev_dim: nlev_total},
+        function_name="geopotential_height_at_hybrid_levels",
+    )
+    z3 = z3.transpose(*temperature.dims)
+    base_template = temperature.isel({lev_dim: 0}, drop=True)
+    extra_coords = {k: v for k, v in base_template.coords.items() if k not in z3.coords}
+    if extra_coords:
+        z3 = z3.assign_coords(extra_coords)
+    lev_coord = _dimension_coord_or_default(hyam, hyam.dims[0], output_dim=lev_dim)
+    z3.name = "z3"
+    z3.attrs = {
+        "long_name": "geopotential height on hybrid model levels",
+        "units": "m",
+    }
+    return _finalize_hybrid_level_output(
+        z3,
+        lev_name=lev_dim,
+        lev_coord=lev_coord,
         lev_dim=lev_dim,
         output_dims=output_dims,
     )
-    return attach_pint_units(result, "m") if any_pint else result
 
 
 def _geopotential_height_hybrid_corder(
@@ -1323,10 +1651,7 @@ def _sigma_from_hybrid(psfc, hya, hyb, p0=100000.0):
 def _is_dask_backed(array):
     """Return True when an xarray object is backed by a dask array."""
 
-    return (
-        isinstance(array, xr.DataArray)
-        and getattr(array.data, "chunks", None) is not None
-    )
+    return is_dask_backed(array)
 
 
 def _is_pint_backed(array):
@@ -1356,19 +1681,22 @@ def _require_compiled_interp(function_name: str, *handles) -> None:
 
 
 def _reject_lazy_or_unit_backed_inputs(function_name: str, *arrays) -> None:
-    """Reject lazy Dask arrays for compiled-only interpolation APIs.
+    """Validate inputs for compiled interpolation APIs.
 
-    Pint/MetPy unit-backed arrays are accepted and normalized prior to
-    compiled `skyborn-backend` execution.
+    Both lazy Dask-backed ``xarray.DataArray`` inputs and eager Pint/MetPy
+    unit-backed inputs are supported. Combined Pint-wrapped Dask arrays remain
+    unsupported and raise :class:`NotImplementedError`.
     """
 
-    active_arrays = [array for array in arrays if array is not None]
-
-    if any(_is_dask_backed(array) for array in active_arrays):
-        raise NotImplementedError(
-            f"{function_name} no longer provides a Dask fallback path. "
-            "Use eager NumPy/xarray inputs backed by the compiled `skyborn-backend` kernels."
-        )
+    for array in arrays:
+        if array is None:
+            continue
+        if is_pint_backed(array):
+            raw = array.data if isinstance(array, xr.DataArray) else array
+            if is_dask_backed(getattr(raw, "magnitude", None)):
+                raise NotImplementedError(
+                    f"{function_name} does not support combined Pint-wrapped Dask arrays."
+                )
 
 
 def _align_hybrid_level_dimension(hyam, hybm, lev_dim):
@@ -1781,6 +2109,210 @@ def _interp_hybrid_to_pressure_corder(
     )
 
 
+def _interp_hybrid_to_pressure_dask(
+    data: xr.DataArray,
+    ps: xr.DataArray,
+    hyam: xr.DataArray,
+    hybm: xr.DataArray,
+    p0: float,
+    new_levels: np.ndarray,
+    lev_dim: str,
+    method: str,
+    extrapolate: bool,
+    variable: str,
+    t_bot: xr.DataArray | None,
+    phi_sfc: xr.DataArray | None,
+) -> xr.DataArray:
+    """Run lazy Dask hybrid-to-pressure interpolation through compiled vinth2p kernels."""
+
+    interp_axis = data.dims.index(lev_dim)
+    out_dtype = _compiled_interp_output_dtype(data)
+    intyp = _vinth2p_intyp(method)
+    varflg = _vinth2p_varflg(variable) if extrapolate else 0
+    new_level_values = _compiled_float64_vector(new_levels)
+    nlevo = new_level_values.size
+    use_extrap_fields = extrapolate and varflg != 0
+
+    def _vinth2p_block(
+        data_block,
+        ps_block,
+        hyam_block,
+        hybm_block,
+        t_bot_block=None,
+        phi_sfc_block=None,
+    ):
+        lead_shape = data_block.shape[:-1]
+        nlevi = data_block.shape[-1]
+        nouter = math.prod(lead_shape)
+        hyam_vec = _compiled_float64_vector(hyam_block)
+        hybm_vec = _compiled_float64_vector(hybm_block)
+        ps_flat = _compiled_float64_flat(np.broadcast_to(ps_block, lead_shape))
+        ps_finite = np.isfinite(ps_flat)
+        all_ps_finite = bool(ps_finite.all())
+
+        if (
+            all_ps_finite
+            and _dvinth2p_nodes_corder_pa_into is not None
+            and (not extrapolate or _dvinth2p_ecmwf_nodes_corder_pa_into is not None)
+        ):
+            raw_data_flat = _compiled_float64_flat(data_block)
+            output_values = _compiled_float64_output((*lead_shape, nlevo), order="C")
+            if extrapolate:
+                if varflg == 0:
+                    tbot_flat = np.zeros(nouter, dtype=np.float64)
+                    phi_flat = np.zeros(nouter, dtype=np.float64)
+                else:
+                    tbot_flat = _compiled_float64_flat(
+                        np.broadcast_to(t_bot_block, lead_shape)
+                    )
+                    phi_flat = _compiled_float64_flat(
+                        np.broadcast_to(phi_sfc_block, lead_shape)
+                    )
+                _dvinth2p_ecmwf_nodes_corder_pa_into(
+                    raw_data_flat,
+                    output_values.reshape(-1),
+                    hyam_vec,
+                    hybm_vec,
+                    float(p0),
+                    new_level_values,
+                    intyp,
+                    ps_flat,
+                    _SPVL,
+                    1,
+                    nouter,
+                    1,
+                    varflg,
+                    tbot_flat,
+                    phi_flat,
+                )
+            else:
+                _dvinth2p_nodes_corder_pa_into(
+                    raw_data_flat,
+                    output_values.reshape(-1),
+                    hyam_vec,
+                    hybm_vec,
+                    float(p0),
+                    new_level_values,
+                    intyp,
+                    ps_flat,
+                    _SPVL,
+                    0,
+                    nouter,
+                    1,
+                )
+        else:
+            if not all_ps_finite:
+                ps_flat = np.where(ps_finite, ps_flat, _SPVL)
+            data_columns = _compiled_float64_columns(
+                data_block, ncol=nouter, nlev=nlevi
+            )
+            output_columns = _compiled_float64_output((nlevo, nouter), order="F")
+            if extrapolate:
+                if varflg == 0:
+                    tbot_flat = np.zeros(nouter, dtype=np.float64)
+                    phi_flat = np.zeros(nouter, dtype=np.float64)
+                else:
+                    tbot_flat = _compiled_float64_flat(
+                        np.broadcast_to(t_bot_block, lead_shape)
+                    )
+                    phi_flat = _compiled_float64_flat(
+                        np.broadcast_to(phi_sfc_block, lead_shape)
+                    )
+                if _dvinth2p_ecmwf_nodes_pa_into is not None:
+                    _dvinth2p_ecmwf_nodes_pa_into(
+                        data_columns,
+                        output_columns,
+                        hyam_vec,
+                        hybm_vec,
+                        float(p0),
+                        new_level_values,
+                        intyp,
+                        ps_flat,
+                        _SPVL,
+                        1,
+                        varflg,
+                        tbot_flat,
+                        phi_flat,
+                    )
+                else:
+                    output_columns = _dvinth2p_ecmwf_nodes_pa(
+                        data_columns,
+                        hyam_vec,
+                        hybm_vec,
+                        float(p0),
+                        new_level_values,
+                        intyp,
+                        ps_flat,
+                        _SPVL,
+                        1,
+                        varflg,
+                        tbot_flat,
+                        phi_flat,
+                    )
+            else:
+                if _dvinth2p_nodes_pa_into is not None:
+                    _dvinth2p_nodes_pa_into(
+                        data_columns,
+                        output_columns,
+                        hyam_vec,
+                        hybm_vec,
+                        float(p0),
+                        new_level_values,
+                        intyp,
+                        ps_flat,
+                        _SPVL,
+                        0,
+                    )
+                else:
+                    output_columns = _dvinth2p_nodes_pa(
+                        data_columns,
+                        hyam_vec,
+                        hybm_vec,
+                        float(p0),
+                        new_level_values,
+                        intyp,
+                        ps_flat,
+                        _SPVL,
+                        0,
+                    )
+            output_values = output_columns.T.reshape((*lead_shape, nlevo))
+
+        spvl_mask = output_values == _SPVL
+        if spvl_mask.any():
+            output_values[spvl_mask] = np.nan
+        return _restore_compiled_interp_output_dtype(output_values, data)
+
+    out_core_dim = "__plev_out__"
+    if use_extrap_fields:
+        args = (data, ps, hyam, hybm, t_bot, phi_sfc)
+        core_dims = [[lev_dim], [], [lev_dim], [lev_dim], [], []]
+    else:
+        args = (data, ps, hyam, hybm)
+        core_dims = [[lev_dim], [], [lev_dim], [lev_dim]]
+
+    result = apply_dask_ufunc(
+        _vinth2p_block,
+        *args,
+        input_core_dims=core_dims,
+        output_core_dims=[[out_core_dim]],
+        output_dtypes=[out_dtype],
+        output_sizes={out_core_dim: nlevo},
+        function_name="interp_hybrid_to_pressure",
+    )
+    result = result.rename({out_core_dim: "plev"})
+    target_dims = [
+        data.dims[i] if i != interp_axis else "plev" for i in range(data.ndim)
+    ]
+    result = result.transpose(*target_dims)
+    base_template = data.isel({lev_dim: 0}, drop=True)
+    coords = {k: v for k, v in base_template.coords.items() if k not in result.coords}
+    coords["plev"] = new_levels
+    result = result.assign_coords(coords)
+    result.name = data.name
+    result.attrs = data.attrs.copy()
+    return result
+
+
 def _interp_hybrid_to_pressure(
     data: xr.DataArray,
     ps: xr.DataArray,
@@ -1795,10 +2327,26 @@ def _interp_hybrid_to_pressure(
     t_bot: xr.DataArray,
     phi_sfc: xr.DataArray,
 ) -> xr.DataArray:
-    """Run eager hybrid-to-pressure interpolation through the compiled vinth2p backend."""
+    """Run eager or lazy Dask hybrid-to-pressure interpolation through compiled vinth2p kernels."""
 
     if _dvinth2p_nodes_pa is None:
         raise RuntimeError("vinth2p backend is not available")
+
+    if any_dask_backed(data, ps, hyam, hybm, t_bot, phi_sfc):
+        return _interp_hybrid_to_pressure_dask(
+            data=data,
+            ps=ps,
+            hyam=hyam,
+            hybm=hybm,
+            p0=p0,
+            new_levels=new_levels,
+            lev_dim=lev_dim,
+            method=method,
+            extrapolate=extrapolate,
+            variable=variable,
+            t_bot=t_bot,
+            phi_sfc=phi_sfc,
+        )
 
     corder_output = _interp_hybrid_to_pressure_corder(
         data=data,
@@ -1931,6 +2479,148 @@ def _interp_hybrid_to_pressure(
     return output.transpose(*dims)
 
 
+def _interp_sigma_to_hybrid_dask(
+    data: xr.DataArray,
+    sig_coords: xr.DataArray,
+    ps: xr.DataArray,
+    hyam: xr.DataArray,
+    hybm: xr.DataArray,
+    p0: float,
+    lev_dim: str,
+    method: str,
+) -> xr.DataArray:
+    """Run lazy Dask sigma-to-hybrid interpolation through the compiled backend."""
+
+    interp_axis = data.dims.index(lev_dim)
+    out_dtype = _compiled_interp_output_dtype(data)
+    intyp = _vinth2p_intyp(method)
+    nlevo = hyam.shape[0]
+
+    sig_da = (
+        sig_coords
+        if isinstance(sig_coords, xr.DataArray)
+        else xr.DataArray(sig_coords, dims=("__sig_in__",))
+    )
+    if not is_dask_backed(sig_da):
+        sigma_check = _compiled_float64_vector(sig_da.data)
+        sigma_diffs = np.diff(sigma_check)
+        if not (
+            np.all(sigma_diffs >= 0.0)
+            or np.all(sigma_diffs <= 0.0)
+            or sigma_check.size <= 1
+        ):
+            raise ValueError(
+                "sigma2hybrid backend requires monotonic sigma coordinates"
+            )
+
+    sig_dim = sig_da.dims[0]
+    hyam_dim = hyam.dims[0]
+    hybm_dim = hybm.dims[0]
+
+    def _sigma_to_hybrid_block(data_block, sig_block, ps_block, hyam_block, hybm_block):
+        sigma_source_values = _compiled_float64_vector(sig_block)
+        sigma_diffs = np.diff(sigma_source_values)
+        if not (
+            np.all(sigma_diffs >= 0.0)
+            or np.all(sigma_diffs <= 0.0)
+            or sigma_source_values.size <= 1
+        ):
+            raise ValueError(
+                "sigma2hybrid backend requires monotonic sigma coordinates"
+            )
+
+        lead_shape = data_block.shape[:-1]
+        nlevi = data_block.shape[-1]
+        nouter = math.prod(lead_shape)
+        ps_flat = _compiled_float64_flat(np.broadcast_to(ps_block, lead_shape))
+        hyam_vec = _compiled_float64_vector(hyam_block)
+        hybm_vec = _compiled_float64_vector(hybm_block)
+
+        if np.isfinite(ps_flat).all() and _dsigma2hybrid_nodes_corder_into is not None:
+            raw_data_flat = _compiled_float64_flat(data_block)
+            output_values = _compiled_float64_output((*lead_shape, nlevo), order="C")
+            _dsigma2hybrid_nodes_corder_into(
+                raw_data_flat,
+                output_values.reshape(-1),
+                sigma_source_values,
+                hyam_vec,
+                hybm_vec,
+                float(p0),
+                ps_flat,
+                intyp,
+                _SPVL,
+                nouter,
+                1,
+                nlevo,
+                nlevi=nlevi,
+            )
+        else:
+            data_columns = _compiled_float64_columns(
+                data_block, ncol=nouter, nlev=nlevi
+            )
+            sigma_target_columns = np.asfortranarray(
+                hyam_vec[:, np.newaxis] * float(p0) / ps_flat[np.newaxis, :]
+                + hybm_vec[:, np.newaxis]
+            )
+            output_columns = _compiled_float64_output((nlevo, nouter), order="F")
+            if _dsigma2hybrid_nodes_into is not None:
+                _dsigma2hybrid_nodes_into(
+                    data_columns,
+                    output_columns,
+                    sigma_source_values,
+                    sigma_target_columns,
+                    intyp,
+                    _SPVL,
+                    nlevo,
+                    nlevi=nlevi,
+                    ncol=nouter,
+                )
+            else:
+                output_columns = _dsigma2hybrid_nodes(
+                    data_columns,
+                    sigma_source_values,
+                    sigma_target_columns,
+                    intyp,
+                    _SPVL,
+                    nlevo,
+                    nlevi=nlevi,
+                    ncol=nouter,
+                )
+            output_values = output_columns.T.reshape((*lead_shape, nlevo))
+
+        spvl_mask = output_values == _SPVL
+        if spvl_mask.any():
+            output_values[spvl_mask] = np.nan
+        return _restore_compiled_interp_output_dtype(output_values, data)
+
+    out_core_dim = "__hlev_out__"
+    result = apply_dask_ufunc(
+        _sigma_to_hybrid_block,
+        data,
+        sig_da,
+        ps,
+        hyam,
+        hybm,
+        input_core_dims=[[lev_dim], [sig_dim], [], [hyam_dim], [hybm_dim]],
+        output_core_dims=[[out_core_dim]],
+        output_dtypes=[out_dtype],
+        output_sizes={out_core_dim: nlevo},
+        function_name="interp_sigma_to_hybrid",
+    )
+    result = result.rename({out_core_dim: "hlev"})
+    target_dims = [
+        data.dims[i] if i != interp_axis else "hlev" for i in range(data.ndim)
+    ]
+    result = result.transpose(*target_dims)
+    base_template = data.isel({lev_dim: 0}, drop=True)
+    coords = {k: v for k, v in base_template.coords.items() if k not in result.coords}
+    coords["hlev"] = _dimension_coord_or_default(hyam, hyam.dims[0], output_dim="hlev")
+    result = result.assign_coords(coords)
+    result.name = data.name
+    result.attrs = data.attrs.copy()
+    return result
+
+
 def _interp_sigma_to_hybrid(
     data: xr.DataArray,
     sig_coords: xr.DataArray,
@@ -1941,10 +2631,22 @@ def _interp_sigma_to_hybrid(
     lev_dim: str,
     method: str,
 ) -> xr.DataArray:
-    """Run eager sigma-to-hybrid interpolation through the compiled backend."""
+    """Run eager or lazy Dask sigma-to-hybrid interpolation through the compiled backend."""
 
     if _dsigma2hybrid_nodes is None:
         raise RuntimeError("sigma2hybrid backend is not available")
+
+    if any_dask_backed(data, sig_coords, ps, hyam, hybm):
+        return _interp_sigma_to_hybrid_dask(
+            data=data,
+            sig_coords=sig_coords,
+            ps=ps,
+            hyam=hyam,
+            hybm=hybm,
+            p0=p0,
+            lev_dim=lev_dim,
+            method=method,
+        )
 
     sigma_source_values = _compiled_float64_vector(
         sig_coords.data if isinstance(sig_coords, xr.DataArray) else sig_coords

@@ -57,8 +57,11 @@ import numpy as np
 import scipy.stats as stats
 import xarray as xr
 
-from skyborn._optional import import_optional_dependency
-
+from skyborn._dask import (
+    ensure_single_chunk_axes,
+    is_dask_backed,
+    require_dask_array,
+)
 from skyborn._xarray_dispatch import is_xarray_dataarray
 
 from . import bindings as _bindings
@@ -1419,10 +1422,17 @@ def mann_kendall_xarray(
         data, group_axis=group_dim, time_axis=time_axis, test_name=test_name
     )
 
-    if use_dask and hasattr(data.data, "chunks") and group_axis is None:
-        # Use dask for computation
+    if use_dask and is_dask_backed(data):
+        # Use dask for lazy out-of-core computation (both ungrouped and grouped)
         results = _dask_mann_kendall(
-            data, dim, alpha, method, test, effective_period, lag
+            data,
+            dim,
+            alpha,
+            method,
+            test,
+            effective_period,
+            lag,
+            group_dim=data.dims[group_axis] if group_axis is not None else None,
         )
     else:
         # Use numpy implementation
@@ -1441,6 +1451,8 @@ def mann_kendall_xarray(
     # Get all dimensions except the analyzed dimension, in original order
     output_dims = []
     output_coords = {}
+    squeeze_axes = []
+    spatial_axis = 0
 
     for d in data.dims:
         if d == dim:
@@ -1455,50 +1467,32 @@ def mann_kendall_xarray(
         if data.sizes[d] > 1:
             output_dims.append(d)
             output_coords[d] = data.coords[d]
-        # Scalar dimensions (size == 1) are excluded from output
+        else:
+            squeeze_axes.append(spatial_axis)
+        spatial_axis += 1
+
+    if squeeze_axes and results["trend"].ndim > len(output_dims):
+        results = {
+            key: val.squeeze(axis=tuple(squeeze_axes)) for key, val in results.items()
+        }
 
     # Handle different cases based on output dimensions
     if not output_dims:
         # Pure scalar output: no non-time dimensions or all are size=1
-        # Return scalar dataset
+        # Return scalar dataset (preserving Dask laziness when inputs are Dask-backed)
+        def _scalar_data_var(value):
+            if is_dask_backed(value):
+                return ([], value.squeeze() if value.ndim > 0 else value)
+            return ([], value if np.isscalar(value) else value.item())
+
         ds = xr.Dataset(
             data_vars={
-                "trend": (
-                    [],
-                    (
-                        results["trend"]
-                        if np.isscalar(results["trend"])
-                        else results["trend"].item()
-                    ),
-                ),
-                "h": (
-                    [],
-                    results["h"] if np.isscalar(results["h"]) else results["h"].item(),
-                ),
-                "p": (
-                    [],
-                    results["p"] if np.isscalar(results["p"]) else results["p"].item(),
-                ),
-                "z": (
-                    [],
-                    results["z"] if np.isscalar(results["z"]) else results["z"].item(),
-                ),
-                "tau": (
-                    [],
-                    (
-                        results["tau"]
-                        if np.isscalar(results["tau"])
-                        else results["tau"].item()
-                    ),
-                ),
-                "std_error": (
-                    [],
-                    (
-                        results["std_error"]
-                        if np.isscalar(results["std_error"])
-                        else results["std_error"].item()
-                    ),
-                ),
+                "trend": _scalar_data_var(results["trend"]),
+                "h": _scalar_data_var(results["h"]),
+                "p": _scalar_data_var(results["p"]),
+                "z": _scalar_data_var(results["z"]),
+                "tau": _scalar_data_var(results["tau"]),
+                "std_error": _scalar_data_var(results["std_error"]),
             },
             coords={},
             attrs={
@@ -1537,6 +1531,30 @@ def mann_kendall_xarray(
     return ds
 
 
+def _pack_mk_block_output(
+    block_res: dict[str, np.ndarray],
+    output_shape: tuple[int, ...],
+    spatial_size: int,
+) -> np.ndarray:
+    """Pack a vectorized Mann-Kendall result dict into a (6, *spatial_shape) array."""
+    output = np.empty(output_shape, dtype=np.float64)
+    output_2d = output.reshape(6, spatial_size)
+    output_2d[0] = block_res["trend"]
+    output_2d[1] = block_res["h"]
+    output_2d[2] = block_res["p"]
+    output_2d[3] = block_res["z"]
+    output_2d[4] = block_res["tau"]
+    output_2d[5] = block_res["std_error"]
+    return output
+
+
+def _empty_mk_block_output(output_shape: tuple[int, ...]) -> np.ndarray:
+    """Return a NaN-filled block output with ``h`` set to ``0.0`` (False)."""
+    output = np.full(output_shape, np.nan, dtype=np.float64)
+    output[1] = 0.0
+    return output
+
+
 def _dask_mann_kendall(
     data,
     dim: str,
@@ -1545,99 +1563,120 @@ def _dask_mann_kendall(
     test: str = "original",  # xr.DataArray
     period: int | None = None,
     lag: int | None = None,
-):  # -> Dict[str, np.ndarray]
-    """Use dask map_blocks for Mann-Kendall computation."""
-    da = import_optional_dependency(
-        "dask.array",
-        extra="dask",
-        feature="dask-chunked mann_kendall_xarray",
-    )
-    progress_bar_cls = import_optional_dependency(
-        "dask.diagnostics",
-        extra="dask",
-        feature="dask-chunked mann_kendall_xarray",
-    ).ProgressBar
+    group_dim: str | None = None,
+):  # -> Dict[str, Any]
+    """Use dask map_blocks for lazy Mann-Kendall computation."""
+    da = require_dask_array("dask-chunked mann_kendall_xarray")
 
-    if _normalize_test_name(test) in _GROUPED_TESTS:
-        raise ValueError(
-            "Grouped Mann-Kendall tests are currently dispatched through the NumPy "
-            "path. Use mann_kendall_xarray(..., group_dim=...) instead."
-        )
-
-    # Get time axis
     time_axis = data.get_axis_num(dim)
+    test_name = _normalize_test_name(test)
+    effective_period = _resolve_seasonal_period(test_name, period)
+    resolved_group_axis = _resolve_group_axis(
+        data, group_axis=group_dim, time_axis=time_axis, test_name=test_name
+    )
 
-    # Convert to dask array if not already
-    if hasattr(data, "data") and isinstance(data.data, da.Array):
-        dask_data = data.data
+    if resolved_group_axis is not None:
+        core_axes = (time_axis, resolved_group_axis)
+        core_dim_names = (dim, data.dims[resolved_group_axis])
     else:
-        # Create dask array with reasonable chunking
-        chunks = list(data.shape)
-        chunks[time_axis] = -1  # Keep time dimension unchunked
+        core_axes = (time_axis,)
+        core_dim_names = (dim,)
 
-        # Chunk spatial dimensions reasonably
+    # Convert to dask array if not already; ensure core axes are single-chunked
+    if hasattr(data, "data") and isinstance(data.data, da.Array):
+        dask_data = ensure_single_chunk_axes(
+            data.data,
+            core_axes,
+            dim_names=core_dim_names,
+            function_name="mann_kendall_xarray",
+        )
+    else:
+        chunks = list(data.shape)
+        for ax in core_axes:
+            chunks[ax] = -1  # Keep core dimensions unchunked
+
         for i, size in enumerate(chunks):
-            if i != time_axis and size > 100:
+            if i not in core_axes and size > 100:
                 chunks[i] = min(50, size // 2)
 
         dask_data = da.from_array(data.values, chunks=chunks)
 
-    def mk_block_processor(block):
-        """Process a block of data with vectorized Mann-Kendall analysis."""
-        block = np.moveaxis(block, time_axis, 0)
-        time_steps = block.shape[0]
-        spatial_shape = block.shape[1:]
-        output_shape = (6,) + spatial_shape
-        spatial_size = int(np.prod(spatial_shape))
+    if resolved_group_axis is not None:
+        moved_data = da.moveaxis(dask_data, (time_axis, resolved_group_axis), (0, 1))
 
-        if time_steps < 3:
-            return np.full(output_shape, np.nan, dtype=np.float64)
-        if spatial_size == 0:
-            return np.empty(output_shape, dtype=np.float64)
+        def mk_grouped_block_processor(block):
+            """Process a block of data with vectorized grouped Mann-Kendall analysis."""
+            time_steps, n_groups = block.shape[0], block.shape[1]
+            spatial_shape = block.shape[2:]
+            output_shape = (6,) + spatial_shape
+            spatial_size = int(np.prod(spatial_shape)) if spatial_shape else 1
 
-        block_2d = block.reshape(time_steps, spatial_size)
-        try:
-            block_res = _vectorized_mk_test(
-                block_2d,
-                alpha=alpha,
-                method=method,
-                test=test,
-                period=period,
-                lag=lag,
-            )
-        except Exception:
-            return np.full(output_shape, np.nan, dtype=np.float64)
+            if time_steps * n_groups < 3:
+                return _empty_mk_block_output(output_shape)
+            if spatial_size == 0:
+                return np.empty(output_shape, dtype=np.float64)
 
-        output = np.empty(output_shape, dtype=np.float64)
-        output_2d = output.reshape(6, spatial_size)
-        output_2d[0] = block_res["trend"]
-        output_2d[1] = block_res["h"]
-        output_2d[2] = block_res["p"]
-        output_2d[3] = block_res["z"]
-        output_2d[4] = block_res["tau"]
-        output_2d[5] = block_res["std_error"]
-        return output
+            block_3d = block.reshape(time_steps, n_groups, spatial_size)
+            try:
+                block_res = _vectorized_grouped_mk_test(
+                    block_3d,
+                    alpha=alpha,
+                    method=method,
+                    test=test_name,
+                )
+            except Exception:
+                return _empty_mk_block_output(output_shape)
 
-    # Determine output chunks
-    output_chunks = list(dask_data.chunks)
-    output_chunks[time_axis] = (6,)  # Replace time with 6 output variables
+            return _pack_mk_block_output(block_res, output_shape, spatial_size)
 
-    # Apply Mann-Kendall analysis using map_blocks
-    with progress_bar_cls():
+        result_array = da.map_blocks(
+            mk_grouped_block_processor,
+            moved_data,
+            dtype=np.float64,
+            chunks=((6,),) + moved_data.chunks[2:],
+            drop_axis=(0, 1),
+            new_axis=0,
+        )
+    else:
+        moved_data = da.moveaxis(dask_data, time_axis, 0)
+
+        def mk_block_processor(block):
+            """Process a block of data with vectorized Mann-Kendall analysis."""
+            time_steps = block.shape[0]
+            spatial_shape = block.shape[1:]
+            output_shape = (6,) + spatial_shape
+            spatial_size = int(np.prod(spatial_shape)) if spatial_shape else 1
+
+            if time_steps < 3:
+                return _empty_mk_block_output(output_shape)
+            if spatial_size == 0:
+                return np.empty(output_shape, dtype=np.float64)
+
+            block_2d = block.reshape(time_steps, spatial_size)
+            try:
+                block_res = _vectorized_mk_test(
+                    block_2d,
+                    alpha=alpha,
+                    method=method,
+                    test=test_name,
+                    period=effective_period,
+                    lag=lag,
+                )
+            except Exception:
+                return _empty_mk_block_output(output_shape)
+
+            return _pack_mk_block_output(block_res, output_shape, spatial_size)
+
         result_array = da.map_blocks(
             mk_block_processor,
-            dask_data,
-            dtype=float,
-            chunks=output_chunks,
-            drop_axis=time_axis,
-            new_axis=time_axis,
-        ).compute()
+            moved_data,
+            dtype=np.float64,
+            chunks=((6,),) + moved_data.chunks[1:],
+            drop_axis=0,
+            new_axis=0,
+        )
 
-    # Move result axis to front and extract variables
-    result_array = np.moveaxis(result_array, time_axis, 0)
-
-    # Create result dictionary
-    result_dict = {
+    return {
         "trend": result_array[0],
         "h": result_array[1].astype(bool),
         "p": result_array[2],
@@ -1645,8 +1684,6 @@ def _dask_mann_kendall(
         "tau": result_array[4],
         "std_error": result_array[5],
     }
-
-    return result_dict
 
 
 # Convenience function for easy access

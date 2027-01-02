@@ -320,15 +320,32 @@ class TestInterpolationUnitNormalization:
         assert res.data.units == units.meter
         np.testing.assert_allclose(_mag(res), ref.values, rtol=1e-6)
 
-    def test_dask_inputs_still_rejected(self):
+    def test_dask_inputs_supported_lazily_and_pint_dask_rejected(self):
         dask = pytest.importorskip("dask.array")
         hyam = xr.DataArray(np.array([0.0, 0.0]), dims=("lev",))
         hybm = xr.DataArray(np.array([0.5, 1.0]), dims=("lev",))
         ps = xr.DataArray(
-            dask.from_array(np.full((2, 2), 100000.0)), dims=("lat", "lon")
+            dask.from_array(np.full((2, 2), 100000.0), chunks=(1, 2)),
+            dims=("lat", "lon"),
         )
-        with pytest.raises(NotImplementedError, match="Dask fallback path"):
-            pressure_at_hybrid_levels(ps, hyam, hybm)
+        res = pressure_at_hybrid_levels(ps, hyam, hybm)
+        assert res.chunks is not None
+        np.testing.assert_allclose(
+            res.compute().values,
+            np.array(
+                [
+                    [[50000.0, 50000.0], [50000.0, 50000.0]],
+                    [[100000.0, 100000.0], [100000.0, 100000.0]],
+                ]
+            ),
+        )
+
+        pint_dask_ps = xr.DataArray(
+            dask.from_array(np.full((2, 2), 1000.0), chunks=(1, 2)) * units.hPa,
+            dims=("lat", "lon"),
+        )
+        with pytest.raises(NotImplementedError, match="Pint-wrapped Dask"):
+            pressure_at_hybrid_levels(pint_dask_ps, hyam, hybm)
 
 
 class TestConvectiveUnitNormalization:

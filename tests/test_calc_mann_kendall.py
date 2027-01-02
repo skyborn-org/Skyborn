@@ -1753,14 +1753,15 @@ class TestMannKendallComprehensive:
         )
         assert correlated_xarray.attrs["group_dim"] == "member"
 
-        with pytest.raises(ValueError, match="NumPy path"):
-            _dask_mann_kendall(
-                da_grouped,
-                dim="time",
-                alpha=0.05,
-                method="theilslopes",
-                test="regional",
-            )
+        dask_grouped = _dask_mann_kendall(
+            da_grouped.chunk({"time": -1, "member": -1}),
+            dim="time",
+            alpha=0.05,
+            method="theilslopes",
+            test="regional",
+        )
+        assert hasattr(dask_grouped["trend"], "chunks")
+        assert dask_grouped["trend"].shape == ()
 
     def test_xarray_correlated_multivariate_preserves_non_group_dims(self):
         """Grouped xarray correlated multivariate should preserve remaining dims."""
