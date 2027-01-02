@@ -6,6 +6,7 @@ in the skyborn.interp.regridding module.
 """
 
 import sys
+import warnings
 
 import numpy as np
 import pytest
@@ -1893,6 +1894,366 @@ class TestDescendingLatitudeAndValidation:
         assert "deg" in message
         # Ensure we do not dump raw radian array literals like "[-1.04719755"
         assert "[" not in message
+
+
+class TestPeriodicRegionalAndMaskedRegridding:
+    """Tests for periodic, regional, bounds, mask, skipna, na_thres, and Rust/Python parity."""
+
+    def test_grid_bounds_validation_equality_and_cf_autodetection(self):
+        """Grid stores validated 1D bounds and auto-detects CF 2D bounds and lon_b/lat_b."""
+        lon = np.array([10.0, 20.0, 30.0])
+        lat = np.array([35.0, 45.0])
+        lon_b = np.array([5.0, 15.0, 25.0, 35.0])
+        lat_b = np.array([30.0, 40.0, 50.0])
+
+        g1 = Grid.from_degrees(lon, lat, lon_bounds=lon_b, lat_bounds=lat_b)
+        g2 = Grid.from_degrees(lon, lat, lon_bounds=lon_b, lat_bounds=lat_b)
+        g3 = Grid.from_degrees(lon, lat)
+        assert g1 == g2
+        assert hash(g1) == hash(g2)
+        assert g1 != g3
+        assert_array_almost_equal(g1.lon_bounds, np.deg2rad(lon_b))
+        assert_array_almost_equal(g1.lat_bounds, np.deg2rad(lat_b))
+
+        # Non-monotonic and wrong-length bounds must raise ValueError.
+        with pytest.raises(ValueError, match="strictly monotonic"):
+            Grid.from_degrees(lon, lat, lon_bounds=np.array([5.0, 25.0, 15.0, 35.0]))
+        with pytest.raises(ValueError, match="length"):
+            Grid.from_degrees(lon, lat, lat_bounds=np.array([30.0, 50.0]))
+
+        # CF 2D bounds via attrs['bounds']
+        ds_cf = xr.Dataset(
+            {
+                "temp": (["lat", "lon"], np.ones((2, 3))),
+                "lon_bnds": (["lon", "bnds"], np.column_stack((lon_b[:-1], lon_b[1:]))),
+                "lat_bnds": (["bnds", "lat"], np.vstack((lat_b[:-1], lat_b[1:]))),
+            },
+            coords={"lat": lat, "lon": lon},
+        )
+        ds_cf["lon"].attrs["bounds"] = "lon_bnds"
+        ds_cf["lat"].attrs["bounds"] = "lat_bnds"
+
+        g_cf = Grid.from_dataset(ds_cf)
+        assert g_cf == g1
+
+        # xESMF 1D lon_b / lat_b coords
+        ds_b = xr.Dataset(
+            {"temp": (["lat", "lon"], np.ones((2, 3)))},
+            coords={"lat": lat, "lon": lon, "lon_b": lon_b, "lat_b": lat_b},
+        )
+        assert Grid.from_dataset(ds_b) == g1
+
+        # regrid_dataset should accept CF bounds (including descending lat) and drop source bounds.
+        target = Grid.from_degrees(
+            np.array([15.0, 25.0]),
+            np.array([40.0]),
+            lon_bounds=np.array([10.0, 20.0, 30.0]),
+            lat_bounds=np.array([35.0, 45.0]),
+        )
+        out_asc = regrid_dataset(
+            ds_cf, target, method="conservative", periodic=False, unmapped_to_nan=True
+        )
+        out_desc = regrid_dataset(
+            ds_cf.isel(lat=slice(None, None, -1)),
+            target,
+            method="conservative",
+            periodic=False,
+            unmapped_to_nan=True,
+        )
+        assert "lon_bnds" not in out_asc.data_vars
+        assert "lat_bnds" not in out_asc.data_vars
+        assert_array_almost_equal(
+            out_asc["temp"].values, out_desc["temp"].values, decimal=12
+        )
+
+    def test_longitude_span_diagnostics_warnings(self):
+        """_check_global_longitude warns on periodic/span mismatch and stays silent when matched."""
+        global_src = Grid.from_degrees(
+            np.linspace(0.0, 360.0, 36, endpoint=False), np.linspace(-60.0, 60.0, 7)
+        )
+        regional_src = Grid.from_degrees(
+            np.linspace(240.0, 280.0, 9), np.linspace(30.0, 50.0, 5)
+        )
+        target = Grid.from_degrees(
+            np.linspace(245.0, 275.0, 7), np.linspace(35.0, 45.0, 3)
+        )
+
+        with pytest.warns(UserWarning, match="consider setting periodic=True"):
+            BilinearRegridder(global_src, target, periodic=False)
+        with pytest.warns(UserWarning, match="less than 360 deg"):
+            ConservativeRegridder(regional_src, target, periodic=True)
+
+        # Matched configurations emit no UserWarning.
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", UserWarning)
+            BilinearRegridder(global_src, target, periodic=True)
+            ConservativeRegridder(regional_src, target, periodic=False)
+
+    def test_global_periodic_bilinear_across_meridians(self):
+        """Periodic bilinear wraps seamlessly across 0/360 and -180/180 meridians."""
+        src_0_360 = Grid.from_degrees(
+            np.array([0.0, 90.0, 180.0, 270.0]),
+            np.array([-45.0, 0.0, 45.0]),
+        )
+        tgt_shifted = Grid.from_degrees(
+            np.array([-135.0, -45.0, 45.0, 135.0, 315.0]),
+            np.array([-22.5, 0.0, 22.5]),
+        )
+        lon2d, lat2d = np.meshgrid(src_0_360.lon, src_0_360.lat, indexing="ij")
+        field = np.cos(lon2d) + 2.0 * lat2d
+
+        regridder = BilinearRegridder(
+            src_0_360, tgt_shifted, periodic=True, unmapped_to_nan=True
+        )
+        native_out = regridder.regrid_array(field)
+        py_out = regridder._python_bilinear_nd(field, skipna=False, na_thres=1.0)
+
+        assert_array_almost_equal(native_out, py_out, decimal=12)
+        # -45 deg and 315 deg are the same meridian midpoint between 270 (cos=0) and 0 (cos=1).
+        assert_array_almost_equal(native_out[1, 1], 0.5, decimal=12)
+        assert_array_almost_equal(native_out[4, 1], 0.5, decimal=12)
+
+        # Also test [-180, 180) source -> [0, 360) target.
+        src_m180 = Grid.from_degrees(
+            np.array([-180.0, -90.0, 0.0, 90.0]),
+            np.array([-45.0, 0.0, 45.0]),
+        )
+        tgt_0_360 = Grid.from_degrees(
+            np.array([45.0, 135.0, 225.0, 315.0]),
+            np.array([0.0]),
+        )
+        lon2d_m, lat2d_m = np.meshgrid(src_m180.lon, src_m180.lat, indexing="ij")
+        field_m = np.cos(lon2d_m) + 2.0 * lat2d_m
+        reg_m = BilinearRegridder(
+            src_m180, tgt_0_360, periodic=True, unmapped_to_nan=True
+        )
+        out_m = reg_m.regrid_array(field_m)
+        # 135 deg lies halfway between 90 (cos=0) and -180/+180 (cos=-1) -> -0.5.
+        assert_array_almost_equal(out_m[1, 0], -0.5, decimal=12)
+        # 315 deg lies halfway between -90 (cos=0) and 0 (cos=1) -> +0.5.
+        assert_array_almost_equal(out_m[3, 0], 0.5, decimal=12)
+
+    def test_regional_conservative_bounds_and_unmapped_to_nan(self):
+        """Regional conservative regridding preserves local bounds and masks out-of-domain as NaN."""
+        src = Grid.from_degrees(
+            np.array([245.0, 255.0, 265.0, 275.0]),
+            np.array([35.0, 45.0]),
+        )
+        tgt = Grid.from_degrees(
+            np.array([220.0, 250.0, 270.0, 310.0]),
+            np.array([10.0, 40.0, 70.0]),
+        )
+        regridder = ConservativeRegridder(
+            src, tgt, periodic=False, unmapped_to_nan=True
+        )
+        field = np.full(src.shape, 12.5, dtype=np.float64)
+        out = regridder.regrid_array(field)
+
+        # Out-of-domain cells must be NaN (never a global mean of 12.5).
+        assert np.all(np.isnan(out[0, :]))
+        assert np.all(np.isnan(out[-1, :]))
+        assert np.all(np.isnan(out[:, 0]))
+        assert np.all(np.isnan(out[:, -1]))
+        assert_array_almost_equal(out[1:3, 1], 12.5, decimal=12)
+
+        # Verify local latitude bounds did not stretch to the poles.
+        assert np.all(regridder.lat_weights[0] == 0.0)
+        assert np.all(regridder.lat_weights[-1] == 0.0)
+
+    def test_bilinear_unmapped_to_nan_vs_extrap_method(self):
+        """Bilinear marks out-of-domain as NaN when unmapped_to_nan=True, or clamps with nearest_s2d."""
+        src = Grid.from_degrees(np.array([10.0, 20.0]), np.array([30.0, 40.0]))
+        tgt = Grid.from_degrees(
+            np.array([5.0, 15.0, 25.0]), np.array([25.0, 35.0, 45.0])
+        )
+        field = np.array([[1.0, 2.0], [3.0, 4.0]])
+
+        reg_nan = BilinearRegridder(
+            src, tgt, periodic=False, unmapped_to_nan=True, extrap_method=None
+        )
+        out_nan = reg_nan.regrid_array(field)
+        assert np.isnan(out_nan[0, 1]) and np.isnan(out_nan[2, 1])
+        assert np.isnan(out_nan[1, 0]) and np.isnan(out_nan[1, 2])
+        assert_array_almost_equal(out_nan[1, 1], 2.5, decimal=12)
+
+        reg_clamp = BilinearRegridder(
+            src, tgt, periodic=False, unmapped_to_nan=True, extrap_method="nearest_s2d"
+        )
+        out_clamp = reg_clamp.regrid_array(field)
+        assert np.all(np.isfinite(out_clamp))
+        assert_array_almost_equal(out_clamp[0, 0], 1.0, decimal=12)
+        assert_array_almost_equal(out_clamp[2, 2], 4.0, decimal=12)
+
+        with pytest.raises(ValueError, match="Unsupported extrap_method"):
+            BilinearRegridder(src, tgt, extrap_method="invalid")
+
+    def test_skipna_na_thres_and_mask_validation_and_dataset(self):
+        """skipna, na_thres, and 2D mask work consistently in arrays and regrid_dataset."""
+        src = Grid.from_degrees(
+            np.array([10.0, 20.0]),
+            np.array([-10.0, 10.0]),
+            lon_bounds=np.array([5.0, 15.0, 25.0]),
+            lat_bounds=np.array([-20.0, 0.0, 20.0]),
+        )
+        tgt = Grid.from_degrees(
+            np.array([15.0]),
+            np.array([0.0]),
+            lon_bounds=np.array([5.0, 25.0]),
+            lat_bounds=np.array([-20.0, 20.0]),
+        )
+        # 1 of 4 symmetric cells is NaN -> missing weight fraction = 0.25.
+        field = np.array([[np.nan, 2.0], [4.0, 6.0]])
+
+        cons = ConservativeRegridder(src, tgt, periodic=False, unmapped_to_nan=True)
+        assert np.isnan(cons.regrid_array(field, skipna=False)[0, 0])
+        assert np.isnan(cons.regrid_array(field, skipna=True, na_thres=0.2)[0, 0])
+        assert_array_almost_equal(
+            cons.regrid_array(field, skipna=True, na_thres=0.25)[0, 0], 4.0, decimal=12
+        )
+
+        # Dataset with 2D mask variable (in (lat, lon) order)
+        ds = xr.Dataset(
+            {
+                "temp": (["lat", "lon"], np.array([[100.0, 200.0], [2.0, 6.0]])),
+                "ocean_mask": (
+                    ["lat", "lon"],
+                    np.array([[False, False], [True, True]]),
+                ),
+            },
+            coords={"lat": np.array([-10.0, 10.0]), "lon": np.array([10.0, 20.0])},
+        )
+        ds_masked_fail = regrid_dataset(
+            ds[["temp", "ocean_mask"]],
+            tgt,
+            method="conservative",
+            periodic=False,
+            unmapped_to_nan=True,
+            skipna=True,
+            na_thres=0.49,
+            mask="ocean_mask",
+        )
+        assert np.isnan(ds_masked_fail["temp"].values[0, 0])
+
+        ds_masked_ok = regrid_dataset(
+            ds[["temp", "ocean_mask"]],
+            tgt,
+            method="conservative",
+            periodic=False,
+            unmapped_to_nan=True,
+            skipna=True,
+            na_thres=0.5,
+            mask="ocean_mask",
+        )
+        assert_array_almost_equal(ds_masked_ok["temp"].values[0, 0], 4.0, decimal=12)
+
+        # Invalid na_thres raises ValueError
+        for bad in (-0.01, 1.01, np.nan):
+            with pytest.raises(ValueError, match="na_thres"):
+                ConservativeRegridder(src, tgt, na_thres=bad)
+            with pytest.raises(ValueError, match="na_thres"):
+                BilinearRegridder(src, tgt, na_thres=bad)
+
+    @pytest.mark.parametrize("periodic", [False, True])
+    @pytest.mark.parametrize("unmapped_to_nan", [False, True])
+    @pytest.mark.parametrize(
+        "skipna,na_thres",
+        [(False, 1.0), (True, 0.0), (True, 0.35), (True, 1.0)],
+    )
+    @pytest.mark.parametrize("use_mask", [False, True])
+    @pytest.mark.parametrize("shape_prefix", [(), (2,)])
+    def test_rust_and_python_fallback_parity_matrix(
+        self,
+        monkeypatch,
+        periodic,
+        unmapped_to_nan,
+        skipna,
+        na_thres,
+        use_mask,
+        shape_prefix,
+    ):
+        """Rust native kernels and pure-Python fallbacks match within 1e-12 across all options."""
+        rng = np.random.default_rng(12345)
+        if periodic:
+            src_lon = np.linspace(0.0, 360.0, 12, endpoint=False)
+            tgt_lon = np.linspace(-15.0, 345.0, 10)
+        else:
+            src_lon = np.linspace(240.0, 280.0, 9)
+            tgt_lon = np.linspace(230.0, 290.0, 11)
+        src_lat = np.linspace(25.0, 55.0, 7)
+        tgt_lat = np.linspace(15.0, 65.0, 9)
+
+        src_grid = Grid.from_degrees(src_lon, src_lat)
+        tgt_grid = Grid.from_degrees(tgt_lon, tgt_lat)
+        mask = (rng.random(src_grid.shape) > 0.25) if use_mask else None
+
+        field = rng.standard_normal(shape_prefix + src_grid.shape)
+        field[..., 1, 2] = np.nan
+        field[..., -1, -2] = np.nan
+
+        # 1. Bilinear parity
+        b_native = BilinearRegridder(
+            src_grid,
+            tgt_grid,
+            periodic=periodic,
+            unmapped_to_nan=unmapped_to_nan,
+            skipna=skipna,
+            na_thres=na_thres,
+            mask=mask,
+        )
+        out_b_native = b_native.regrid_array(field)
+
+        # 2. Conservative parity
+        c_native = ConservativeRegridder(
+            src_grid,
+            tgt_grid,
+            periodic=periodic,
+            unmapped_to_nan=unmapped_to_nan,
+            skipna=skipna,
+            na_thres=na_thres,
+            mask=mask,
+        )
+        out_c_native = c_native.regrid_array(field)
+
+        # Force pure-Python fallback for both weights and kernels.
+        monkeypatch.setattr(regridding_module, "_native_bilinear_regrid", None)
+        monkeypatch.setattr(regridding_module, "_native_bilinear_regrid_nd", None)
+        monkeypatch.setattr(
+            regridding_module, "_native_conservative_latitude_weights", None
+        )
+        monkeypatch.setattr(
+            regridding_module, "_native_conservative_longitude_weights", None
+        )
+        monkeypatch.setattr(regridding_module, "_native_conservative_regrid", None)
+
+        b_py = BilinearRegridder(
+            src_grid,
+            tgt_grid,
+            periodic=periodic,
+            unmapped_to_nan=unmapped_to_nan,
+            skipna=skipna,
+            na_thres=na_thres,
+            mask=mask,
+        )
+        out_b_py = b_py.regrid_array(field)
+
+        c_py = ConservativeRegridder(
+            src_grid,
+            tgt_grid,
+            periodic=periodic,
+            unmapped_to_nan=unmapped_to_nan,
+            skipna=skipna,
+            na_thres=na_thres,
+            mask=mask,
+        )
+        out_c_py = c_py.regrid_array(field)
+
+        assert_array_equal(np.isnan(out_b_native), np.isnan(out_b_py))
+        valid_b = ~np.isnan(out_b_native)
+        assert_array_almost_equal(out_b_native[valid_b], out_b_py[valid_b], decimal=12)
+
+        assert_array_equal(np.isnan(out_c_native), np.isnan(out_c_py))
+        valid_c = ~np.isnan(out_c_native)
+        assert_array_almost_equal(out_c_native[valid_c], out_c_py[valid_c], decimal=12)
 
 
 if __name__ == "__main__":
