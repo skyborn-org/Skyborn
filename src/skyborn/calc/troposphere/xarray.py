@@ -30,13 +30,11 @@ Examples:
 from __future__ import annotations
 
 import logging
-import warnings
 
 __all__ = ["trop_wmo"]
 
 
 import numpy as np
-import numpy.ma as ma
 import xarray as xr
 
 from .._xarray_coords import detect_axis_indices
@@ -349,10 +347,6 @@ def trop_wmo(
             levdim = levdim_auto
         if timedim is None:
             timedim = timedim_auto
-
-    # Store coordinate information for output (use temperature since pressure might be 1D)
-    original_coords = temperature.coords
-    original_dims = temperature.dims
 
     # Convert dimension names to indices if needed (based on temperature dimensions)
     if isinstance(xdim, str):

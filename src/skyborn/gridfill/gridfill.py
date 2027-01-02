@@ -46,8 +46,6 @@ Note:
     or :class:`skyborn.gridfill.GridFillPlan`.
 """
 
-import warnings
-
 import numpy as np
 import numpy.ma as ma
 from skybornbackend.gridfill._gridfill import (

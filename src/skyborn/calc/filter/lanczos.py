@@ -7,7 +7,6 @@ optional Fortran acceleration for high performance.
 
 from __future__ import annotations
 
-import warnings
 from collections.abc import Sequence
 from typing import Literal
 
