@@ -446,7 +446,7 @@ class TestPhaseRandomization:
         with pytest.raises(ValueError, match="positive integer"):
             phaseran(np.zeros(9), 0)
 
-    def test_phaseran_rng_reproducible_and_preserves_global_state(self):
+    def test_rng_reproducible_and_preserves_global_state(self):
         """phaseran with rng should repeat across batches and preserve global state."""
         data = np.random.default_rng(19).normal(size=(33, 2))
 
