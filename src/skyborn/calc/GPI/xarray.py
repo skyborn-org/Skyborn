@@ -259,405 +259,80 @@ def _detect_atmospheric_dimensions(
     return xdim, ydim, levdim, timedim
 
 
+_PPMV_UNITS = frozenset({"ppmv", "ppm", "parts per million", "ppm(v)"})
+
+
 def _check_units(
     data_array: xr.DataArray, variable_name: str, expected_units: list
 ) -> tuple[xr.DataArray, bool]:
-    """
-    Check and validate units for atmospheric variables with comprehensive unit recognition.
+    """Check, validate, and convert units using Skyborn's shared unit layer."""
+    from skyborn._units import is_pint_backed, normalize_input
 
-    Parameters
-    ----------
-    data_array : xr.DataArray
-        Input data array to check
-    variable_name : str
-        Name of the variable for error messages
-    expected_units : list
-        List of acceptable units
+    if isinstance(expected_units, str):
+        expected_units = [expected_units]
+    target_unit = expected_units[0]
 
-    Returns
-    -------
-    data_array : xr.DataArray
-        Potentially converted data array
-    converted : bool
-        Whether unit conversion was applied
-    """
-    if not hasattr(data_array, "attrs") or "units" not in data_array.attrs:
+    is_pint = is_pint_backed(data_array)
+    has_units_attr = hasattr(data_array, "attrs") and "units" in data_array.attrs
+    if not is_pint and not has_units_attr:
         warnings.warn(
-            f"{variable_name} has no 'units' attribute. Assuming correct units: {expected_units[0]}",
+            f"{variable_name} has no 'units' attribute. Assuming correct units: {target_unit}",
             UserWarning,
         )
         return data_array, False
 
-    # Get units and clean up common formatting issues
-    units = data_array.attrs["units"].strip()
-    units = units.replace("**", "^")  # Handle ** for exponents
-    units_lower = units.lower()
-
-    if units in expected_units:
+    raw_units = (
+        str(data_array.data.units)
+        if is_pint
+        else str(data_array.attrs["units"]).strip()
+    )
+    if not is_pint and raw_units in expected_units:
         return data_array, False
 
-    # Handle common unit conversions
-    converted_data = data_array.copy()
-
-    # Temperature conversions
-    temp_var_names = [
-        "temperature",
-        "temp",
-        "t",
-        "air",
-        "sst",
-        "sea_surface_temperature",
-        "tair",
-        "air_temperature",
-        "t2m",
-        "tas",
-        "ta",
-    ]
-    if variable_name.lower() in temp_var_names and expected_units[0] == "K":
-        # Celsius variations
-        celsius_units = [
-            "C",
-            "°C",
-            "celsius",
-            "Celsius",
-            "degrees C",
-            "degC",
-            "deg C",
-            "degrees_C",
-            "degrees_celsius",
-            "degree_C",
-            "degree_Celsius",
-            "Degrees_Celsius",
-            "CELSIUS",
-            "celcius",
-            "Celcius",  # common misspellings
-            "℃",
-            "ºC",
-            "oC",
-            "deg_C",
-            "degree celsius",
-            "degrees celsius",
-        ]
-        if units in celsius_units or units_lower in [u.lower() for u in celsius_units]:
-            converted_data = data_array + 273.15
-            converted_data.attrs["units"] = "K"
-            warnings.warn(f"Converted {variable_name} from {units} to K", UserWarning)
-            return converted_data, True
-
-        # Fahrenheit variations
-        fahrenheit_units = [
-            "F",
-            "°F",
-            "fahrenheit",
-            "Fahrenheit",
-            "degrees F",
-            "degF",
-            "deg F",
-            "degrees_F",
-            "degrees_fahrenheit",
-            "degree_F",
-            "degree_Fahrenheit",
-            "FAHRENHEIT",
-            "℉",
-            "ºF",
-            "oF",
-            "deg_F",
-        ]
-        if units in fahrenheit_units or units_lower in [
-            u.lower() for u in fahrenheit_units
-        ]:
-            converted_data = (data_array - 32) * 5 / 9 + 273.15
-            converted_data.attrs["units"] = "K"
-            warnings.warn(f"Converted {variable_name} from {units} to K", UserWarning)
-            return converted_data, True
-
-        # Kelvin variations (already correct but may need standardization)
-        kelvin_units = [
-            "K",
-            "kelvin",
-            "Kelvin",
-            "KELVIN",
-            "degrees_kelvin",
-            "degrees K",
-            "degK",
-            "deg K",
-            "degree_K",
-            "degree_Kelvin",
-        ]
-        if units in kelvin_units or units_lower in [u.lower() for u in kelvin_units]:
-            if units != "K":
-                converted_data.attrs["units"] = "K"
-                warnings.warn(
-                    f"Standardized {variable_name} units from {units} to K", UserWarning
-                )
-            return converted_data, False
-
-    # Pressure conversions
-    pressure_var_names = [
-        "pressure",
-        "pres",
-        "p",
-        "psl",
-        "msl",
-        "pressure_levels",
-        "plev",
-        "level",
-        "slp",
-        "sea_level_pressure",
-        "pmsl",
-        "air_pressure",
-        "atmospheric_pressure",
-    ]
-    if variable_name.lower() in pressure_var_names and expected_units[0] in [
-        "Pa",
-        "hPa",
-        "mb",
-    ]:
-        # Pascal variations
-        pascal_units = [
-            "Pa",
-            "pa",
-            "pascal",
-            "Pascal",
-            "PASCAL",
-            "Pascals",
-            "pascals",
-            "N/m^2",
-            "N/m2",
-            "N m^-2",
-            "N m-2",
-            "N.m-2",
-            "N·m^-2",
-            "newton/m^2",
-        ]
-        if units in pascal_units or units_lower in [u.lower() for u in pascal_units]:
-            if expected_units[0] in ["hPa", "mb"]:
-                converted_data = data_array / 100.0
-                converted_data.attrs["units"] = "hPa"
-                warnings.warn(
-                    f"Converted {variable_name} from {units} to hPa", UserWarning
-                )
-                return converted_data, True
-            elif units != "Pa":
-                converted_data.attrs["units"] = "Pa"
-                warnings.warn(
-                    f"Standardized {variable_name} units from {units} to Pa",
-                    UserWarning,
-                )
-                return converted_data, False
-
-        # hPa/mb variations
-        hpa_mb_units = [
-            "hPa",
-            "mb",
-            "mbar",
-            "millibar",
-            "millibars",
-            "hpa",
-            "hectopascal",
-            "hectopascals",
-            "hecto-pascal",
-            "hecto pascal",
-            "hPascal",
-            "hpascal",
-            "MILLIBAR",
-            "MBAR",
-            "HPA",
-            "HECTOPASCAL",
-            "mbars",
-        ]
-        if units in hpa_mb_units or units_lower in [u.lower() for u in hpa_mb_units]:
-            if expected_units[0] == "Pa":
-                converted_data = data_array * 100.0
-                converted_data.attrs["units"] = "Pa"
-                warnings.warn(
-                    f"Converted {variable_name} from {units} to Pa", UserWarning
-                )
-                return converted_data, True
-            elif units not in ["hPa", "mb"]:
-                converted_data.attrs["units"] = expected_units[0]
-                warnings.warn(
-                    f"Standardized {variable_name} units from {units} to {expected_units[0]}",
-                    UserWarning,
-                )
-                return converted_data, False
-
-        # kPa to Pa/hPa conversion
-        kpa_units = [
-            "kPa",
-            "kpa",
-            "kilopascal",
-            "kilopascals",
-            "kilo-pascal",
-            "kilo pascal",
-            "kPascal",
-            "kpascal",
-            "KILOPASCAL",
-            "KPA",
-        ]
-        if units in kpa_units or units_lower in [u.lower() for u in kpa_units]:
-            if expected_units[0] == "Pa":
-                converted_data = data_array * 1000.0
-                converted_data.attrs["units"] = "Pa"
-            else:  # hPa or mb
-                converted_data = data_array * 10.0
-                converted_data.attrs["units"] = "hPa"
-            warnings.warn(
-                f"Converted {variable_name} from {units} to {converted_data.attrs['units']}",
-                UserWarning,
+    # Special water-vapor mass mixing ratio approximation for ppmv/ppm inputs
+    if target_unit == "kg/kg" and raw_units.lower() in _PPMV_UNITS:
+        converted_data = (
+            data_array.copy()
+            if not is_pint
+            else xr.DataArray(
+                data_array.data.magnitude,
+                dims=data_array.dims,
+                coords=data_array.coords,
+                name=data_array.name,
+                attrs=data_array.attrs.copy(),
             )
-            return converted_data, True
+        )
+        converted_data = converted_data * 0.622e-6
+        converted_data.attrs["units"] = "kg/kg"
+        warnings.warn(
+            f"Converted {variable_name} from {raw_units} to kg/kg (approximate conversion)",
+            UserWarning,
+        )
+        return converted_data, True
 
-        # atm to Pa/hPa conversion
-        atm_units = [
-            "atm",
-            "atmosphere",
-            "atmospheres",
-            "standard atmosphere",
-            "ATM",
-            "ATMOSPHERE",
-        ]
-        if units in atm_units or units_lower in [u.lower() for u in atm_units]:
-            if expected_units[0] == "Pa":
-                converted_data = data_array * 101325.0
-                converted_data.attrs["units"] = "Pa"
-            else:  # hPa or mb
-                converted_data = data_array * 1013.25
-                converted_data.attrs["units"] = "hPa"
-            warnings.warn(
-                f"Converted {variable_name} from {units} to {converted_data.attrs['units']}",
-                UserWarning,
-            )
-            return converted_data, True
+    try:
+        norm = normalize_input(data_array, target_unit, name=variable_name)
+    except ValueError as exc:
+        raise ValueError(
+            f"{variable_name} has units '{raw_units}' but expected one of {expected_units}. {exc}"
+        ) from exc
 
-    # Mixing ratio/humidity conversions
-    humidity_var_names = [
-        "mixing_ratio",
-        "specific_humidity",
-        "q",
-        "qv",
-        "hus",
-        "hur",
-        "water_vapor",
-        "water_vapor_mixing_ratio",
-        "humidity",
-        "shum",
-        "spec_hum",
-        "spec_humidity",
-        "qvapor",
-        "qvap",
-    ]
-    if variable_name.lower() in humidity_var_names and expected_units[0] == "kg/kg":
-        # g/kg variations
-        g_per_kg_units = [
-            "g/kg",
-            "g kg-1",
-            "g kg^-1",
-            "g.kg-1",
-            "g.kg^-1",
-            "g·kg^-1",
-            "grams/kg",
-            "grams per kilogram",
-            "g/kilogram",
-            "gram/kg",
-            "g kg^(-1)",
-            "g*kg^-1",
-            "G/KG",
-            "g.kg^(-1)",
-            "g kg^(-1)",
-        ]
-        if units in g_per_kg_units or units_lower in [
-            u.lower() for u in g_per_kg_units
-        ]:
-            converted_data = data_array / 1000.0  # g/kg to kg/kg
-            converted_data.attrs["units"] = "kg/kg"
-            warnings.warn(
-                f"Converted {variable_name} from {units} to kg/kg", UserWarning
-            )
-            return converted_data, True
+    converted_data = norm.value.copy(deep=False)
+    converted_data.attrs = {**converted_data.attrs, "units": target_unit}
 
-        # mg/kg variations (less common but possible)
-        mg_per_kg_units = ["mg/kg", "mg kg-1", "mg kg^-1", "mg.kg-1", "milligrams/kg"]
-        if units in mg_per_kg_units or units_lower in [
-            u.lower() for u in mg_per_kg_units
-        ]:
-            converted_data = data_array / 1000000.0  # mg/kg to kg/kg
-            converted_data.attrs["units"] = "kg/kg"
-            warnings.warn(
-                f"Converted {variable_name} from {units} to kg/kg", UserWarning
-            )
-            return converted_data, True
+    if norm.was_converted:
+        warnings.warn(
+            f"Converted {variable_name} from {raw_units} to {target_unit}",
+            UserWarning,
+        )
+        return converted_data, True
 
-        # kg/kg variations (already correct but may need standardization)
-        kg_per_kg_units = [
-            "kg/kg",
-            "kg kg-1",
-            "kg kg^-1",
-            "kg.kg-1",
-            "kg.kg^-1",
-            "kg·kg^-1",
-            "kilograms/kilogram",
-            "kg*kg^-1",
-            "KG/KG",
-            "kg.kg^(-1)",
-            "kg kg^(-1)",
-        ]
-        dimensionless_units = [
-            "dimensionless",
-            "1",
-            "none",
-            "unitless",
-            "-",
-            "",
-            "fraction",
-            "ratio",
-            "nondimensional",
-            "no unit",
-            "DIMENSIONLESS",
-        ]
-        all_correct_units = kg_per_kg_units + dimensionless_units
-        if units in all_correct_units or units_lower in [
-            u.lower() for u in all_correct_units
-        ]:
-            if units != "kg/kg":
-                converted_data.attrs["units"] = "kg/kg"
-                warnings.warn(
-                    f"Standardized {variable_name} units from {units} to kg/kg",
-                    UserWarning,
-                )
-            return converted_data, False
-
-        # Percentage to kg/kg (rare but possible for humidity)
-        percentage_units = ["%", "percent", "percentage", "pct", "PERCENT", "％"]
-        if units in percentage_units or units_lower in [
-            u.lower() for u in percentage_units
-        ]:
-            converted_data = data_array / 100.0  # percent to fraction
-            converted_data.attrs["units"] = "kg/kg"
-            warnings.warn(
-                f"Converted {variable_name} from {units} to kg/kg (assuming fraction representation)",
-                UserWarning,
-            )
-            return converted_data, True
-
-        # ppmv to kg/kg (parts per million by volume - used in some datasets)
-        ppmv_units = ["ppmv", "ppm", "parts per million", "PPM", "PPMV", "ppm(v)"]
-        if units in ppmv_units or units_lower in [u.lower() for u in ppmv_units]:
-            # ppmv to mass mixing ratio approximation for water vapor
-            # This is a rough conversion; actual conversion depends on molecular weights
-            converted_data = data_array * 0.622e-6  # approximate for water vapor
-            converted_data.attrs["units"] = "kg/kg"
-            warnings.warn(
-                f"Converted {variable_name} from {units} to kg/kg (approximate conversion)",
-                UserWarning,
-            )
-            return converted_data, True
-
-    # If no conversion available, raise error
-    raise ValueError(
-        f"{variable_name} has units '{units}' but expected one of {expected_units}. "
-        f"Please convert to appropriate units before calling this function."
-    )
+    if raw_units not in expected_units:
+        warnings.warn(
+            f"Standardized {variable_name} units from {raw_units} to {target_unit}",
+            UserWarning,
+        )
+    return converted_data, False
 
 
 def _create_output_dataset(
@@ -756,6 +431,22 @@ def _create_output_dataset(
     return xr.Dataset(data_vars=data_vars, coords=coords, attrs=attrs)
 
 
+def _attach_gpi_pint_outputs(
+    ds: xr.Dataset, *, include_decomp: bool = False
+) -> xr.Dataset:
+    """Wrap physical GPI output variables in Pint quantities while preserving CF attrs."""
+    from skyborn._units import attach_pint_units
+
+    unit_map = {"min_pressure": "hPa", "pi": "m / s"}
+    if include_decomp:
+        unit_map.update({"t0": "K", "otl": "hPa"})
+    ds = ds.copy(deep=False)
+    for var_name, unit_str in unit_map.items():
+        if var_name in ds:
+            ds[var_name] = attach_pint_units(ds[var_name], unit_str)
+    return ds
+
+
 def potential_intensity(
     sst: xr.DataArray,
     psl: xr.DataArray,
@@ -794,6 +485,12 @@ def potential_intensity(
     - 3D (vertical + 2 spatial): Gridded data calculation
     - 4D (time + vertical + 2 spatial): Time series calculation
     """
+    from skyborn._units import is_pint_backed
+
+    any_pint = any(
+        is_pint_backed(arr)
+        for arr in (sst, psl, pressure_levels, temperature, mixing_ratio)
+    )
 
     # Check and convert units if needed
     sst, _ = _check_units(sst, "SST", ["K"])
@@ -817,7 +514,7 @@ def potential_intensity(
         min_pressure, pi, error_flag = _potential_intensity_core(
             sst_val, psl_val, p_levels, temp_vals, mixr_vals
         )
-        return _create_output_dataset(
+        ds = _create_output_dataset(
             min_pressure,
             pi,
             error_flag,
@@ -827,6 +524,7 @@ def potential_intensity(
             vertical_dim=vertical_dim,
             data_type="Single column profile",
         )
+        return _attach_gpi_pint_outputs(ds) if any_pint else ds
 
     vertical_dim, output_dims, sst_vals, psl_vals, p_levels, temp_vals, mixr_vals = (
         _prepare_gridded_inputs(
@@ -843,7 +541,7 @@ def potential_intensity(
     )
     data_type = "3D gridded" if ndim == 3 else "4D time series"
 
-    return _create_output_dataset(
+    ds = _create_output_dataset(
         min_pressure,
         pi,
         error_flag,
@@ -852,6 +550,7 @@ def potential_intensity(
         vertical_dim=vertical_dim,
         data_type=data_type,
     )
+    return _attach_gpi_pint_outputs(ds) if any_pint else ds
 
 
 def pi_log_decomposition(
@@ -865,6 +564,13 @@ def pi_log_decomposition(
     outflow_source: str = "cape_star",
 ) -> xr.Dataset:
     """Return PI plus outflow and logarithmic decomposition diagnostics."""
+    from skyborn._units import is_pint_backed
+
+    any_pint = any(
+        is_pint_backed(arr)
+        for arr in (sst, psl, pressure_levels, temperature, mixing_ratio)
+    )
+
     sst, _ = _check_units(sst, "SST", ["K"])
     psl, _ = _check_units(psl, "PSL", ["Pa"])
     pressure_levels, _ = _check_units(pressure_levels, "pressure_levels", ["mb", "hPa"])
@@ -887,7 +593,7 @@ def pi_log_decomposition(
             CKCD=CKCD,
             outflow_source=outflow_source,
         )
-        return _create_output_dataset(
+        ds = _create_output_dataset(
             result["min_pressure"],
             result["max_wind"],
             result["error_flag"],
@@ -929,6 +635,7 @@ def pi_log_decomposition(
                 ),
             },
         )
+        return _attach_gpi_pint_outputs(ds, include_decomp=True) if any_pint else ds
     if ndim not in {3, 4}:
         raise ValueError(
             f"Unsupported number of dimensions: {ndim}. Expected 1, 3, or 4."
@@ -953,7 +660,7 @@ def pi_log_decomposition(
         CKCD=CKCD,
         outflow_source=outflow_source,
     )
-    return _create_output_dataset(
+    ds = _create_output_dataset(
         result["min_pressure"],
         result["max_wind"],
         result["error_flag"],
@@ -994,3 +701,4 @@ def pi_log_decomposition(
             ),
         },
     )
+    return _attach_gpi_pint_outputs(ds, include_decomp=True) if any_pint else ds

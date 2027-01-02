@@ -67,6 +67,13 @@ from skybornbackend.interp.fortran.vinth2p_kernels import (
     dvinth2p_nodes_pa_into as _dvinth2p_nodes_pa_into,
 )
 
+from skyborn._units import (
+    attach_pint_units,
+    is_pint_backed,
+    normalize_input,
+    normalize_scalar,
+)
+
 __all__ = [
     "interp_pressure_1d",
     "pressure_at_hybrid_levels",
@@ -446,6 +453,39 @@ def interp_pressure_1d(
         target_pressure,
     )
 
+    data_norm = normalize_input(data, None, name="data")
+    data = data_norm.value
+
+    src_has_units = is_pint_backed(source_pressure) or (
+        isinstance(source_pressure, xr.DataArray) and "units" in source_pressure.attrs
+    )
+    tgt_has_units = is_pint_backed(target_pressure) or (
+        isinstance(target_pressure, xr.DataArray) and "units" in target_pressure.attrs
+    )
+    src_was_pint = is_pint_backed(source_pressure)
+    tgt_was_pint = is_pint_backed(target_pressure)
+
+    if src_has_units and tgt_has_units:
+        source_pressure = normalize_input(
+            source_pressure, "Pa", name="source_pressure"
+        ).value
+        target_pressure = normalize_input(
+            target_pressure, "Pa", name="target_pressure"
+        ).value
+    elif src_has_units:
+        # Validate pressure dimensionality while keeping scale consistent with unitless target
+        normalize_input(source_pressure, "Pa", name="source_pressure")
+        source_pressure = normalize_input(
+            source_pressure, None, name="source_pressure"
+        ).value
+    elif tgt_has_units:
+        normalize_input(target_pressure, "Pa", name="target_pressure")
+        target_pressure = normalize_input(
+            target_pressure, None, name="target_pressure"
+        ).value
+
+    any_pint = data_norm.was_pint or src_was_pint or tgt_was_pint
+
     def is_nan_missing_value(value) -> bool:
         if value is None:
             return True
@@ -473,26 +513,32 @@ def interp_pressure_1d(
 
     def wrap_pressure_interp_output(output_values):
         if not isinstance(data, xr.DataArray):
-            return output_values
-
-        if isinstance(target_pressure, xr.DataArray):
-            output_dim = target_pressure.dims[0]
-            output_coord = xr.DataArray(
-                np.asarray(target_pressure.data),
-                dims=(output_dim,),
-                attrs=target_pressure.attrs.copy(),
-            )
+            out = output_values
         else:
-            output_dim = data.dims[0]
-            output_coord = xr.DataArray(np.asarray(target_pressure), dims=(output_dim,))
+            if isinstance(target_pressure, xr.DataArray):
+                output_dim = target_pressure.dims[0]
+                output_coord = xr.DataArray(
+                    np.asarray(target_pressure.data),
+                    dims=(output_dim,),
+                    attrs=target_pressure.attrs.copy(),
+                )
+            else:
+                output_dim = data.dims[0]
+                output_coord = xr.DataArray(
+                    np.asarray(target_pressure), dims=(output_dim,)
+                )
 
-        return xr.DataArray(
-            np.asarray(output_values),
-            dims=(output_dim,),
-            coords={output_dim: output_coord},
-            name=data.name,
-            attrs=data.attrs.copy(),
-        )
+            out = xr.DataArray(
+                np.asarray(output_values),
+                dims=(output_dim,),
+                coords={output_dim: output_coord},
+                name=data.name,
+                attrs=data.attrs.copy(),
+            )
+
+        if any_pint:
+            return attach_pint_units(out, _resolve_data_output_pint_unit(data_norm))
+        return out
 
     normalized_method = method.lower()
     if normalized_method == "linear":
@@ -692,6 +738,13 @@ def pressure_at_hybrid_levels(
 
     _reject_lazy_or_unit_backed_inputs("pressure_at_hybrid_levels", psfc, hya, hyb)
 
+    psfc_norm = normalize_input(psfc, "Pa", name="psfc")
+    hya_norm = normalize_input(hya, None, name="hya")
+    hyb_norm = normalize_input(hyb, None, name="hyb")
+    p0_val, p0_pint = normalize_scalar(p0, "Pa", name="p0")
+    any_pint = psfc_norm.was_pint or hya_norm.was_pint or hyb_norm.was_pint or p0_pint
+    psfc, hya, hyb, p0 = psfc_norm.value, hya_norm.value, hyb_norm.value, p0_val
+
     if hya.dims != hyb.dims:
         warnings.warn(
             "hya and hyb have different dimension names, attempting rename",
@@ -711,13 +764,16 @@ def pressure_at_hybrid_levels(
         dims=(lev_name, *psfc.dims),
         coords=coords,
     )
-    return _finalize_hybrid_level_output(
+    if any_pint or "units" in psfc.attrs:
+        pressure.attrs["units"] = "Pa"
+    result = _finalize_hybrid_level_output(
         pressure,
         lev_name=lev_name,
         lev_coord=lev_coord,
         lev_dim=lev_dim,
         output_dims=output_dims,
     )
+    return attach_pint_units(result, "Pa") if any_pint else result
 
 
 def delta_pressure_hybrid(
@@ -783,7 +839,9 @@ def delta_pressure_hybrid(
     if not all(isinstance(x, (xr.DataArray, np.ndarray)) for x in (ps, hya, hyb)):
         raise TypeError("Inputs must be xarray DataArrays or numpy arrays")
 
-    if not isinstance(p0, (float, int, np.floating, np.integer)):
+    if not isinstance(p0, (float, int, np.floating, np.integer)) and not is_pint_backed(
+        p0
+    ):
         raise TypeError(f"p0 must be a scalar numeric value, received {type(p0)}")
 
     if hya.shape != hyb.shape:
@@ -810,6 +868,13 @@ def delta_pressure_hybrid(
         return output_columns.reshape((hya_values.shape[0] - 1,) + ps.shape, order="C")
 
     _reject_lazy_or_unit_backed_inputs("delta_pressure_hybrid", ps, hya, hyb)
+
+    ps_norm = normalize_input(ps, "Pa", name="ps")
+    hya_norm = normalize_input(hya, None, name="hya")
+    hyb_norm = normalize_input(hyb, None, name="hyb")
+    p0_val, p0_pint = normalize_scalar(p0, "Pa", name="p0")
+    any_pint = ps_norm.was_pint or hya_norm.was_pint or hyb_norm.was_pint or p0_pint
+    ps, hya, hyb, p0 = ps_norm.value, hya_norm.value, hyb_norm.value, p0_val
 
     if isinstance(hya, np.ndarray):
         hya = xr.DataArray(hya, dims=("lev",))
@@ -842,13 +907,14 @@ def delta_pressure_hybrid(
         "long_name": "pressure layer thickness",
         "units": "Pa",
     }
-    return _finalize_hybrid_level_output(
+    result = _finalize_hybrid_level_output(
         dph,
         lev_name=lev_name,
         lev_coord=lev_coord,
         lev_dim=lev_dim,
         output_dims=output_dims,
     )
+    return attach_pint_units(result, "Pa") if any_pint else result
 
 
 def geopotential_height_at_hybrid_levels(
@@ -926,7 +992,9 @@ def geopotential_height_at_hybrid_levels(
             "temperature, q, ps, phis, hyai, hybi, hyam, and hybm must be xarray DataArray objects"
         )
 
-    if not isinstance(p0, (float, int, np.floating, np.integer)):
+    if not isinstance(p0, (float, int, np.floating, np.integer)) and not is_pint_backed(
+        p0
+    ):
         raise TypeError(f"p0 must be a scalar numeric value, received {type(p0)}")
 
     _require_compiled_interp(
@@ -944,6 +1012,40 @@ def geopotential_height_at_hybrid_levels(
         hyam,
         hybm,
     )
+
+    temp_norm = normalize_input(temperature, "K", name="temperature")
+    q_norm = normalize_input(q, "kg/kg", name="q")
+    ps_norm = normalize_input(ps, "Pa", name="ps")
+    phis_norm = normalize_input(phis, "m**2 / s**2", name="phis")
+    hyai_norm = normalize_input(hyai, None, name="hyai")
+    hybi_norm = normalize_input(hybi, None, name="hybi")
+    hyam_norm = normalize_input(hyam, None, name="hyam")
+    hybm_norm = normalize_input(hybm, None, name="hybm")
+    p0_val, p0_pint = normalize_scalar(p0, "Pa", name="p0")
+    any_pint = (
+        temp_norm.was_pint
+        or q_norm.was_pint
+        or ps_norm.was_pint
+        or phis_norm.was_pint
+        or hyai_norm.was_pint
+        or hybi_norm.was_pint
+        or hyam_norm.was_pint
+        or hybm_norm.was_pint
+        or p0_pint
+    )
+    temperature, q, ps, phis = (
+        temp_norm.value,
+        q_norm.value,
+        ps_norm.value,
+        phis_norm.value,
+    )
+    hyai, hybi, hyam, hybm = (
+        hyai_norm.value,
+        hybi_norm.value,
+        hyam_norm.value,
+        hybm_norm.value,
+    )
+    p0 = p0_val
 
     if lev_dim is None:
         try:
@@ -982,7 +1084,7 @@ def geopotential_height_at_hybrid_levels(
     ):
         raise ValueError("`q` must have the same dims and shape as `temperature`")
 
-    return _geopotential_height_hybrid_corder(
+    result = _geopotential_height_hybrid_corder(
         temperature=temperature,
         q=q,
         ps=ps,
@@ -994,6 +1096,7 @@ def geopotential_height_at_hybrid_levels(
         lev_dim=lev_dim,
         output_dims=output_dims,
     )
+    return attach_pint_units(result, "m") if any_pint else result
 
 
 def _geopotential_height_hybrid_corder(
@@ -1227,15 +1330,19 @@ def _is_dask_backed(array):
 
 
 def _is_pint_backed(array):
-    """Return True when an xarray object is backed by pint quantities."""
+    """Return True when an input is backed by pint quantities."""
 
-    if not isinstance(array, xr.DataArray):
-        return False
+    return is_pint_backed(array)
 
-    module_name = getattr(array.data, "__module__", "")
-    return module_name.startswith("pint") or (
-        hasattr(array.data, "magnitude") and hasattr(array.data, "units")
-    )
+
+def _resolve_data_output_pint_unit(data_norm, fallback_unit: str = "dimensionless"):
+    """Determine the Pint unit to attach to interpolated output data."""
+
+    if data_norm.original_units is not None:
+        return data_norm.original_units
+    if data_norm.source_unit_str:
+        return data_norm.source_unit_str
+    return fallback_unit
 
 
 def _require_compiled_interp(function_name: str, *handles) -> None:
@@ -1249,19 +1356,17 @@ def _require_compiled_interp(function_name: str, *handles) -> None:
 
 
 def _reject_lazy_or_unit_backed_inputs(function_name: str, *arrays) -> None:
-    """Reject lazy or pint-backed arrays for compiled-only interpolation APIs."""
+    """Reject lazy Dask arrays for compiled-only interpolation APIs.
+
+    Pint/MetPy unit-backed arrays are accepted and normalized prior to
+    compiled `skyborn-backend` execution.
+    """
 
     active_arrays = [array for array in arrays if array is not None]
 
     if any(_is_dask_backed(array) for array in active_arrays):
         raise NotImplementedError(
             f"{function_name} no longer provides a Dask fallback path. "
-            "Use eager NumPy/xarray inputs backed by the compiled `skyborn-backend` kernels."
-        )
-
-    if any(_is_pint_backed(array) for array in active_arrays):
-        raise NotImplementedError(
-            f"{function_name} no longer provides a Pint/MetPy fallback path. "
             "Use eager NumPy/xarray inputs backed by the compiled `skyborn-backend` kernels."
         )
 
@@ -2146,7 +2251,45 @@ def interp_hybrid_to_pressure(
         "interp_hybrid_to_pressure", data, ps, hyam, hybm, t_bot, phi_sfc
     )
 
-    new_levels = np.asarray(new_levels)
+    data_norm = normalize_input(data, None, name="data")
+    ps_norm = normalize_input(ps, "Pa", name="ps")
+    hyam_norm = normalize_input(hyam, None, name="hyam")
+    hybm_norm = normalize_input(hybm, None, name="hybm")
+    p0_val, p0_pint = normalize_scalar(p0, "Pa", name="p0")
+    new_levels_norm = normalize_input(new_levels, "Pa", name="new_levels")
+    t_bot_norm = (
+        normalize_input(t_bot, "K", name="t_bot") if t_bot is not None else None
+    )
+    phi_sfc_norm = (
+        normalize_input(phi_sfc, "m**2 / s**2", name="phi_sfc")
+        if phi_sfc is not None
+        else None
+    )
+    any_pint = (
+        data_norm.was_pint
+        or ps_norm.was_pint
+        or hyam_norm.was_pint
+        or hybm_norm.was_pint
+        or p0_pint
+        or new_levels_norm.was_pint
+        or (t_bot_norm is not None and t_bot_norm.was_pint)
+        or (phi_sfc_norm is not None and phi_sfc_norm.was_pint)
+    )
+    data = data_norm.value
+    ps = ps_norm.value
+    hyam = hyam_norm.value
+    hybm = hybm_norm.value
+    p0 = p0_val
+    new_levels_raw = new_levels_norm.value
+    new_levels = np.asarray(
+        new_levels_raw.data
+        if isinstance(new_levels_raw, xr.DataArray)
+        else new_levels_raw
+    )
+    if t_bot_norm is not None:
+        t_bot = t_bot_norm.value
+    if phi_sfc_norm is not None:
+        phi_sfc = phi_sfc_norm.value
 
     # Check inputs
     if extrapolate and (variable is None):
@@ -2179,7 +2322,7 @@ def interp_hybrid_to_pressure(
 
     hyam, hybm = _align_hybrid_level_dimension(hyam, hybm, lev_dim)
     method = _normalize_interp_method(method)
-    return _interp_hybrid_to_pressure(
+    result = _interp_hybrid_to_pressure(
         data=data,
         ps=ps,
         hyam=hyam,
@@ -2193,6 +2336,9 @@ def interp_hybrid_to_pressure(
         t_bot=t_bot,
         phi_sfc=phi_sfc,
     )
+    if any_pint:
+        return attach_pint_units(result, _resolve_data_output_pint_unit(data_norm))
+    return result
 
 
 def interp_to_isentropic(
@@ -2266,6 +2412,32 @@ def interp_to_isentropic(
     if lev_dim not in pressure.dims:
         raise ValueError(f"`lev_dim` {lev_dim!r} is not a dimension of pressure")
 
+    _require_compiled_interp(
+        "interp_to_isentropic",
+        _dinterp_to_isentropic_corder_into,
+    )
+    _reject_lazy_or_unit_backed_inputs(
+        "interp_to_isentropic", data, temperature, pressure
+    )
+
+    data_norm = normalize_input(data, None, name="data")
+    temp_norm = normalize_input(temperature, "K", name="temperature")
+    pres_norm = normalize_input(pressure, "Pa", name="pressure")
+    theta_norm = normalize_input(theta_levels, "K", name="theta_levels")
+    p0_val, p0_pint = normalize_scalar(p0, "Pa", name="p0")
+    any_pint = (
+        data_norm.was_pint
+        or temp_norm.was_pint
+        or pres_norm.was_pint
+        or theta_norm.was_pint
+        or p0_pint
+    )
+    data = data_norm.value
+    temperature = temp_norm.value
+    pressure = pres_norm.value
+    theta_levels = theta_norm.value
+    p0 = p0_val
+
     theta_coord = _target_level_dataarray(
         theta_levels,
         default_dim=output_dim,
@@ -2276,14 +2448,6 @@ def interp_to_isentropic(
     target_theta = np.asarray(theta_coord.data, dtype=np.float64)
     if not np.isfinite(target_theta).all():
         raise ValueError("theta_levels must be finite")
-
-    _require_compiled_interp(
-        "interp_to_isentropic",
-        _dinterp_to_isentropic_corder_into,
-    )
-    _reject_lazy_or_unit_backed_inputs(
-        "interp_to_isentropic", data, temperature, pressure
-    )
 
     temperature, pressure = xr.align(temperature, pressure, join="exact")
     data, temperature = xr.align(data, temperature, join="exact")
@@ -2304,6 +2468,8 @@ def interp_to_isentropic(
         result = result.rename({"theta": theta_dim})
     result = result.assign_coords({theta_dim: theta_coord})
     result[theta_dim].attrs.update(theta_coord.attrs)
+    if any_pint:
+        return attach_pint_units(result, _resolve_data_output_pint_unit(data_norm))
     return result
 
 
@@ -2390,6 +2556,27 @@ def interp_sigma_to_hybrid(
         "interp_sigma_to_hybrid", data, sig_coords, ps, hyam, hybm
     )
 
+    data_norm = normalize_input(data, None, name="data")
+    sig_norm = normalize_input(sig_coords, None, name="sig_coords")
+    ps_norm = normalize_input(ps, "Pa", name="ps")
+    hyam_norm = normalize_input(hyam, None, name="hyam")
+    hybm_norm = normalize_input(hybm, None, name="hybm")
+    p0_val, p0_pint = normalize_scalar(p0, "Pa", name="p0")
+    any_pint = (
+        data_norm.was_pint
+        or sig_norm.was_pint
+        or ps_norm.was_pint
+        or hyam_norm.was_pint
+        or hybm_norm.was_pint
+        or p0_pint
+    )
+    data = data_norm.value
+    sig_coords = sig_norm.value
+    ps = ps_norm.value
+    hyam = hyam_norm.value
+    hybm = hybm_norm.value
+    p0 = p0_val
+
     # Determine the level dimension and then the interpolation axis
     if lev_dim is None:
         try:
@@ -2400,7 +2587,7 @@ def interp_sigma_to_hybrid(
             )
 
     method = _normalize_interp_method(method)
-    return _interp_sigma_to_hybrid(
+    result = _interp_sigma_to_hybrid(
         data=data,
         sig_coords=sig_coords,
         ps=ps,
@@ -2410,6 +2597,9 @@ def interp_sigma_to_hybrid(
         lev_dim=lev_dim,
         method=method,
     )
+    if any_pint:
+        return attach_pint_units(result, _resolve_data_output_pint_unit(data_norm))
+    return result
 
 
 def interp_multidim(
