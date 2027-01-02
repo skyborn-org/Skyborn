@@ -46,7 +46,7 @@
       'eco.c3Title': 'skyborn-plot',
       'eco.c3Desc': 'Pure-Rust <code>_plot_rs</code> vector &amp; contour geometry engine powering NCL-style <code>curly_vector</code> (<code>color_along_curve</code>, <code>avoid_overlap</code>, <code>cyclic</code>/<code>polar</code>), <code>curly_vector_key</code>, <code>arrow_contour</code>, <code>shadow_contourf</code>, isotropic &amp; global-pattern <code>scatter</code> stippling, and <code>gradient_fill_between</code>.',
       'eco.c4Title': 'Interp &amp; GridFill',
-      'eco.c4Desc': '<code>BilinearRegridder</code>, <code>ConservativeRegridder</code>, <code>NearestRegridder</code>, WRF curvilinear remapping (<code>rcm2points</code> / <code>rcm2rgrid</code>), hybrid-sigma levels, and Poisson / spectral gap filling.',
+      'eco.c4Desc': '<code>BilinearRegridder</code>, <code>ConservativeRegridder</code>, <code>NearestRegridder</code>, WRF curvilinear remapping (<code>rcm2points</code> / <code>rcm2rgrid</code>), hybrid-sigma levels, and unified <code>skyborn.gridfill</code> (<code>gridfill</code>, <code>gridfill_vector</code>, <code>GridFillPlan</code>, <code>SphericalPlan</code>, <code>fill</code>).',
       'eco.c5Title': 'Attribution &amp; Causality',
       'eco.c5Desc': 'Regularized Optimal Fingerprinting (<code>skyborn.ROF</code>), emergent constraint PDFs, Granger &amp; Liang–Kleeman information flow with AR(1) / phase-randomized surrogates, and climate index regressions.',
       'eco.c6Title': 'Optional [cdo] &amp; [grib]',
@@ -159,7 +159,7 @@
       'eco.c3Title': 'skyborn-plot',
       'eco.c3Desc': '纯 Rust <code>_plot_rs</code> 矢量与等值线几何引擎：支持 NCL 风格 <code>curly_vector</code>（连续着色、防重叠、周期经度与极坐标）、<code>curly_vector_key</code>、箭头等值线 <code>arrow_contour</code>、阴影填充、各向同性与全局晶格 <code>scatter</code> 打点及渐变填色。',
       'eco.c4Title': '网格插值与缺测填充',
-      'eco.c4Desc': '提供双线性/守恒/最近邻重网格类、WRF 曲线网格插值（<code>rcm2points</code> / <code>rcm2rgrid</code>）、混合垂直层转换以及物理一致的 Poisson 与球谐缺测填充。',
+      'eco.c4Desc': '提供双线性/守恒/最近邻重网格类、WRF 曲线网格插值（<code>rcm2points</code> / <code>rcm2rgrid</code>）、混合垂直层转换以及统一 <code>skyborn.gridfill</code>（<code>gridfill</code>、<code>gridfill_vector</code>、<code>GridFillPlan</code>、<code>SphericalPlan</code>、<code>fill</code>）。',
       'eco.c5Title': '归因分析与因果推断',
       'eco.c5Desc': '集成最优指纹归因（<code>skyborn.ROF</code>）、涌现约束（Emergent Constraints）、Granger 与 Liang–Kleeman 信息流因果及气候指数空间回归。',
       'eco.c6Title': '可选 [cdo] 与 [grib]',
@@ -425,11 +425,12 @@
     interp: {
       code: [
         'import xarray as xr',
-        'from skyborn.gridfill.xarray import fill',
+        'from skyborn.gridfill import GridFillPlan, SphericalPlan',
+        'from skyborn.gridfill.xarray import gridfill',
         'from skyborn.interp import Grid, ConservativeRegridder, interp_hybrid_to_pressure',
         '',
-        '# Physically consistent Poisson gap filling on xarray DataArray',
-        'sst_filled = fill(sst_with_gaps, eps=1e-4, cyclic=True)',
+        '# Physically consistent spherical gap filling on xarray DataArray',
+        'sst_filled = gridfill(sst_with_gaps, method="harmonic")',
         '',
         '# Conservative area-weighted regridding between regular grids',
         'src = Grid(lon_src, lat_src)',
@@ -440,8 +441,8 @@
         '# Hybrid-sigma to pressure interpolation',
         'temp_pl = interp_hybrid_to_pressure(temp_ml, ps, hyam, hybm, new_levels=[850, 500, 200])'
       ].join('\n'),
-      footEn: 'Includes Poisson and SphericalPlan gap filling, bilinear/conservative/nearest regridding, hybrid-pressure remapping, and WRF curvilinear helpers.',
-      footZh: '涵盖 Poisson 与球谐缺测填充、双线性/守恒/最近邻重网格、模式混合层转气压层及 WRF 曲线网格插值。'
+      footEn: 'Includes unified skyborn.gridfill (gridfill, gridfill_vector, GridFillPlan, SphericalPlan, and legacy fill), bilinear/conservative/nearest regridding, hybrid-pressure remapping, and WRF curvilinear helpers.',
+      footZh: '涵盖统一 skyborn.gridfill（gridfill、gridfill_vector、GridFillPlan、SphericalPlan 与传统 fill）、双线性/守恒/最近邻重网格、模式混合层转气压层及 WRF 曲线网格插值。'
     },
     thermo: {
       code: [

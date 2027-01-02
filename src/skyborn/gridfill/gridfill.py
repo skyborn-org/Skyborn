@@ -39,9 +39,11 @@ Examples:
     >>> print(f"Convergence: {converged}")
 
 Note:
-    This implementation requires compiled Cython extensions for optimal
-    performance. The core computational routines are implemented in
-    `_gridfill.pyx` and compiled during package installation.
+    Core planar Poisson relaxation routines delegate to the compiled Pure-Rust
+    ``skybornbackend.gridfill._gridfill`` backend for optimal performance.
+    For spherical, vector, or reusable plan-based gap filling, use
+    :func:`skyborn.gridfill.gridfill`, :func:`skyborn.gridfill.gridfill_vector`,
+    or :class:`skyborn.gridfill.GridFillPlan`.
 """
 
 import warnings
@@ -64,7 +66,7 @@ def _order_dims(grid: np.ndarray, xpos: int, ypos: int) -> tuple[np.ndarray, lis
 
     This internal function reorganizes the input array so that the y-dimension
     comes first, followed by the x-dimension, then all other dimensions. This
-    standardized ordering is required by the Cython computational routines.
+    standardized ordering is required by the backend computational routines.
 
     Parameters
     ----------
@@ -113,7 +115,7 @@ def _order_dims(grid: np.ndarray, xpos: int, ypos: int) -> tuple[np.ndarray, lis
 
 def _prep_data(grid: np.ndarray, xdim: int, ydim: int) -> tuple[np.ndarray, dict]:
     """
-    Prepare input data for the Cython filling algorithm.
+    Prepare input data for the backend filling algorithm.
 
     This function performs several preprocessing steps:
     1. Reorders dimensions to put spatial coordinates first
@@ -401,6 +403,9 @@ def fill(
 
     See Also
     --------
+    skyborn.gridfill.gridfill : Modern spherical scalar gap filling
+    skyborn.gridfill.gridfill_vector : Spherical vector wind gap filling
+    skyborn.gridfill.GridFillPlan : Reusable fixed-mask spherical gap-filling plan
     skyborn.gridfill.xarray.fill : Fill xarray DataArrays with automatic coordinate detection
     """
     if not hasattr(grids, "mask") or not hasattr(grids, "filled"):
