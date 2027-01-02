@@ -736,6 +736,10 @@
     if (foot) {
       foot.textContent = state.lang === 'zh' ? snippet.footZh : snippet.footEn;
     }
+    var pre = display.closest ? display.closest('.code-pre') : display.parentElement;
+    if (pre) {
+      syncScrollableRegion(pre);
+    }
   }
 
   function hasZhPrimaryBody() {
@@ -1386,15 +1390,159 @@
     });
   }
 
+  var SCROLLABLE_SELECTOR =
+    '.code-pre, .install-alt__pre, .nb-out, .table-wrap, .param-table-wrap';
+  var scrollableObserver = null;
+
+  function getScrollableRegionLabel(el) {
+    if (!el) {
+      return 'Scrollable region';
+    }
+    if (el.classList.contains('table-wrap') || el.classList.contains('param-table-wrap')) {
+      var caption = el.querySelector('caption');
+      if (caption && caption.textContent && caption.textContent.trim()) {
+        return caption.textContent.trim();
+      }
+      var entry = el.closest ? el.closest('.api-entry') : null;
+      var entryName = entry ? entry.querySelector('.api-entry__name') : null;
+      if (entryName && entryName.textContent && entryName.textContent.trim()) {
+        return entryName.textContent.trim() + ' parameters';
+      }
+      return el.classList.contains('param-table-wrap')
+        ? 'Scrollable parameter table'
+        : 'Scrollable data table';
+    }
+    if (el.classList.contains('install-alt__pre')) {
+      var installAlt = el.closest ? el.closest('.install-alt') : null;
+      var altLabel = installAlt ? installAlt.querySelector('.install-alt__bar .hud-label') : null;
+      if (altLabel && altLabel.textContent && altLabel.textContent.trim()) {
+        return altLabel.textContent.trim();
+      }
+      return 'Scrollable installation commands';
+    }
+    if (el.classList.contains('nb-out')) {
+      var outCell = el.closest ? el.closest('.nb-cell') : null;
+      var outTag = outCell ? outCell.querySelector('.nb-cell__tag') : null;
+      if (outTag && outTag.textContent && outTag.textContent.trim()) {
+        return 'Code output: ' + outTag.textContent.trim();
+      }
+      return 'Scrollable code output';
+    }
+    if (el.classList.contains('code-pre')) {
+      var nbCell = el.closest ? el.closest('.nb-cell') : null;
+      var nbTag = nbCell ? nbCell.querySelector('.nb-cell__tag') : null;
+      if (nbTag && nbTag.textContent && nbTag.textContent.trim()) {
+        return 'Code block: ' + nbTag.textContent.trim();
+      }
+      var codeShell = el.closest ? el.closest('.code-shell') : null;
+      var activeTab = codeShell ? codeShell.querySelector('.code-tab.is-active') : null;
+      if (activeTab && activeTab.textContent && activeTab.textContent.trim()) {
+        return 'Code example: ' + activeTab.textContent.trim();
+      }
+      return 'Scrollable code block';
+    }
+    return 'Scrollable region';
+  }
+
+  function clearScrollableAttrs(el) {
+    el.removeAttribute('tabindex');
+    el.removeAttribute('role');
+    el.removeAttribute('aria-label');
+    el.removeAttribute('data-pending-unfocusable');
+  }
+
+  function isScrollableOverflowing(el) {
+    if (!el) {
+      return false;
+    }
+    if (el.closest && el.closest('details:not([open])')) {
+      return false;
+    }
+    return el.clientWidth > 0 && el.scrollWidth > el.clientWidth;
+  }
+
+  function handleDeferredUnfocusableBlur(e) {
+    var el = e.currentTarget;
+    el.removeEventListener('blur', handleDeferredUnfocusableBlur);
+    if (el.getAttribute('data-pending-unfocusable') === 'true') {
+      if (!isScrollableOverflowing(el)) {
+        clearScrollableAttrs(el);
+      } else {
+        el.removeAttribute('data-pending-unfocusable');
+      }
+    }
+  }
+
+  function syncScrollableRegion(el) {
+    if (!el) {
+      return;
+    }
+    var overflows = isScrollableOverflowing(el);
+    if (overflows) {
+      if (el.getAttribute('data-pending-unfocusable') === 'true') {
+        el.removeAttribute('data-pending-unfocusable');
+        el.removeEventListener('blur', handleDeferredUnfocusableBlur);
+      }
+      el.setAttribute('tabindex', '0');
+      el.setAttribute('role', 'region');
+      el.setAttribute('aria-label', getScrollableRegionLabel(el));
+    } else if (document.activeElement === el) {
+      if (el.getAttribute('data-pending-unfocusable') !== 'true') {
+        el.setAttribute('data-pending-unfocusable', 'true');
+        el.addEventListener('blur', handleDeferredUnfocusableBlur);
+      }
+    } else {
+      el.removeEventListener('blur', handleDeferredUnfocusableBlur);
+      clearScrollableAttrs(el);
+    }
+  }
+
+  function syncScrollableRegions(root) {
+    var scope = root && root.querySelectorAll ? root : document;
+    var nodes = scope.querySelectorAll(SCROLLABLE_SELECTOR);
+    for (var i = 0; i < nodes.length; i++) {
+      syncScrollableRegion(nodes[i]);
+    }
+  }
+
+  function initScrollableRegions() {
+    var nodes = document.querySelectorAll(SCROLLABLE_SELECTOR);
+    if (nodes.length === 0) {
+      return;
+    }
+    if (typeof ResizeObserver === 'function') {
+      scrollableObserver = new ResizeObserver(function (entries) {
+        for (var i = 0; i < entries.length; i++) {
+          syncScrollableRegion(entries[i].target);
+        }
+      });
+      for (var j = 0; j < nodes.length; j++) {
+        scrollableObserver.observe(nodes[j]);
+      }
+    }
+    syncScrollableRegions(document);
+    if (document.fonts && document.fonts.ready && typeof document.fonts.ready.then === 'function') {
+      document.fonts.ready.then(function () {
+        syncScrollableRegions(document);
+      });
+    }
+  }
+
   function bindApiFilter() {
     var input = document.getElementById('api-filter');
     var toggleBtn = document.getElementById('api-expand-toggle');
     var entries = document.querySelectorAll('.api-entry');
     for (var e = 0; e < entries.length; e++) {
-      entries[e].addEventListener('toggle', function () {
-        updateSectionMarks();
-        updateRuler();
-      });
+      (function (entry) {
+        entry.addEventListener('toggle', function () {
+          syncScrollableRegions(entry);
+          window.requestAnimationFrame(function () {
+            syncScrollableRegions(entry);
+          });
+          updateSectionMarks();
+          updateRuler();
+        });
+      })(entries[e]);
     }
 
     if (toggleBtn) {
@@ -1405,6 +1553,10 @@
           entries[i].open = expanded;
         }
         toggleBtn.textContent = expanded ? 'COLLAPSE ALL' : 'EXPAND ALL';
+        syncScrollableRegions(document);
+        window.requestAnimationFrame(function () {
+          syncScrollableRegions(document);
+        });
         updateSectionMarks();
         updateRuler();
       });
@@ -1455,6 +1607,7 @@
       if (emptyState) {
         emptyState.hidden = !(q !== '' && visibleCards === 0);
       }
+      syncScrollableRegions(document);
       updateSectionMarks();
       updateRuler();
     }
@@ -1645,6 +1798,7 @@
     }
 
     bindApiFilter();
+    initScrollableRegions();
     bindRulerEvents();
     updateSectionMarks();
     updateRuler();
@@ -1673,11 +1827,13 @@
     }, { passive: true });
 
     window.addEventListener('resize', function () {
+      syncScrollableRegions(document);
       updateSectionMarks();
       scheduleUpdate();
     }, { passive: true });
 
     window.addEventListener('load', function () {
+      syncScrollableRegions(document);
       updateSectionMarks();
       scheduleUpdate();
     }, { passive: true });
