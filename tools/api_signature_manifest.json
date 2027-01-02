@@ -268,6 +268,16 @@
               "qualname": "ventilated_pi"
             },
             {
+              "name": "ventilation.absolute_vorticity_850",
+              "module": "skyborn.calc.ventilation",
+              "qualname": "absolute_vorticity_850"
+            },
+            {
+              "name": "calculate_theta_se",
+              "module": "skyborn.calc.calculations",
+              "qualname": "calculate_theta_se"
+            },
+            {
               "name": "troposphere.trop_wmo",
               "module": "skyborn.calc.troposphere",
               "qualname": "trop_wmo"

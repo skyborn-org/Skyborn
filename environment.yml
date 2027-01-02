@@ -5,20 +5,17 @@ channels:
 dependencies:
   - python>=3.10
   - numpy
-  - libblas=*=*openblas
-  - liblapack=*=*openblas
+  - pandas
   - xarray
+  - scipy
   - matplotlib
   - seaborn
   - pytest
   - pytest-cov
-  - pkg-config
   - eccodes # For GRIB processing
-  # Documentation dependencies
-  - sphinx
   - pip
   - pip:
-      - sphinx-book-theme
-      - myst-parser
-      - nbsphinx
+      - skyborn-plot>=0.2.7
+      - skyborn-spharm>=0.2.2
+      - skyborn-backend>=0.2.4
       - jupyter

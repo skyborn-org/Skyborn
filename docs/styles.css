@@ -1764,6 +1764,10 @@ pre {
   color: var(--ink-strong);
 }
 
+.api-optional-extra {
+  margin-bottom: 12px;
+}
+
 @media (max-width: 720px) {
   .api-entry__sig-preview {
     white-space: normal;

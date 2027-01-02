@@ -1,42 +1,32 @@
 {% set name = "skyborn" %}
-{% set version = "0.4.4" %}
-{% set commit = "53a1a0fccbe7bff459ade7a3d881f2976c85d214" %}
+{% set version = "0.5.4" %}
 
 package:
   name: {{ name|lower }}
   version: {{ version }}
 
 source:
-  url: https://github.com/QianyeSu/Skyborn/archive/{{ commit }}.tar.gz
-  sha256: 4018d809218c96b9e36c759f23b9021a5e322097d83cac998fee976080149944
+  url: https://github.com/skyborn-org/Skyborn/archive/refs/tags/v{{ version }}.tar.gz
 
 build:
+  noarch: python
   number: 0
   script: {{ PYTHON }} -m pip install . -vv --no-deps --no-build-isolation
 
 requirements:
-  build:
-    - {{ stdlib('c') }}
-    - {{ compiler('c') }}
-    - {{ compiler('fortran') }}
   host:
-    - python
+    - python >=3.10
     - pip
-    - setuptools >=61
-    - wheel
-    - numpy >=1.24
-    - cython >=3
-    - meson
-    - ninja
-    - libgomp  # [linux]
-    - libgomp  # [win]
-    - llvm-openmp  # [osx]
+    - hatchling >=1.25.0
   run:
-    - python
+    - python >=3.10
     - numpy
     - pandas
     - xarray
     - scipy
+    - skyborn-plot >=0.2.7
+    - skyborn-spharm >=0.2.2
+    - skyborn-backend >=0.2.4
 
 test:
   requires:
@@ -46,19 +36,25 @@ test:
     - skyborn.calc
     - skyborn.interp
     - skyborn.spharm
+    - skyborn.windspharm
+    - skyborn.gridfill
+    - skyborn.plot
+    - skyborn.ROF
+    - skyborn.gradients
   commands:
-    - python -c "import skyborn.spharm._spherepack; import skyborn.calc.geostrophic.geostrophicwind; import skyborn.calc.troposphere.tropopause_height; import skyborn.calc.growth_rate.growth_rate_kernels; import skyborn.calc.GPI.tropical_cyclone_potential_intensity; import skyborn.calc.mann_kendall.mann_kendall_core"
+    - python -c "import skyborn; import skyborn.calc.geostrophic; import skyborn.calc.troposphere; import skyborn.calc.growth_rate; import skyborn.calc.GPI; import skyborn.calc.mann_kendall; import skyborn.gridfill; import skyborn.windspharm"
     - pip check
 
 about:
-  home: https://github.com/QianyeSu/Skyborn
-  dev_url: https://github.com/QianyeSu/Skyborn
+  home: https://github.com/skyborn-org/Skyborn
+  dev_url: https://github.com/skyborn-org/Skyborn
   doc_url: https://skyborn.readthedocs.io/
   summary: Atmospheric science research utilities
   description: |
-    Skyborn is an atmospheric science research utilities package with Python,
-    Fortran, and Cython components for interpolation, spherical harmonics,
-    trend analysis, and related meteorological workflows.
+    Skyborn is a pure-Python atmospheric science research utilities package
+    powered by self-contained Pure-Rust backend wheels (skyborn-backend,
+    skyborn-spharm, and skyborn-plot) for interpolation, spherical harmonics,
+    trend analysis, thermodynamics, and meteorological plotting workflows.
   license: BSD-3-Clause
   license_file: LICENSE
 

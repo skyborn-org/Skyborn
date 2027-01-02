@@ -176,3 +176,23 @@ def test_validate_api_html_catches_regressions(
     )
     errors = gen.validate_api_html(baseline + bad_snippet)
     assert any(expected_substr in err for err in errors), errors
+
+
+def test_optional_extras_detected_and_rendered_in_api_html() -> None:
+    gen = _load_generator()
+    from skyborn.calc import granger_causality, mann_kendall_xarray
+    from skyborn.calc.calculations import calculate_theta_se
+    from skyborn.calc.ventilation import absolute_vorticity_850
+    from skyborn.interp import NearestRegridder, triple_to_grid
+
+    assert gen._detect_optional_extras(granger_causality) == ("causality",)
+    assert gen._detect_optional_extras(mann_kendall_xarray) == ("dask",)
+    assert gen._detect_optional_extras(triple_to_grid) == ("dask",)
+    assert gen._detect_optional_extras(NearestRegridder) == ("regrid",)
+    assert gen._detect_optional_extras(calculate_theta_se) == ("meteo",)
+    assert gen._detect_optional_extras(absolute_vorticity_850) == ("meteo",)
+
+    html_text = DOCS_API_PATH.read_text(encoding="utf-8")
+    for extra in ("meteo", "causality", "dask", "regrid"):
+        assert f"EXTRA: [{extra}]" in html_text
+        assert f"pip install &quot;skyborn[{extra}]&quot;" in html_text

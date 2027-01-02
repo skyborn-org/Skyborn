@@ -204,8 +204,8 @@
                 <span class="cell-badge">OPTIONAL EXTRAS</span>
                 <span class="cell-num hud-label">06</span>
               </div>
-              <h3 class="cell-title" data-i18n="eco.c6Title">Optional [cdo] &amp; [grib]</h3>
-              <p class="cell-desc" data-i18n="eco.c6Desc">Install <code>pip install "skyborn[cdo]"</code> for a bundled CDO CLI binary (<code>skyborn.cdo</code>) on Linux x86_64, macOS arm64, and Windows AMD64, or <code>skyborn[grib]</code> for GRIB workflows.</p>
+              <h3 class="cell-title" data-i18n="eco.c6Title">Optional Feature Extras</h3>
+              <p class="cell-desc" data-i18n="eco.c6Desc">Add optional dependencies on demand: <code>skyborn[meteo]</code> (MetPy), <code>skyborn[causality]</code> (statsmodels), <code>skyborn[dask]</code> (chunked workflows), <code>skyborn[regrid]</code> (scikit-learn), or <code>skyborn[all]</code>; plus <code>skyborn[cdo]</code> (bundled CDO CLI) and <code>skyborn[grib]</code> (cfgrib + eccodes).</p>
               <a class="cell-link" href="api.html#cdo">skyborn.cdo →</a>
             </article>
           </div>
@@ -588,8 +588,13 @@
                   <span class="hud-label" data-i18n="get.altLabel">OPTIONAL EXTRAS &amp; SOURCE INSTALL</span>
                   <button type="button" id="copy-alt-btn" class="copy-btn hud-label" aria-label="Copy optional extras and source install commands" data-i18n="btn.copy">COPY</button>
                 </div>
-                <pre class="install-alt__pre"><code id="install-alt-cmd">pip install "skyborn[cdo]"    # Bundled CDO CLI binary
-pip install "skyborn[grib]"   # Optional cfgrib + eccodes
+                <pre class="install-alt__pre"><code id="install-alt-cmd">pip install "skyborn[meteo]"     # MetPy support
+pip install "skyborn[causality]" # statsmodels support
+pip install "skyborn[dask]"      # Dask chunked arrays
+pip install "skyborn[regrid]"    # scikit-learn regrid
+pip install "skyborn[all]"       # All analytical extras
+pip install "skyborn[cdo]"       # Bundled CDO binary
+pip install "skyborn[grib]"      # cfgrib + eccodes
 pip install git+https://github.com/skyborn-org/Skyborn.git</code></pre>
               </div>
             </div>
