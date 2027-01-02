@@ -1,0 +1,620 @@
+{
+  "schema_version": 1,
+  "sections": [
+    {
+      "id": "spharm",
+      "anchor_label": "SPHARM",
+      "anchor_label_zh": "球谐变换",
+      "eyebrow_left": "01 / SKYBORN.SPHARM",
+      "eyebrow_right": "BACKED BY SKYBORN-SPHARM (_SPHARM_RS)",
+      "cards": [
+        {
+          "title": "skyborn.spharm.SpharmTransform / Spharmt",
+          "badge": "PURE RUST · FAER + RUSTFFT",
+          "entries": [
+            {
+              "name": "SpharmTransform",
+              "module": "skyborn.spharm",
+              "qualname": "SpharmTransform",
+              "default_open": true
+            },
+            {
+              "name": "SpharmTransform.grdtospec",
+              "module": "skyborn.spharm",
+              "qualname": "SpharmTransform.grdtospec"
+            },
+            {
+              "name": "SpharmTransform.spectogrd",
+              "module": "skyborn.spharm",
+              "qualname": "SpharmTransform.spectogrd"
+            },
+            {
+              "name": "SpharmTransform.getvrtdivspec",
+              "module": "skyborn.spharm",
+              "qualname": "SpharmTransform.getvrtdivspec"
+            },
+            {
+              "name": "SpharmTransform.getuv",
+              "module": "skyborn.spharm",
+              "qualname": "SpharmTransform.getuv"
+            },
+            {
+              "name": "SpharmTransform.getpsichi",
+              "module": "skyborn.spharm",
+              "qualname": "SpharmTransform.getpsichi"
+            },
+            {
+              "name": "SpharmTransform.getgrad",
+              "module": "skyborn.spharm",
+              "qualname": "SpharmTransform.getgrad"
+            },
+            {
+              "name": "SpharmTransform.specsmooth",
+              "module": "skyborn.spharm",
+              "qualname": "SpharmTransform.specsmooth"
+            },
+            {
+              "name": "regrid",
+              "module": "skyborn.spharm",
+              "qualname": "regrid"
+            }
+          ]
+        },
+        {
+          "title": "skyborn.spharm.ReducedGaussianTransform & Spectral Utilities",
+          "badge": "O80 – O1280 PACKED GRIDS",
+          "entries": [
+            {
+              "name": "ReducedGaussianTransform",
+              "module": "skyborn.spharm",
+              "qualname": "ReducedGaussianTransform"
+            },
+            {
+              "name": "gaussian_lats_wts",
+              "module": "skyborn.spharm",
+              "qualname": "gaussian_lats_wts"
+            },
+            {
+              "name": "getspecindx",
+              "module": "skyborn.spharm",
+              "qualname": "getspecindx"
+            },
+            {
+              "name": "legendre",
+              "module": "skyborn.spharm",
+              "qualname": "legendre"
+            },
+            {
+              "name": "getgeodesicpts",
+              "module": "skyborn.spharm",
+              "qualname": "getgeodesicpts"
+            },
+            {
+              "name": "specintrp",
+              "module": "skyborn.spharm",
+              "qualname": "specintrp"
+            },
+            {
+              "name": "gridfill",
+              "module": "skyborn.spharm",
+              "qualname": "gridfill"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "windspharm",
+      "anchor_label": "WINDSPHARM",
+      "anchor_label_zh": "风场球谐",
+      "eyebrow_left": "02 / SKYBORN.WINDSPHARM",
+      "eyebrow_right": "XARRAY · STANDARD · REDUCED GAUSSIAN",
+      "cards": [
+        {
+          "title": "skyborn.windspharm.{xarray, standard, reduced}.VectorWind",
+          "badge": "CF-AWARE & NUMPY",
+          "entries": [
+            {
+              "name": "VectorWind (xarray)",
+              "module": "skyborn.windspharm.xarray",
+              "qualname": "VectorWind",
+              "default_open": true
+            },
+            {
+              "name": "VectorWind.vorticity",
+              "module": "skyborn.windspharm.xarray",
+              "qualname": "VectorWind.vorticity"
+            },
+            {
+              "name": "VectorWind.divergence",
+              "module": "skyborn.windspharm.xarray",
+              "qualname": "VectorWind.divergence"
+            },
+            {
+              "name": "VectorWind.sfvp",
+              "module": "skyborn.windspharm.xarray",
+              "qualname": "VectorWind.sfvp"
+            },
+            {
+              "name": "VectorWind.helmholtz",
+              "module": "skyborn.windspharm.xarray",
+              "qualname": "VectorWind.helmholtz"
+            },
+            {
+              "name": "VectorWind.rossbywavesource",
+              "module": "skyborn.windspharm.xarray",
+              "qualname": "VectorWind.rossbywavesource"
+            },
+            {
+              "name": "VectorWind.truncate",
+              "module": "skyborn.windspharm.xarray",
+              "qualname": "VectorWind.truncate"
+            },
+            {
+              "name": "VectorWind (standard)",
+              "module": "skyborn.windspharm.standard",
+              "qualname": "VectorWind"
+            },
+            {
+              "name": "ReducedVectorWind",
+              "module": "skyborn.windspharm.reduced",
+              "qualname": "ReducedVectorWind"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "calc",
+      "anchor_label": "CALC",
+      "anchor_label_zh": "统计与热力学",
+      "eyebrow_left": "03 / SKYBORN.CALC",
+      "eyebrow_right": "BACKED BY SKYBORN-BACKEND (_BACKEND_RS)",
+      "cards": [
+        {
+          "title": "Mann–Kendall Trends, Regression, Causality & Emergent Constraints",
+          "badge": "RAYON BATCH KERNELS",
+          "entries": [
+            {
+              "name": "mann_kendall_multidim",
+              "module": "skyborn.calc",
+              "qualname": "mann_kendall_multidim",
+              "default_open": true
+            },
+            {
+              "name": "mann_kendall_xarray",
+              "module": "skyborn.calc",
+              "qualname": "mann_kendall_xarray"
+            },
+            {
+              "name": "mann_kendall_test",
+              "module": "skyborn.calc",
+              "qualname": "mann_kendall_test"
+            },
+            {
+              "name": "linear_regression",
+              "module": "skyborn.calc",
+              "qualname": "linear_regression"
+            },
+            {
+              "name": "spatial_correlation",
+              "module": "skyborn.calc",
+              "qualname": "spatial_correlation"
+            },
+            {
+              "name": "liang_causality",
+              "module": "skyborn.calc",
+              "qualname": "liang_causality"
+            },
+            {
+              "name": "granger_causality",
+              "module": "skyborn.calc",
+              "qualname": "granger_causality"
+            },
+            {
+              "name": "emergent_constraint_prior",
+              "module": "skyborn.calc",
+              "qualname": "emergent_constraint_prior"
+            },
+            {
+              "name": "emergent_constraint_posterior",
+              "module": "skyborn.calc",
+              "qualname": "emergent_constraint_posterior"
+            }
+          ]
+        },
+        {
+          "title": "Atmospheric Thermodynamics, Tropopause & Growth Rates",
+          "badge": "MULTI-LEVEL KERNELS",
+          "entries": [
+            {
+              "name": "GPI.potential_intensity",
+              "module": "skyborn.calc.GPI",
+              "qualname": "potential_intensity"
+            },
+            {
+              "name": "GPI.pi_log_decomposition",
+              "module": "skyborn.calc.GPI",
+              "qualname": "pi_log_decomposition"
+            },
+            {
+              "name": "cape.calculate_cape_cin",
+              "module": "skyborn.calc.cape",
+              "qualname": "calculate_cape_cin"
+            },
+            {
+              "name": "cape.calculate_most_unstable_cape_cin",
+              "module": "skyborn.calc.cape",
+              "qualname": "calculate_most_unstable_cape_cin"
+            },
+            {
+              "name": "dcape.calculate_dcape",
+              "module": "skyborn.calc.dcape",
+              "qualname": "calculate_dcape"
+            },
+            {
+              "name": "srh.calculate_storm_relative_helicity",
+              "module": "skyborn.calc.srh",
+              "qualname": "calculate_storm_relative_helicity"
+            },
+            {
+              "name": "ventilation.ventilation_index",
+              "module": "skyborn.calc.ventilation",
+              "qualname": "ventilation_index"
+            },
+            {
+              "name": "ventilation.ventilated_pi",
+              "module": "skyborn.calc.ventilation",
+              "qualname": "ventilated_pi"
+            },
+            {
+              "name": "troposphere.trop_wmo",
+              "module": "skyborn.calc.troposphere",
+              "qualname": "trop_wmo"
+            },
+            {
+              "name": "troposphere.trop_wmo_profile",
+              "module": "skyborn.calc.troposphere",
+              "qualname": "trop_wmo_profile"
+            },
+            {
+              "name": "growth_rate.baroc_growth_rate",
+              "module": "skyborn.calc.growth_rate",
+              "qualname": "baroc_growth_rate"
+            },
+            {
+              "name": "geostrophic.geostrophic_wind",
+              "module": "skyborn.calc.geostrophic",
+              "qualname": "geostrophic_wind"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "interp",
+      "anchor_label": "INTERP & GRIDFILL",
+      "anchor_label_zh": "插值与缺测填补",
+      "eyebrow_left": "04 / SKYBORN.INTERP & GRIDFILL",
+      "eyebrow_right": "REGRIDDING · VERTICAL INTERP · POISSON FILL",
+      "cards": [
+        {
+          "title": "skyborn.interp Regridding & Vertical Remapping",
+          "badge": "PURE RUST C-ORDER",
+          "entries": [
+            {
+              "name": "Grid",
+              "module": "skyborn.interp",
+              "qualname": "Grid",
+              "default_open": true
+            },
+            {
+              "name": "BilinearRegridder",
+              "module": "skyborn.interp",
+              "qualname": "BilinearRegridder"
+            },
+            {
+              "name": "ConservativeRegridder",
+              "module": "skyborn.interp",
+              "qualname": "ConservativeRegridder"
+            },
+            {
+              "name": "NearestRegridder",
+              "module": "skyborn.interp",
+              "qualname": "NearestRegridder"
+            },
+            {
+              "name": "regrid_dataset",
+              "module": "skyborn.interp",
+              "qualname": "regrid_dataset"
+            },
+            {
+              "name": "interp_hybrid_to_pressure",
+              "module": "skyborn.interp",
+              "qualname": "interp_hybrid_to_pressure"
+            },
+            {
+              "name": "interp_sigma_to_hybrid",
+              "module": "skyborn.interp",
+              "qualname": "interp_sigma_to_hybrid"
+            },
+            {
+              "name": "interp_to_isentropic",
+              "module": "skyborn.interp",
+              "qualname": "interp_to_isentropic"
+            },
+            {
+              "name": "rcm2points",
+              "module": "skyborn.interp",
+              "qualname": "rcm2points"
+            },
+            {
+              "name": "rcm2rgrid",
+              "module": "skyborn.interp",
+              "qualname": "rcm2rgrid"
+            },
+            {
+              "name": "triple_to_grid",
+              "module": "skyborn.interp",
+              "qualname": "triple_to_grid"
+            }
+          ]
+        },
+        {
+          "id": "gridfill",
+          "title": "skyborn.gridfill Poisson Gap-Filling",
+          "badge": "POISSON SOR SOLVER",
+          "entries": [
+            {
+              "name": "gridfill.fill",
+              "module": "skyborn.gridfill",
+              "qualname": "fill"
+            },
+            {
+              "name": "gridfill.xarray.fill",
+              "module": "skyborn.gridfill.xarray",
+              "qualname": "fill"
+            },
+            {
+              "name": "gridfill.xarray.fill_multiple",
+              "module": "skyborn.gridfill.xarray",
+              "qualname": "fill_multiple"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "plot",
+      "anchor_label": "PLOT",
+      "anchor_label_zh": "可视化绘图",
+      "eyebrow_left": "05 / SKYBORN.PLOT",
+      "eyebrow_right": "BACKED BY SKYBORN-PLOT (_PLOT_RS)",
+      "cards": [
+        {
+          "title": "skyborn.plot — Publication-Ready Atmospheric Visualization",
+          "badge": "NCL-STYLE + CARTOPY",
+          "entries": [
+            {
+              "name": "curly_vector",
+              "module": "skyborn.plot",
+              "qualname": "curly_vector",
+              "default_open": true,
+              "sig_preview": "curly_vector(ax, x, y, u, v, *, density=1, ...) | curly_vector(ds, x, y, u, v, *, ax=None, ...)",
+              "signatures": [
+                "curly_vector(ax, x, y, u, v, *, density=1, linewidth=None, color=None, cmap=None, norm=None, arrowsize=1, arrowstyle='->', transform=None, ref_magnitude=None, ref_length=None, ref_length_px=None, **kwargs) -> CurlyVectorPlotSet",
+                "curly_vector(x, y, u, v, *, ax=None, density=1, **kwargs) -> CurlyVectorPlotSet",
+                "curly_vector(ax, u_da, v_da, *, density=1, **kwargs) -> CurlyVectorPlotSet",
+                "curly_vector(ds, x='lon', y='lat', u='u', v='v', *, ax=None, isel=None, density=1, **kwargs) -> CurlyVectorPlotSet"
+              ]
+            },
+            {
+              "name": "curly_vector_key",
+              "module": "skyborn.plot",
+              "qualname": "curly_vector_key",
+              "sig_preview": "curly_vector_key(ax, curly_vector_set, U=2.0, units='m/s', *, loc='lower right', ...)",
+              "signatures": [
+                "curly_vector_key(ax, curly_vector_set, U=2.0, units='m/s', *, label=None, description=None, width=0.15, height=0.1, loc='lower right', x=None, y=None, labelpos='N', frameon=True, **kwargs) -> CurlyVectorKey",
+                "curly_vector_key(curly_vector_set, U=2.0, units='m/s', *, ax=None, loc='lower right', **kwargs) -> CurlyVectorKey"
+              ]
+            },
+            {
+              "name": "arrow_contour",
+              "module": "skyborn.plot",
+              "qualname": "arrow_contour",
+              "sig_preview": "arrow_contour(ax, X, Y, Z, levels=None, *, arrows=True, arrow_count=1, ...) | arrow_contour(ax, da, levels=None, ...)",
+              "signatures": [
+                "arrow_contour(ax, X, Y, Z, levels=None, *, arrows=True, arrow_count=1, arrow_size=0.45, arrow_length_fraction=0.035, arrow_length_points=None, arrow_max_length=10.0, positive_direction='clockwise', arrowstyle='swept', arrow_angle=22.5, arrow_min_spacing=None, arrow_min_path_length=None, **kwargs) -> QuadContourSet",
+                "arrow_contour(X, Y, Z, levels=None, *, ax=None, arrows=True, **kwargs) -> QuadContourSet",
+                "arrow_contour(ax, da, levels=None, *, arrows=True, **kwargs) -> QuadContourSet"
+              ],
+              "returns_override": "matplotlib.contour.QuadContourSet\n    The contour set returned by ``Axes.contour``. Added arrow artists are available as ``result._skyborn_contour_arrows``."
+            },
+            {
+              "name": "arrow_contour_clabel",
+              "module": "skyborn.plot",
+              "qualname": "arrow_contour_clabel"
+            },
+            {
+              "name": "scatter",
+              "module": "skyborn.plot",
+              "qualname": "scatter",
+              "sig_preview": "scatter(ax, x, y, s=None, c=None, *, where=None, density=None, ...) | scatter(ax, where=mask_da, ...)",
+              "signatures": [
+                "scatter(ax, x, y, s=None, c=None, *, where=None, mask=None, density=None, distance=None, placement='auto', pattern=None, angle=None, thin_method=None, priority=None, seed=None, transform=None, zorder=None, **kwargs) -> PathCollection",
+                "scatter(x, y, s=None, c=None, *, ax=None, where=None, mask=None, density=None, **kwargs) -> PathCollection",
+                "scatter(ax, where=mask_da, *, density=None, placement='auto', pattern=None, **kwargs) -> PathCollection"
+              ]
+            },
+            {
+              "name": "shadow_contourf",
+              "module": "skyborn.plot",
+              "qualname": "shadow_contourf",
+              "sig_preview": "shadow_contourf(ax, X, Y, Z, levels=None, *, shadow=True, shadow_offset=(2.0, -2.0), ...) | shadow_contourf(ax, da, levels=None, ...)",
+              "signatures": [
+                "shadow_contourf(ax, X, Y, Z, levels=None, *, shadow=True, shadow_offset=(2.0, -2.0), shadow_alpha=0.35, shadow_color='black', shadow_blur=1.2, shadow_boundary_margin=0.1, shadow_backend='standard', **kwargs) -> QuadContourSet",
+                "shadow_contourf(X, Y, Z, levels=None, *, ax=None, shadow=True, **kwargs) -> QuadContourSet",
+                "shadow_contourf(ax, da, levels=None, *, shadow=True, **kwargs) -> QuadContourSet"
+              ]
+            },
+            {
+              "name": "gradient_fill_between",
+              "module": "skyborn.plot",
+              "qualname": "gradient_fill_between",
+              "sig_preview": "gradient_fill_between(ax, x, y1, y2=0, *, cmap='YlOrBr', alpha=1.0, resolution='auto', ...)",
+              "signatures": [
+                "gradient_fill_between(ax, x, y1, y2=0, *, cmap='YlOrBr', alpha=1.0, resolution='auto', interpolation='bicubic', zorder=None, edge_mode='auto') -> GradientFillBetween",
+                "gradient_fill_between(x, y1, y2=0, *, ax=None, cmap='YlOrBr', alpha=1.0, resolution='auto', interpolation='bicubic', zorder=None, edge_mode='auto') -> GradientFillBetween"
+              ]
+            },
+            {
+              "name": "add_equal_axes",
+              "module": "skyborn.plot",
+              "qualname": "add_equal_axes"
+            },
+            {
+              "name": "add_centered_axes",
+              "module": "skyborn.plot",
+              "qualname": "add_centered_axes"
+            },
+            {
+              "name": "createFigure",
+              "module": "skyborn.plot",
+              "qualname": "createFigure",
+              "summary_override": "Create a Matplotlib figure with optional subplot-layout adjustments (deprecated compatibility alias for :func:`create_figure`).",
+              "params_override": [
+                {
+                  "name": "figsize",
+                  "type": "tuple[float, float] · default: (12, 8)",
+                  "desc": "Width and height of the figure in inches."
+                },
+                {
+                  "name": "dpi",
+                  "type": "float · default: 300",
+                  "desc": "Resolution of the figure in dots per inch."
+                },
+                {
+                  "name": "subplotAdj",
+                  "type": "Mapping[str, float] | None · default: None",
+                  "desc": "Optional keyword arguments forwarded to ``figure.subplots_adjust`` on the newly created figure (such as ``left``, ``right``, ``top``, ``bottom``, ``wspace``, and ``hspace``)."
+                },
+                {
+                  "name": "**kwargs",
+                  "type": "Any · optional",
+                  "desc": "Additional keyword arguments forwarded to :func:`matplotlib.pyplot.figure`."
+                }
+              ],
+              "returns_override": "matplotlib.figure.Figure\n    The newly created Matplotlib figure instance."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rof",
+      "anchor_label": "ROF & CDO",
+      "anchor_label_zh": "归因与梯度",
+      "eyebrow_left": "06 / SKYBORN.ROF · GRADIENTS · CDO",
+      "eyebrow_right": "OPTIMAL FINGERPRINTING · SPHERICAL GRADIENTS · CDO",
+      "cards": [
+        {
+          "id": "gradients",
+          "title": "skyborn.ROF & skyborn.gradients",
+          "badge": "ATTRIBUTION & DIFF",
+          "entries": [
+            {
+              "name": "AttributionModel",
+              "module": "skyborn.ROF",
+              "qualname": "AttributionModel",
+              "default_open": true
+            },
+            {
+              "name": "AttributionModel.ols",
+              "module": "skyborn.ROF",
+              "qualname": "AttributionModel.ols"
+            },
+            {
+              "name": "AttributionModel.ribes",
+              "module": "skyborn.ROF",
+              "qualname": "AttributionModel.ribes"
+            },
+            {
+              "name": "PreProcess",
+              "module": "skyborn.ROF",
+              "qualname": "PreProcess"
+            },
+            {
+              "name": "calculate_uncertainty",
+              "module": "skyborn.ROF",
+              "qualname": "calculate_uncertainty"
+            },
+            {
+              "name": "calculate_gradient",
+              "module": "skyborn.gradients",
+              "qualname": "calculate_gradient"
+            },
+            {
+              "name": "calculate_zonal_gradient",
+              "module": "skyborn.gradients",
+              "qualname": "calculate_zonal_gradient"
+            },
+            {
+              "name": "calculate_meridional_gradient",
+              "module": "skyborn.gradients",
+              "qualname": "calculate_meridional_gradient"
+            },
+            {
+              "name": "calculate_vertical_gradient",
+              "module": "skyborn.gradients",
+              "qualname": "calculate_vertical_gradient"
+            }
+          ]
+        },
+        {
+          "id": "cdo",
+          "title": "skyborn.cdo (Optional [cdo] Extra)",
+          "badge": "BUNDLED CDO BINARY",
+          "entries": [
+            {
+              "kind": "static",
+              "name": "Cdo / CdoError / get_cdo_path / get_cdo_version",
+              "sig_preview": "from skyborn.cdo import Cdo, CdoError, get_cdo_path, get_cdo_version",
+              "signatures": [
+                "from skyborn.cdo import Cdo, CdoError, get_cdo_path, get_cdo_version"
+              ],
+              "pill_label": "4 SYMBOLS",
+              "summary": "Install via ``pip install \"skyborn[cdo]\"`` on Linux x86_64, macOS arm64, or Windows AMD64 for a self-contained Climate Data Operators binary.",
+              "table_headers": [
+                "Symbol",
+                "Kind",
+                "Description"
+              ],
+              "rows": [
+                {
+                  "name": "Cdo",
+                  "type": "class",
+                  "desc": "Python wrapper class dispatching CDO operators to the bundled binary."
+                },
+                {
+                  "name": "CdoError",
+                  "type": "Exception",
+                  "desc": "Raised when a CDO operator invocation returns a non-zero exit status."
+                },
+                {
+                  "name": "get_cdo_path()",
+                  "type": "() -> str",
+                  "desc": "Return the resolved path to the bundled CDO executable."
+                },
+                {
+                  "name": "get_cdo_version()",
+                  "type": "() -> str",
+                  "desc": "Return the version string reported by the bundled CDO executable."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
