@@ -295,7 +295,9 @@ def _convert_numeric_array(
             phi = raw_values
         else:
             phi = ureg.Quantity(raw_values, src_unit).to(geopot_unit).magnitude
-        height_m = np.asarray(phi) / STANDARD_GRAVITY
+        height_m = (
+            phi if hasattr(phi, "chunks") else np.asarray(phi)
+        ) / STANDARD_GRAVITY
         meter_unit = ureg.Unit("m")
         if tgt_unit != meter_unit:
             height_m = ureg.Quantity(height_m, meter_unit).to(tgt_unit).magnitude

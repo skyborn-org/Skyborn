@@ -13,6 +13,7 @@ import numpy as np
 import scipy.stats as stats
 import xarray as xr
 
+from skyborn._param_compat import resolve_deprecated_kwargs
 from skyborn._xarray_dispatch import any_xarray_dataarray, is_xarray_dataarray
 
 from . import bindings as _bindings
@@ -279,21 +280,32 @@ def _broadcast_numpy_covariate(
 def partial_mann_kendall_multidim(
     data: np.ndarray,
     covariate: np.ndarray,
-    axis: int | str = 0,
+    dim: int | str | None = None,
     alpha: float = 0.05,
     method: str = "theilslopes",
     chunk_size: int | None = None,
-    dim: int | str | None = None,
+    **legacy_kwargs: Any,
 ) -> dict[str, np.ndarray]:
-    """Apply the partial Mann-Kendall test along one axis of a NumPy array."""
-    if dim is not None:
-        axis = dim
-    if isinstance(axis, str):
+    """Apply the partial Mann-Kendall test along one dimension of a NumPy array.
+
+    Notes
+    -----
+    Compatibility: the legacy ``axis`` keyword argument is deprecated and
+    scheduled for removal in Skyborn 1.0; use ``dim`` instead.
+    """
+    resolved = resolve_deprecated_kwargs(
+        "partial_mann_kendall_multidim",
+        {"dim": dim},
+        {"axis": "dim"},
+        legacy_kwargs,
+    )
+    resolved_dim = 0 if resolved["dim"] is None else resolved["dim"]
+    if isinstance(resolved_dim, str):
         raise ValueError("String axis names are only supported for xarray inputs.")
 
     normalized_method = _validate_partial_method(method)
     v2_kernel = _bindings._mk_partial_batch_v2_kernel
-    time_axis = int(axis)
+    time_axis = int(resolved_dim)
 
     if v2_kernel is not None:
         response_arr = _as_v2_float_array(data)
@@ -482,6 +494,34 @@ def partial_mann_kendall_multidim(
     return {key: values.reshape(spatial_shape) for key, values in results_flat.items()}
 
 
+_PARTIAL_MK_RESULT_KEYS = (
+    "trend",
+    "h",
+    "p",
+    "z",
+    "tau",
+    "s",
+    "var_s",
+    "intercept",
+    "std_error",
+    "n",
+    "n_dropped",
+)
+_PARTIAL_MK_RESULT_DTYPES = [
+    np.float64,
+    bool,
+    np.float64,
+    np.float64,
+    np.float64,
+    np.float64,
+    np.float64,
+    np.float64,
+    np.float64,
+    np.float64,
+    np.float64,
+]
+
+
 def partial_mann_kendall_xarray(
     data: xr.DataArray,
     covariate: xr.DataArray,
@@ -490,9 +530,79 @@ def partial_mann_kendall_xarray(
     method: str = "theilslopes",
 ) -> xr.Dataset:
     """Apply the partial Mann-Kendall test to xarray data."""
+    from skyborn._dask import (
+        any_dask_backed,
+        ensure_contiguous_array,
+        validate_single_chunk_core_dims,
+    )
+
     data_aligned, covariate_aligned = xr.align(
         data, covariate, join="exact", copy=False
     )
+
+    if any_dask_backed(data_aligned, covariate_aligned):
+        validate_single_chunk_core_dims(
+            data_aligned, [dim], func_name="partial_mann_kendall_xarray"
+        )
+        validate_single_chunk_core_dims(
+            covariate_aligned, [dim], func_name="partial_mann_kendall_xarray"
+        )
+        if (
+            covariate_aligned.dims != (dim,)
+            and covariate_aligned.dims != data_aligned.dims
+        ):
+            covariate_input = covariate_aligned.broadcast_like(data_aligned)
+        else:
+            covariate_input = covariate_aligned
+
+        def _partial_mk_block(
+            data_block: np.ndarray, cov_block: np.ndarray
+        ) -> tuple[np.ndarray, ...]:
+            res = partial_mann_kendall_multidim(
+                ensure_contiguous_array(data_block),
+                ensure_contiguous_array(cov_block),
+                dim=-1,
+                alpha=alpha,
+                method=method,
+            )
+            return tuple(
+                np.asarray(
+                    res[key],
+                    dtype=bool if key == "h" else np.float64,
+                )
+                for key in _PARTIAL_MK_RESULT_KEYS
+            )
+
+        outputs = xr.apply_ufunc(
+            _partial_mk_block,
+            data_aligned,
+            covariate_input,
+            input_core_dims=[[dim], [dim]],
+            output_core_dims=[[] for _ in _PARTIAL_MK_RESULT_KEYS],
+            dask="parallelized",
+            output_dtypes=_PARTIAL_MK_RESULT_DTYPES,
+            keep_attrs=False,
+        )
+        output_dims = [name for name in data_aligned.dims if name != dim]
+        output_coords = {name: data_aligned.coords[name] for name in output_dims}
+        data_vars = {}
+        for key, out_da in zip(_PARTIAL_MK_RESULT_KEYS, outputs):
+            if output_dims and tuple(out_da.dims) != tuple(output_dims):
+                out_da = out_da.transpose(*output_dims)
+            data_vars[key] = out_da
+
+        return xr.Dataset(
+            data_vars=data_vars,
+            coords=output_coords,
+            attrs={
+                "title": "Partial Mann-Kendall Trend Analysis",
+                "alpha": alpha,
+                "method": method,
+                "analyzed_dim": dim,
+                "covariate_dims": str(covariate_aligned.dims),
+            },
+        )
+
     if covariate_aligned.dims == (dim,) or covariate_aligned.dims == data_aligned.dims:
         covariate_values = covariate_aligned.values
     else:
@@ -502,7 +612,7 @@ def partial_mann_kendall_xarray(
     results = partial_mann_kendall_multidim(
         data_aligned.values,
         covariate_values,
-        axis=time_axis,
+        dim=time_axis,
         alpha=alpha,
         method=method,
     )

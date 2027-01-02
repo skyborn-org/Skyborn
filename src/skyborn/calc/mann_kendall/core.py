@@ -28,8 +28,8 @@ Multidimensional trend analysis:
 >>> # Create 3D data (time, lat, lon)
 >>> data = np.random.randn(100, 50, 80) + np.linspace(0, 2, 100)[:, None, None]
 >>>
->>> # Analyze trends along time axis (axis 0)
->>> results = trend_analysis(data, axis=0)
+>>> # Analyze trends along time dimension (axis 0)
+>>> results = trend_analysis(data, dim=0)
 >>> print(f"Trend shape: {results['trend'].shape}")  # (50, 80)
 
 Flexible dimension specification with xarray:
@@ -62,6 +62,7 @@ from skyborn._dask import (
     is_dask_backed,
     require_dask_array,
 )
+from skyborn._param_compat import resolve_deprecated_kwargs
 from skyborn._xarray_dispatch import is_xarray_dataarray
 
 from . import bindings as _bindings
@@ -818,15 +819,15 @@ def _vectorized_grouped_mk_test(
 
 def mann_kendall_multidim(
     data: np.ndarray,
-    axis: int | str = 0,
+    dim: int | str | None = None,
     alpha: float = 0.05,
     method: str = "theilslopes",
     chunk_size: int | None = None,
-    dim: int | str | None = None,
     test: str = "original",
     period: int | None = None,
     lag: int | None = None,
-    group_axis: int | str | None = None,
+    group_dim: int | str | None = None,
+    **legacy_kwargs: Any,
 ) -> dict[str, np.ndarray]:
     """
     Optimized numpy-based Mann-Kendall test for multidimensional arrays.
@@ -844,17 +845,15 @@ def mann_kendall_multidim(
     ----------
     data : np.ndarray
         Input array with time series along one axis
-    axis : int or str, default 0
-        Axis along which to compute trends. Can be integer index or dimension name.
-        For numpy arrays with string names, the array must have named axes.
+    dim : int or str, optional
+        Dimension along which to compute trends (integer axis index or
+        dimension name). Defaults to ``0`` when ``None``.
     alpha : float, default 0.05
         Significance level
     method : str, default 'theilslopes'
         Slope calculation method ('theilslopes' or 'linregress')
     chunk_size : int, optional
         Process data in chunks to manage memory usage
-    dim : int or str, optional
-        Alternative name for axis parameter (XArray style). Takes precedence over axis.
     test : str, default 'original'
         Mann-Kendall test family to apply:
         - 'original': original Mann-Kendall test
@@ -875,9 +874,9 @@ def mann_kendall_multidim(
         Number of autocorrelation lags to include for ``test="yue_wang"``
         and ``test="hamed_rao"``. ``None`` uses all available lags. This
         argument has no effect for other test families.
-    group_axis : int or str, optional
-        Grouping axis used by grouped test families such as
-        ``test="multivariate"``, ``test="regional"``, and
+    group_dim : int or str, optional
+        Grouping dimension (axis index or dimension name) used by grouped test
+        families such as ``test="multivariate"``, ``test="regional"``, and
         ``test="correlated_multivariate"``. If omitted, it is inferred only
         when there is exactly one non-time axis.
 
@@ -894,10 +893,20 @@ def mann_kendall_multidim(
 
     Notes
     -----
-    Parameter priority: dim > axis
-    Both axis and dim can accept integer indices or string dimension names.
+    Compatibility: the legacy ``axis`` and ``group_axis`` keyword arguments are
+    deprecated and scheduled for removal in Skyborn 1.0; use ``dim`` and
+    ``group_dim`` instead.
     For numpy arrays, string names require the array to have a 'dims' attribute or similar.
     """
+    resolved = resolve_deprecated_kwargs(
+        "mann_kendall_multidim",
+        {"dim": dim, "group_dim": group_dim},
+        {"axis": "dim", "group_axis": "group_dim"},
+        legacy_kwargs,
+    )
+    resolved_dim = 0 if resolved["dim"] is None else resolved["dim"]
+    resolved_group_dim = resolved["group_dim"]
+
     test_name = _normalize_test_name(test)
     effective_period = _resolve_seasonal_period(test_name, period)
 
@@ -936,13 +945,12 @@ def mann_kendall_multidim(
         else:
             return axis_param
 
-    # Handle parameter aliases with priority: dim > axis
-    if dim is not None:
-        actual_time_axis = _resolve_axis(data, dim)
-    else:
-        actual_time_axis = _resolve_axis(data, axis)
+    actual_time_axis = _resolve_axis(data, resolved_dim)
     actual_group_axis = _resolve_group_axis(
-        data, group_axis=group_axis, time_axis=actual_time_axis, test_name=test_name
+        data,
+        group_axis=resolved_group_dim,
+        time_axis=actual_time_axis,
+        test_name=test_name,
     )
     # Handle 1D input
     if data.ndim == 1:
@@ -1423,7 +1431,22 @@ def mann_kendall_xarray(
     >>> subset = data.sel(lat=0)  # lat becomes scalar
     >>> ds = mann_kendall_xarray(subset, dim='time')  # Works correctly
     """
-    # Get time axis
+    # Get time axis (accept str, int, or None)
+    if dim is None:
+        from skyborn.calc._xarray_coords import detect_axis_indices
+
+        _, _, _, detected_t = detect_axis_indices(data)
+        if detected_t is not None:
+            dim = str(data.dims[detected_t])
+        elif "time" in data.dims:
+            dim = "time"
+        else:
+            dim = str(data.dims[0])
+    elif isinstance(dim, (int, np.integer)) and not isinstance(dim, bool):
+        dim = str(data.dims[int(dim)])
+    if isinstance(group_dim, (int, np.integer)) and not isinstance(group_dim, bool):
+        group_dim = str(data.dims[int(group_dim)])
+
     time_axis = data.get_axis_num(dim)
     test_name = _normalize_test_name(test)
     effective_period = _resolve_seasonal_period(test_name, period)
@@ -1447,13 +1470,13 @@ def mann_kendall_xarray(
         # Use numpy implementation
         results = mann_kendall_multidim(
             data.values,
-            axis=time_axis,
+            dim=time_axis,
             alpha=alpha,
             method=method,
             test=test,
             period=effective_period,
             lag=lag,
-            group_axis=group_axis,
+            group_dim=group_axis,
         )
 
     # Smart dimension handling: preserve order and filter scalar dimensions
@@ -1698,16 +1721,14 @@ def _dask_mann_kendall(
 # Convenience function for easy access
 def trend_analysis(
     data: Any,
-    axis: int | str = 0,
+    dim: int | str | None = None,
     alpha: float = 0.05,
     method: str = "theilslopes",
-    dim: int | str | None = None,
     test: str = "original",
     period: int | None = None,
     lag: int | None = None,
-    group_axis: int | str | None = None,
-    group_dim: str | None = None,
-    **kwargs,
+    group_dim: int | str | None = None,
+    **kwargs: Any,
 ) -> Any:
     """
     Unified interface for Mann-Kendall trend analysis.
@@ -1718,14 +1739,14 @@ def trend_analysis(
     ----------
     data : np.ndarray or xr.DataArray
         Input data array
-    axis : int or str, default 0
-        Axis along which to compute trends. Can be integer index or dimension name.
+    dim : int or str, optional
+        Dimension along which to compute trends (integer axis index or
+        dimension name). Defaults to ``0`` for NumPy arrays and CF-detected
+        time dimension (or ``"time"`` / first dimension) for xarray inputs.
     alpha : float, default 0.05
         Significance level
     method : str, default 'theilslopes'
         Slope calculation method
-    dim : int or str, optional
-        Alternative name for axis parameter (XArray style). Takes precedence over axis.
     test : str, default 'original'
         Mann-Kendall test family to apply:
         - 'original': original Mann-Kendall test
@@ -1745,48 +1766,51 @@ def trend_analysis(
         Number of autocorrelation lags to include for ``test="yue_wang"``
         and ``test="hamed_rao"``. ``None`` uses all available lags. This
         argument has no effect for other test families.
-    group_axis : int or str, optional
-        Grouping axis used by ``test="multivariate"`` and ``test="regional"``
-        for NumPy inputs.
-    group_dim : str, optional
-        Grouping dimension used by ``test="multivariate"`` and
-        ``test="regional"`` for xarray inputs.
+    group_dim : int or str, optional
+        Grouping dimension (axis index or dimension name) used by
+        ``test="multivariate"``, ``test="regional"``, and
+        ``test="correlated_multivariate"``.
     **kwargs
         Additional arguments passed to underlying functions
 
     Notes
     -----
-    Parameter priority: dim > axis
-    Both axis and dim support integer indices and string dimension names.
+    Compatibility: the legacy ``axis`` and ``group_axis`` keyword arguments are
+    deprecated and scheduled for removal in Skyborn 1.0; use ``dim`` and
+    ``group_dim`` instead.
     """
-    # Handle parameter aliases with priority: dim > axis
-    if dim is not None:
-        actual_axis = dim
-    else:
-        actual_axis = axis
+    resolved = resolve_deprecated_kwargs(
+        "trend_analysis",
+        {"dim": dim, "group_dim": group_dim},
+        {"axis": "dim", "group_axis": "group_dim"},
+        kwargs,
+        allow_extra=True,
+    )
+    actual_dim = resolved["dim"]
+    actual_group_dim = resolved["group_dim"]
 
     if isinstance(data, xr.DataArray):
         return mann_kendall_xarray(
             data,
-            dim=actual_axis,
+            dim=actual_dim,
             alpha=alpha,
             method=method,
             test=test,
             period=period,
             lag=lag,
-            group_dim=group_dim,
+            group_dim=actual_group_dim,
             **kwargs,
         )
     else:
         return mann_kendall_multidim(
             data,
-            axis=actual_axis,
+            dim=0 if actual_dim is None else actual_dim,
             alpha=alpha,
             method=method,
             test=test,
             period=period,
             lag=lag,
-            group_axis=group_axis,
+            group_dim=actual_group_dim,
             **kwargs,
         )
 

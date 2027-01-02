@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 import xarray as xr
 from skybornbackend.interp.fortran import rcm2rgrid as _rcm2rgrid_backend
 from skybornbackend.interp.fortran.rcm2rgrid import drcm2rgrid, drgrid2rcm
+
+from skyborn._param_compat import resolve_deprecated_kwargs
 
 from .errors import ChunkError, CoordinateError
 from .missing_values import complex_dtypes, float_dtypes, msg_dtype
@@ -147,8 +151,9 @@ def rcm2rgrid(
     fi: supported_types,
     lat1d: supported_types,
     lon1d: supported_types,
-    msg: np.number = None,
+    missing_value: np.number = None,
     meta: bool = False,
+    **legacy_kwargs: Any,
 ) -> supported_types:
     """Interpolates data on a curvilinear grid (i.e. RCM, WRF, NARR) to a
     rectilinear grid.
@@ -202,7 +207,7 @@ def rcm2rgrid(
         A one-dimensional array that specifies the longitude coordinates of
         the regular grid. Must be monotonically increasing.
 
-    msg : :obj:`numpy.number`
+    missing_value : :obj:`numpy.number`
         A numpy scalar value that represent a missing value in ``fi``.
         This argument allows a user to use a missing value scheme
         other than NaN or masked arrays, similar to what NCL allows.
@@ -211,6 +216,11 @@ def rcm2rgrid(
         If set to True and the input array is an Xarray, the metadata
         from the input array will be copied to the output array;
         default is False.
+
+    Notes
+    -----
+    Compatibility: the legacy ``msg`` keyword argument is deprecated and
+    scheduled for removal in Skyborn 1.0; use ``missing_value`` instead.
 
     Returns
     -------
@@ -246,6 +256,14 @@ def rcm2rgrid(
 
     ht_rect = rcm2rgrid(lat2D_curv, lon2D_curv, ht_curv, newlat1D_rect, newlon1D_rect)
     """
+    resolved = resolve_deprecated_kwargs(
+        "rcm2rgrid",
+        {"missing_value": missing_value},
+        {"msg": "missing_value"},
+        legacy_kwargs,
+    )
+    resolved_missing = resolved["missing_value"]
+
     if (lon2d is None) | (lat2d is None):
         raise CoordinateError("rcm2rgrid: lon2d and lat2d should always be provided!")
 
@@ -266,7 +284,9 @@ def rcm2rgrid(
         fi_data = np.asarray(fi)
 
     # Inner Fortran wrapper call
-    fo = _rcm2rgrid(lat2d_data, lon2d_data, fi_data, lat1d_data, lon1d_data, msg)
+    fo = _rcm2rgrid(
+        lat2d_data, lon2d_data, fi_data, lat1d_data, lon1d_data, resolved_missing
+    )
 
     # If input was xarray.DataArray, convert output to xarray.DataArray as well
     if is_input_xr:
@@ -288,8 +308,9 @@ def rgrid2rcm(
     fi: supported_types,
     lat2d: supported_types,
     lon2d: supported_types,
-    msg: np.number = None,
+    missing_value: np.number = None,
     meta: bool = False,
+    **legacy_kwargs: Any,
 ) -> supported_types:
     """Interpolates data on a rectilinear lat/lon grid to a curvilinear grid
     like those used by the RCM, WRF and NARR models/datasets.
@@ -331,7 +352,7 @@ def rgrid2rcm(
         input (``fi``). Because this array is two-dimensional it is not an
         associated coordinate variable of ``fi``.
 
-    msg : :obj:`numpy.number`
+    missing_value : :obj:`numpy.number`
         A numpy scalar value that represents a missing value in ``fi``.
         This argument allows a user to use a missing value scheme
         other than NaN or masked arrays, similar to what NCL allows.
@@ -340,6 +361,11 @@ def rgrid2rcm(
         If set to True and the input array is an Xarray, the metadata
         from the input array will be copied to the output array;
         default is False.
+
+    Notes
+    -----
+    Compatibility: the legacy ``msg`` keyword argument is deprecated and
+    scheduled for removal in Skyborn 1.0; use ``missing_value`` instead.
 
     Returns
     -------
@@ -381,6 +407,14 @@ def rgrid2rcm(
     ht_curv = rgrid2rcm(lat1D_rect, lon1D_rect, ht_rect, newlat2D_curv, newlon2D_curv)
     """
 
+    resolved = resolve_deprecated_kwargs(
+        "rgrid2rcm",
+        {"missing_value": missing_value},
+        {"msg": "missing_value"},
+        legacy_kwargs,
+    )
+    resolved_missing = resolved["missing_value"]
+
     is_input_xr = isinstance(fi, xr.DataArray)
 
     if not is_input_xr:
@@ -408,7 +442,9 @@ def rgrid2rcm(
     lon2d_data = lon2d.data if isinstance(lon2d, xr.DataArray) else np.asarray(lon2d)
 
     # Inner Fortran wrapper call
-    fo = _rgrid2rcm(lat1d_data, lon1d_data, fi_data, lat2d_data, lon2d_data, msg)
+    fo = _rgrid2rcm(
+        lat1d_data, lon1d_data, fi_data, lat2d_data, lon2d_data, resolved_missing
+    )
 
     # If input was xarray.DataArray, convert output to xarray.DataArray as well
     if is_input_xr:

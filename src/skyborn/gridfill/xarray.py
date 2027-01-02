@@ -43,6 +43,7 @@ __all__ = [
 import numpy as np
 import numpy.ma as ma
 import xarray as xr
+
 from skybornspharm import (
     GridFillInfo,
     GridFillPlan,
@@ -50,11 +51,49 @@ from skybornspharm import (
 from skybornspharm import gridfill as _spharm_gridfill
 from skybornspharm import gridfill_vector as _spharm_gridfill_vector
 
+from skyborn._param_compat import (
+    resolve_deprecated_kwargs,
+    resolve_deprecated_kwargs_with_sources,
+)
+
 _gridfill_core = importlib.import_module("skyborn.gridfill.gridfill")
 _DEFAULT_CORE_FILL = _gridfill_core.fill
 
 # Type aliases for better readability
 DataArray = xr.DataArray
+
+_GRIDFILL_XR_LEGACY_ALIASES = {
+    "x_dim": "lon_dim",
+    "y_dim": "lat_dim",
+    "xdim": "lon_dim",
+    "ydim": "lat_dim",
+}
+
+
+def _resolve_xr_dim_name(
+    data: DataArray,
+    dim_value: int | str,
+    param_label: str,
+) -> tuple[str, int]:
+    """Resolve an integer axis index or dimension name to ``(dim_name, axis_idx)``."""
+    if isinstance(dim_value, (int, np.integer)) and not isinstance(dim_value, bool):
+        idx = int(dim_value)
+        if idx < -data.ndim or idx >= data.ndim:
+            raise ValueError(
+                f"{param_label}={idx} is out of bounds for DataArray with "
+                f"dims {list(data.dims)}"
+            )
+        idx = idx % data.ndim
+        return str(data.dims[idx]), idx
+    if isinstance(dim_value, str):
+        if dim_value not in data.dims:
+            raise ValueError(
+                f"{param_label} '{dim_value}' not found in data dimensions: {list(data.dims)}"
+            )
+        return dim_value, data.dims.index(dim_value)
+    raise TypeError(
+        f"{param_label} must be an int, str, or None, got {type(dim_value).__name__}"
+    )
 
 
 def _find_spatial_coordinates(
@@ -207,8 +246,8 @@ def _detect_cyclic_longitude(lon_coord: xr.DataArray) -> bool:
 def fill(
     data: DataArray,
     eps: float,
-    x_dim: str | None = None,
-    y_dim: str | None = None,
+    lon_dim: int | str | None = None,
+    lat_dim: int | str | None = None,
     relax: float = 0.6,
     itermax: int = 100,
     initzonal: bool = False,
@@ -217,6 +256,7 @@ def fill(
     initial_value: float = 0.0,
     verbose: bool = False,
     keep_attrs: bool = True,
+    **legacy_kwargs: Any,
 ) -> DataArray:
     """
     Fill missing values in xarray DataArray using Poisson equation solver.
@@ -234,11 +274,11 @@ def fill(
     eps : float
         Convergence tolerance. Iteration stops when the maximum residual
         falls below this threshold.
-    x_dim : str, optional
-        Name of the x-coordinate dimension (longitude). If None, will be
+    lon_dim : int or str, optional
+        Longitude (x-coordinate) dimension name or axis index. If None, will be
         detected automatically using coordinate metadata.
-    y_dim : str, optional
-        Name of the y-coordinate dimension (latitude). If None, will be
+    lat_dim : int or str, optional
+        Latitude (y-coordinate) dimension name or axis index. If None, will be
         detected automatically using coordinate metadata.
     relax : float, default 0.6
         Relaxation parameter for the iterative scheme. Must be in range
@@ -300,6 +340,10 @@ def fill(
     For missing value detection, both NaN values and xarray/numpy masked
     arrays are supported.
 
+    Compatibility: the legacy keyword aliases ``x_dim``, ``y_dim``, ``xdim``,
+    and ``ydim`` are still accepted with a ``DeprecationWarning`` and are
+    scheduled for removal in Skyborn 1.0; prefer ``lon_dim`` and ``lat_dim``.
+
     Examples
     --------
     Basic usage with automatic coordinate detection:
@@ -347,59 +391,142 @@ def fill(
     Working with specific coordinate dimensions:
 
     >>> # Explicitly specify coordinate dimensions
-    >>> filled = fill(data, eps=1e-4, x_dim='longitude', y_dim='latitude')
+    >>> filled = fill(data, eps=1e-4, lon_dim='longitude', lat_dim='latitude')
 
     See Also
     --------
     skyborn.gridfill.fill : Lower-level function for numpy arrays
     """
+    resolved, sources = resolve_deprecated_kwargs_with_sources(
+        "fill",
+        {"lon_dim": lon_dim, "lat_dim": lat_dim},
+        _GRIDFILL_XR_LEGACY_ALIASES,
+        legacy_kwargs,
+    )
+    resolved_lon_dim = resolved["lon_dim"]
+    resolved_lat_dim = resolved["lat_dim"]
+    lon_label = sources.get("lon_dim", "lon_dim")
+    lat_label = sources.get("lat_dim", "lat_dim")
+
     # Validate input type
     if not isinstance(data, xr.DataArray):
         raise TypeError(f"data must be xarray.DataArray, got {type(data).__name__}")
 
     # Find spatial coordinates if not provided
-    if x_dim is None or y_dim is None:
+    if resolved_lon_dim is None or resolved_lat_dim is None:
         y_name, x_name, y_dim_idx, x_dim_idx = _find_spatial_coordinates(data)
-        if x_dim is None:
-            x_dim = x_name
-        if y_dim is None:
-            y_dim = y_name
+        if resolved_lon_dim is None:
+            x_dim_name = x_name
+        else:
+            x_dim_name, x_dim_idx = _resolve_xr_dim_name(
+                data, resolved_lon_dim, lon_label
+            )
+        if resolved_lat_dim is None:
+            y_dim_name = y_name
+        else:
+            y_dim_name, y_dim_idx = _resolve_xr_dim_name(
+                data, resolved_lat_dim, lat_label
+            )
     else:
-        # Validate provided dimension names
-        if x_dim not in data.dims:
-            raise ValueError(
-                f"x_dim '{x_dim}' not found in data dimensions: {list(data.dims)}"
-            )
-        if y_dim not in data.dims:
-            raise ValueError(
-                f"y_dim '{y_dim}' not found in data dimensions: {list(data.dims)}"
-            )
-        x_dim_idx = data.dims.index(x_dim)
-        y_dim_idx = data.dims.index(y_dim)
+        x_dim_name, x_dim_idx = _resolve_xr_dim_name(data, resolved_lon_dim, lon_label)
+        y_dim_name, y_dim_idx = _resolve_xr_dim_name(data, resolved_lat_dim, lat_label)
 
     # Detect cyclic boundary if not specified
     if cyclic is None:
-        x_coord = data.coords[x_dim]
+        x_coord = data.coords[x_dim_name]
         cyclic = _detect_cyclic_longitude(x_coord)
 
         if verbose:
-            print(f"Auto-detected cyclic={cyclic} for coordinate '{x_dim}'")
+            print(f"Auto-detected cyclic={cyclic} for coordinate '{x_dim_name}'")
 
-    # Convert to masked array for gridfill processing
-    data_values = data.values
+    from skyborn._dask import (
+        ensure_contiguous_array,
+        is_dask_backed,
+        validate_single_chunk_core_dims,
+    )
+
     core_fill = getattr(gridfill, "fill", _gridfill_core.fill)
     active_fill = (
         core_fill if core_fill is not _DEFAULT_CORE_FILL else _gridfill_core.fill
     )
+
+    if is_dask_backed(data):
+        validate_single_chunk_core_dims(data, [y_dim_name, x_dim_name], func_name="fill")
+        out_dtype = (
+            data.dtype if np.issubdtype(data.dtype, np.floating) else np.float64
+        )
+
+        def _fill_block(arr: np.ndarray) -> np.ndarray:
+            arr_c = ensure_contiguous_array(arr)
+            mask = np.isnan(arr_c)
+            if not np.any(mask):
+                return arr_c.astype(out_dtype, copy=True)
+            block_xdim = arr_c.ndim - 1
+            block_ydim = arr_c.ndim - 2
+            if active_fill is _DEFAULT_CORE_FILL:
+                filled_vals, _ = _gridfill_core._fill_with_mask_corder(
+                    arr_c,
+                    mask,
+                    xdim=block_xdim,
+                    ydim=block_ydim,
+                    eps=eps,
+                    relax=relax,
+                    itermax=itermax,
+                    initzonal=initzonal,
+                    initzonal_linear=initzonal_linear,
+                    cyclic=cyclic,
+                    initial_value=initial_value,
+                    verbose=verbose,
+                )
+            else:
+                masked_data = ma.array(arr_c, mask=mask)
+                filled_vals, _ = active_fill(
+                    masked_data,
+                    lon_dim=block_xdim,
+                    lat_dim=block_ydim,
+                    eps=eps,
+                    relax=relax,
+                    itermax=itermax,
+                    initzonal=initzonal,
+                    initzonal_linear=initzonal_linear,
+                    cyclic=cyclic,
+                    initial_value=initial_value,
+                    verbose=verbose,
+                )
+            return np.asarray(filled_vals, dtype=out_dtype)
+
+        filled_data = xr.apply_ufunc(
+            _fill_block,
+            data,
+            input_core_dims=[[y_dim_name, x_dim_name]],
+            output_core_dims=[[y_dim_name, x_dim_name]],
+            dask="parallelized",
+            output_dtypes=[out_dtype],
+            keep_attrs=False,
+        )
+        if filled_data.dims != data.dims:
+            filled_data = filled_data.transpose(*data.dims)
+        filled_data.name = data.name
+        if keep_attrs:
+            filled_data.attrs.update(data.attrs)
+            if "history" not in filled_data.attrs:
+                filled_data.attrs["history"] = ""
+            filled_data.attrs[
+                "history"
+            ] += f"; Filled missing values using gridfill (eps={eps})"
+        return cast(DataArray, filled_data)
+
+    # Convert to masked array for gridfill processing
+    data_values = data.values
 
     # Handle different types of missing values
     if hasattr(data_values, "mask"):
         # Already a masked array
         filled_values, converged = active_fill(
             cast(ma.MaskedArray, data_values),
-            xdim=x_dim_idx,
-            ydim=y_dim_idx,
-            eps=eps,
+            x_dim_idx,
+            y_dim_idx,
+            eps,
             relax=relax,
             itermax=itermax,
             initzonal=initzonal,
@@ -434,9 +561,9 @@ def fill(
             masked_data = ma.array(data_values, mask=mask)
             filled_values, converged = active_fill(
                 masked_data,
-                xdim=x_dim_idx,
-                ydim=y_dim_idx,
-                eps=eps,
+                x_dim_idx,
+                y_dim_idx,
+                eps,
                 relax=relax,
                 itermax=itermax,
                 initzonal=initzonal,
@@ -479,9 +606,9 @@ def fill(
 def fill_multiple(
     datasets: list[DataArray],
     eps: float,
-    x_dim: str | None = None,
-    y_dim: str | None = None,
-    **kwargs,
+    lon_dim: int | str | None = None,
+    lat_dim: int | str | None = None,
+    **kwargs: Any,
 ) -> list[DataArray]:
     """
     Fill missing values in multiple DataArrays with consistent parameters.
@@ -495,10 +622,10 @@ def fill_multiple(
         List of DataArrays to process
     eps : float
         Convergence tolerance for all datasets
-    x_dim : str, optional
-        X-coordinate dimension name (applied to all)
-    y_dim : str, optional
-        Y-coordinate dimension name (applied to all)
+    lon_dim : int or str, optional
+        Longitude (x-coordinate) dimension name or axis index (applied to all)
+    lat_dim : int or str, optional
+        Latitude (y-coordinate) dimension name or axis index (applied to all)
     **kwargs
         Additional parameters passed to fill()
 
@@ -518,16 +645,31 @@ def fill_multiple(
     ...     verbose=True
     ... )
     """
+    resolved = resolve_deprecated_kwargs(
+        "fill_multiple",
+        {"lon_dim": lon_dim, "lat_dim": lat_dim},
+        _GRIDFILL_XR_LEGACY_ALIASES,
+        kwargs,
+        allow_extra=True,
+    )
     return [
-        fill(data, eps=eps, x_dim=x_dim, y_dim=y_dim, **kwargs) for data in datasets
+        fill(
+            data,
+            eps=eps,
+            lon_dim=resolved["lon_dim"],
+            lat_dim=resolved["lat_dim"],
+            **kwargs,
+        )
+        for data in datasets
     ]
 
 
 def validate_grid_coverage(
     data: DataArray,
-    x_dim: str | None = None,
-    y_dim: str | None = None,
+    lon_dim: int | str | None = None,
+    lat_dim: int | str | None = None,
     min_coverage: float = 0.1,
+    **legacy_kwargs: Any,
 ) -> dict[str, Any]:
     """
     Validate grid data coverage and suitability for gridfill.
@@ -539,10 +681,10 @@ def validate_grid_coverage(
     ----------
     data : xarray.DataArray
         Input data to analyze
-    x_dim : str, optional
-        X-coordinate dimension name
-    y_dim : str, optional
-        Y-coordinate dimension name
+    lon_dim : int or str, optional
+        Longitude (x-coordinate) dimension name or axis index
+    lat_dim : int or str, optional
+        Latitude (y-coordinate) dimension name or axis index
     min_coverage : float, default 0.1
         Minimum fraction of valid data required (0.0 to 1.0)
 
@@ -567,25 +709,89 @@ def validate_grid_coverage(
     ... else:
     ...     print("Data quality issues:", validation['messages'])
     """
+    resolved, sources = resolve_deprecated_kwargs_with_sources(
+        "validate_grid_coverage",
+        {"lon_dim": lon_dim, "lat_dim": lat_dim},
+        _GRIDFILL_XR_LEGACY_ALIASES,
+        legacy_kwargs,
+    )
+    resolved_lon = resolved["lon_dim"]
+    resolved_lat = resolved["lat_dim"]
+
     # Find spatial coordinates if not provided
-    if x_dim is None or y_dim is None:
-        y_name, x_name, y_dim_idx, x_dim_idx = _find_spatial_coordinates(data)
-        if x_dim is None:
-            x_dim = x_name
-        if y_dim is None:
-            y_dim = y_name
+    if resolved_lon is None or resolved_lat is None:
+        y_name, x_name, _, _ = _find_spatial_coordinates(data)
+        x_dim = (
+            x_name
+            if resolved_lon is None
+            else _resolve_xr_dim_name(
+                data, resolved_lon, sources.get("lon_dim", "lon_dim")
+            )[0]
+        )
+        y_dim = (
+            y_name
+            if resolved_lat is None
+            else _resolve_xr_dim_name(
+                data, resolved_lat, sources.get("lat_dim", "lat_dim")
+            )[0]
+        )
+    else:
+        x_dim = _resolve_xr_dim_name(
+            data, resolved_lon, sources.get("lon_dim", "lon_dim")
+        )[0]
+        y_dim = _resolve_xr_dim_name(
+            data, resolved_lat, sources.get("lat_dim", "lat_dim")
+        )[0]
 
     messages = []
 
-    # Calculate coverage statistics
-    data_values = data.values
-    if hasattr(data_values, "mask"):
-        missing_mask = data_values.mask
-    else:
-        missing_mask = np.isnan(data_values)
+    # Calculate coverage statistics without eagerly loading Dask arrays
+    from skyborn._dask import is_dask_backed
 
-    total_points = missing_mask.size
-    missing_points = np.sum(missing_mask)
+    other_dims = [dim for dim in data.dims if dim not in [x_dim, y_dim]]
+
+    if is_dask_backed(data):
+        import dask
+
+        total_points = int(data.size)
+        missing_mask_da = data.isnull()
+        missing_count_da = missing_mask_da.sum()
+        if data.ndim > 2 and other_dims:
+            slice_dims = [dim for dim in data.dims if dim != other_dims[0]]
+            min_slice_cov_da = (1.0 - missing_mask_da.mean(dim=slice_dims)).min()
+            missing_val, min_slice_val = dask.compute(
+                missing_count_da, min_slice_cov_da
+            )
+            missing_points = int(missing_val)
+            min_slice_coverage: float | None = float(min_slice_val)
+        else:
+            missing_points = int(missing_count_da.compute())
+            min_slice_coverage = None
+    elif isinstance(data, xr.DataArray) and not hasattr(data.data, "mask"):
+        total_points = int(data.size)
+        missing_mask_da = data.isnull()
+        missing_points = int(missing_mask_da.sum())
+        if data.ndim > 2 and other_dims:
+            slice_dims = [dim for dim in data.dims if dim != other_dims[0]]
+            min_slice_coverage = float(
+                (1.0 - missing_mask_da.mean(dim=slice_dims)).min()
+            )
+        else:
+            min_slice_coverage = None
+    else:
+        data_values = data.values
+        if hasattr(data_values, "mask"):
+            missing_mask = np.asarray(ma.getmaskarray(data_values), dtype=bool)
+        else:
+            missing_mask = np.isnan(data_values)
+        total_points = int(missing_mask.size)
+        missing_points = int(np.sum(missing_mask))
+        min_slice_coverage = None
+        if data.ndim > 2 and other_dims:
+            mask_da = xr.DataArray(missing_mask, dims=data.dims)
+            slice_dims = [dim for dim in data.dims if dim != other_dims[0]]
+            min_slice_coverage = float((1.0 - mask_da.mean(dim=slice_dims)).min())
+
     valid_points = total_points - missing_points
     coverage = valid_points / total_points if total_points > 0 else 0.0
 
@@ -598,26 +804,10 @@ def validate_grid_coverage(
         )
 
     # Check for completely empty slices
-    if data.ndim > 2:
-        # For multi-dimensional data, check each 2D slice
-        other_dims = [dim for dim in data.dims if dim not in [x_dim, y_dim]]
-        if other_dims:
-            slice_coverages = []
-            for coords in data.groupby(str(other_dims[0])):
-                slice_data = coords[1]
-                slice_missing = (
-                    np.isnan(slice_data.values)
-                    if not hasattr(slice_data.values, "mask")
-                    else slice_data.values.mask
-                )
-                slice_coverage = 1.0 - (np.sum(slice_missing) / slice_missing.size)
-                slice_coverages.append(slice_coverage)
-
-            min_slice_coverage = np.min(slice_coverages)
-            if min_slice_coverage < min_coverage:
-                messages.append(
-                    f"Some slices have insufficient coverage (min: {min_slice_coverage:.1%})"
-                )
+    if min_slice_coverage is not None and min_slice_coverage < min_coverage:
+        messages.append(
+            f"Some slices have insufficient coverage (min: {min_slice_coverage:.1%})"
+        )
 
     # Check coordinate regularity
     x_coord = data.coords[x_dim]
@@ -645,31 +835,34 @@ def validate_grid_coverage(
 
 def _resolve_spherical_dims(
     data: DataArray,
-    x_dim: str | None,
-    y_dim: str | None,
+    lon_dim: int | str | None,
+    lat_dim: int | str | None,
+    *,
+    lon_label: str = "lon_dim",
+    lat_label: str = "lat_dim",
 ) -> tuple[str, str, tuple[str, ...]]:
     """Resolve latitude/longitude dimension names and C-order target dims."""
-    if x_dim is None or y_dim is None:
+    detected_y: str | None = None
+    detected_x: str | None = None
+    if lon_dim is None or lat_dim is None:
         detected_y, detected_x, _, _ = _find_spatial_coordinates(data)
-        if x_dim is None:
-            x_dim = detected_x
-        if y_dim is None:
-            y_dim = detected_y
 
-    if x_dim not in data.dims:
-        raise ValueError(
-            f"x_dim '{x_dim}' not found in data dimensions: {list(data.dims)}"
-        )
-    if y_dim not in data.dims:
-        raise ValueError(
-            f"y_dim '{y_dim}' not found in data dimensions: {list(data.dims)}"
-        )
-    if x_dim == y_dim:
-        raise ValueError(f"x_dim and y_dim must be distinct, got '{x_dim}'")
+    x_name = (
+        cast(str, detected_x)
+        if lon_dim is None
+        else _resolve_xr_dim_name(data, lon_dim, lon_label)[0]
+    )
+    y_name = (
+        cast(str, detected_y)
+        if lat_dim is None
+        else _resolve_xr_dim_name(data, lat_dim, lat_label)[0]
+    )
+    if x_name == y_name:
+        raise ValueError(f"{lon_label} and {lat_label} must be distinct, got '{x_name}'")
 
-    other_dims = tuple(str(dim) for dim in data.dims if dim not in (y_dim, x_dim))
-    target_dims = other_dims + (y_dim, x_dim)
-    return y_dim, x_dim, target_dims
+    other_dims = tuple(str(dim) for dim in data.dims if dim not in (y_name, x_name))
+    target_dims = other_dims + (y_name, x_name)
+    return y_name, x_name, target_dims
 
 
 def _prepare_spherical_mask(
@@ -713,6 +906,63 @@ def _extract_values_and_mask(
     return np.asarray(raw), mask_arr
 
 
+def _prepare_spherical_mask_xarray(
+    mask: DataArray | np.ndarray | None,
+    orig_dims: tuple[str, ...],
+    target_dims: tuple[str, ...],
+    y_dim: str,
+    x_dim: str,
+    template_t: DataArray,
+    *,
+    func_name: str,
+) -> DataArray | None:
+    """Align optional mask as an xarray DataArray for lazy Dask dispatch."""
+    from skyborn._dask import validate_single_chunk_core_dims
+
+    if mask is None:
+        return None
+    if isinstance(mask, xr.DataArray):
+        if set(mask.dims) == {y_dim, x_dim}:
+            validate_single_chunk_core_dims(mask, [y_dim, x_dim], func_name=func_name)
+            aligned_2d: DataArray = mask.transpose(y_dim, x_dim).astype(bool)
+            return aligned_2d
+        if set(mask.dims) == set(target_dims):
+            validate_single_chunk_core_dims(mask, [y_dim, x_dim], func_name=func_name)
+            aligned_nd: DataArray = mask.transpose(*target_dims).astype(bool)
+            return aligned_nd
+        raise ValueError(
+            f"mask dimensions {list(mask.dims)} do not match spatial dimensions "
+            f"[{y_dim!r}, {x_dim!r}] or data dimensions {list(target_dims)}"
+        )
+
+    mask_arr = np.asarray(mask, dtype=bool)
+    if mask_arr.ndim == 2:
+        coords_2d = {
+            d: template_t.coords[d] for d in (y_dim, x_dim) if d in template_t.coords
+        }
+        return xr.DataArray(mask_arr, dims=(y_dim, x_dim), coords=coords_2d)
+    if mask_arr.ndim == len(orig_dims):
+        if orig_dims != target_dims:
+            perm = [orig_dims.index(dim) for dim in target_dims]
+            mask_arr = np.transpose(mask_arr, perm)
+        return xr.DataArray(mask_arr, dims=target_dims, coords=template_t.coords)
+    raise ValueError(
+        f"mask with shape {mask_arr.shape} does not match spatial dimensions "
+        f"[{y_dim!r}, {x_dim!r}] or data dimensions {list(target_dims)}"
+    )
+
+
+def _resolve_spherical_output_dtype(data: DataArray, precision: str) -> Any:
+    """Infer output floating dtype for spherical gridfill."""
+    if precision == "float32":
+        return np.float32
+    if precision == "float64":
+        return np.float64
+    if np.issubdtype(data.dtype, np.floating):
+        return data.dtype
+    return np.float64
+
+
 def _wrap_filled_dataarray(
     filled_values: np.ndarray,
     template_t: DataArray,
@@ -735,8 +985,8 @@ def _wrap_filled_dataarray(
 def gridfill(
     data: DataArray,
     *,
-    x_dim: str | None = None,
-    y_dim: str | None = None,
+    lon_dim: int | str | None = None,
+    lat_dim: int | str | None = None,
     mask: DataArray | np.ndarray | None = None,
     gridtype: str = "regular",
     lat: np.ndarray | None = None,
@@ -757,6 +1007,7 @@ def gridfill(
     return_info: bool = False,
     plan: GridFillPlan | None = None,
     keep_attrs: bool = True,
+    **legacy_kwargs: Any,
 ) -> DataArray | tuple[DataArray, GridFillInfo]:
     """
     Fill missing values in a global scalar xarray DataArray on the sphere.
@@ -773,10 +1024,10 @@ def gridfill(
         or positions specified by ``mask``). Supports 2D ``(lat, lon)`` and
         higher-dimensional arrays such as ``(time, lat, lon)`` or
         ``(time, level, lat, lon)`` in any dimension order.
-    x_dim : str, optional
-        Longitude dimension name. Auto-detected from metadata if omitted.
-    y_dim : str, optional
-        Latitude dimension name. Auto-detected from metadata if omitted.
+    lon_dim : int or str, optional
+        Longitude dimension name or axis index. Auto-detected from metadata if omitted.
+    lat_dim : int or str, optional
+        Latitude dimension name or axis index. Auto-detected from metadata if omitted.
     mask : xarray.DataArray or numpy.ndarray, optional
         Explicit boolean mask where ``True`` marks missing grid points.
     gridtype : str, default "regular"
@@ -828,16 +1079,114 @@ def gridfill(
     xarray.DataArray or tuple[xarray.DataArray, GridFillInfo]
         Filled DataArray (and ``GridFillInfo`` when ``return_info=True``).
     """
+    resolved, sources = resolve_deprecated_kwargs_with_sources(
+        "gridfill",
+        {"lon_dim": lon_dim, "lat_dim": lat_dim},
+        _GRIDFILL_XR_LEGACY_ALIASES,
+        legacy_kwargs,
+    )
     if not isinstance(data, xr.DataArray):
         raise TypeError(f"data must be xarray.DataArray, got {type(data).__name__}")
 
     orig_dims = tuple(str(d) for d in data.dims)
-    y_name, x_name, target_dims = _resolve_spherical_dims(data, x_dim, y_dim)
+    y_name, x_name, target_dims = _resolve_spherical_dims(
+        data,
+        resolved["lon_dim"],
+        resolved["lat_dim"],
+        lon_label=sources.get("lon_dim", "lon_dim"),
+        lat_label=sources.get("lat_dim", "lat_dim"),
+    )
     data_t = data.transpose(*target_dims) if orig_dims != target_dims else data
 
     lat_values = lat
     if lat_values is None and y_name in data.coords:
         lat_values = np.asarray(data.coords[y_name].values, dtype=np.float64)
+
+    from skyborn._dask import (
+        any_dask_backed,
+        ensure_contiguous_array,
+        validate_single_chunk_core_dims,
+    )
+
+    if any_dask_backed(data, mask):
+        if return_info:
+            raise ValueError(
+                "gridfill(..., return_info=True) does not support lazy Dask inputs; "
+                "call `.compute()` on the input DataArray first."
+            )
+        validate_single_chunk_core_dims(data_t, [y_name, x_name], func_name="gridfill")
+        mask_da = _prepare_spherical_mask_xarray(
+            mask,
+            orig_dims,
+            target_dims,
+            y_name,
+            x_name,
+            data_t,
+            func_name="gridfill",
+        )
+        out_dtype = _resolve_spherical_output_dtype(data_t, precision)
+
+        def _gridfill_block(
+            vals_block: np.ndarray, mask_block: np.ndarray | None = None
+        ) -> np.ndarray:
+            vals_c = ensure_contiguous_array(vals_block)
+            mask_c = (
+                None
+                if mask_block is None
+                else ensure_contiguous_array(mask_block, dtype=bool)
+            )
+            filled_block = _spharm_gridfill(
+                vals_c,
+                mask=mask_c,
+                gridtype=gridtype,
+                lat=lat_values,
+                rsphere=rsphere,
+                method=method,
+                init=init,
+                initial_value=initial_value,
+                tol=tol,
+                max_iter=max_iter,
+                relax=relax,
+                length_scale=length_scale,
+                blend_alpha=blend_alpha,
+                blend_length=blend_length,
+                ntrunc=ntrunc,
+                spectral_reg=spectral_reg,
+                layout="c",
+                lat_order=lat_order,
+                precision=precision,
+                return_info=False,
+                plan=plan,
+            )
+            return np.asarray(filled_block, dtype=out_dtype)
+
+        if mask_da is None:
+            filled_da = xr.apply_ufunc(
+                _gridfill_block,
+                data_t,
+                input_core_dims=[[y_name, x_name]],
+                output_core_dims=[[y_name, x_name]],
+                dask="parallelized",
+                output_dtypes=[out_dtype],
+                keep_attrs=False,
+            )
+        else:
+            filled_da = xr.apply_ufunc(
+                _gridfill_block,
+                data_t,
+                mask_da,
+                input_core_dims=[[y_name, x_name], [y_name, x_name]],
+                output_core_dims=[[y_name, x_name]],
+                dask="parallelized",
+                output_dtypes=[out_dtype],
+                keep_attrs=False,
+            )
+        if tuple(filled_da.dims) != orig_dims:
+            filled_da = filled_da.transpose(*orig_dims)
+        filled_da.name = data.name
+        if keep_attrs:
+            filled_da = filled_da.assign_attrs(dict(data.attrs))
+        return cast(DataArray, filled_da)
 
     mask_arr = _prepare_spherical_mask(mask, orig_dims, target_dims, y_name, x_name)
     values, effective_mask = _extract_values_and_mask(data_t, mask_arr)
@@ -879,8 +1228,8 @@ def gridfill_vector(
     u: DataArray,
     v: DataArray,
     *,
-    x_dim: str | None = None,
-    y_dim: str | None = None,
+    lon_dim: int | str | None = None,
+    lat_dim: int | str | None = None,
     mask: DataArray | np.ndarray | None = None,
     mask_u: DataArray | np.ndarray | None = None,
     mask_v: DataArray | np.ndarray | None = None,
@@ -904,6 +1253,7 @@ def gridfill_vector(
     return_info: bool = False,
     plan: GridFillPlan | None = None,
     keep_attrs: bool = True,
+    **legacy_kwargs: Any,
 ) -> tuple[DataArray, DataArray] | tuple[DataArray, DataArray, GridFillInfo]:
     """
     Fill missing values in paired vector wind DataArrays ``(u, v)`` on the sphere.
@@ -917,10 +1267,10 @@ def gridfill_vector(
     u, v : xarray.DataArray
         Zonal and meridional wind component DataArrays with matching dimensions
         and shapes.
-    x_dim : str, optional
-        Longitude dimension name. Auto-detected from ``u`` if omitted.
-    y_dim : str, optional
-        Latitude dimension name. Auto-detected from ``u`` if omitted.
+    lon_dim : int or str, optional
+        Longitude dimension name or axis index. Auto-detected from ``u`` if omitted.
+    lat_dim : int or str, optional
+        Latitude dimension name or axis index. Auto-detected from ``u`` if omitted.
     mask, mask_u, mask_v : xarray.DataArray or numpy.ndarray, optional
         Shared or per-component boolean masks where ``True`` marks missing
         points.
@@ -973,6 +1323,12 @@ def gridfill_vector(
     tuple[xarray.DataArray, xarray.DataArray] or tuple[xarray.DataArray, xarray.DataArray, GridFillInfo]
         Filled ``(u, v)`` DataArrays (and ``GridFillInfo`` when ``return_info=True``).
     """
+    resolved, sources = resolve_deprecated_kwargs_with_sources(
+        "gridfill_vector",
+        {"lon_dim": lon_dim, "lat_dim": lat_dim},
+        _GRIDFILL_XR_LEGACY_ALIASES,
+        legacy_kwargs,
+    )
     if not isinstance(u, xr.DataArray):
         raise TypeError(f"u must be xarray.DataArray, got {type(u).__name__}")
     if not isinstance(v, xr.DataArray):
@@ -980,7 +1336,13 @@ def gridfill_vector(
 
     orig_u_dims = tuple(str(d) for d in u.dims)
     orig_v_dims = tuple(str(d) for d in v.dims)
-    y_name, x_name, target_dims = _resolve_spherical_dims(u, x_dim, y_dim)
+    y_name, x_name, target_dims = _resolve_spherical_dims(
+        u,
+        resolved["lon_dim"],
+        resolved["lat_dim"],
+        lon_label=sources.get("lon_dim", "lon_dim"),
+        lat_label=sources.get("lat_dim", "lat_dim"),
+    )
 
     if set(orig_v_dims) != set(target_dims):
         raise ValueError(
@@ -997,6 +1359,136 @@ def gridfill_vector(
     lat_values = lat
     if lat_values is None and y_name in u.coords:
         lat_values = np.asarray(u.coords[y_name].values, dtype=np.float64)
+
+    from skyborn._dask import (
+        any_dask_backed,
+        ensure_contiguous_array,
+        validate_single_chunk_core_dims,
+    )
+
+    if any_dask_backed(u, v, mask, mask_u, mask_v):
+        if return_info:
+            raise ValueError(
+                "gridfill_vector(..., return_info=True) does not support lazy Dask "
+                "inputs; call `.compute()` on the input DataArrays first."
+            )
+        validate_single_chunk_core_dims(
+            u_t, [y_name, x_name], func_name="gridfill_vector"
+        )
+        validate_single_chunk_core_dims(
+            v_t, [y_name, x_name], func_name="gridfill_vector"
+        )
+        mask_da = _prepare_spherical_mask_xarray(
+            mask,
+            orig_u_dims,
+            target_dims,
+            y_name,
+            x_name,
+            u_t,
+            func_name="gridfill_vector",
+        )
+        mask_u_da = _prepare_spherical_mask_xarray(
+            mask_u,
+            orig_u_dims,
+            target_dims,
+            y_name,
+            x_name,
+            u_t,
+            func_name="gridfill_vector",
+        )
+        mask_v_da = _prepare_spherical_mask_xarray(
+            mask_v,
+            orig_v_dims,
+            target_dims,
+            y_name,
+            x_name,
+            v_t,
+            func_name="gridfill_vector",
+        )
+        out_dtype_u = _resolve_spherical_output_dtype(u_t, precision)
+        out_dtype_v = _resolve_spherical_output_dtype(v_t, precision)
+
+        ufunc_args: list[Any] = [u_t, v_t]
+        core_dims_list: list[list[str]] = [[y_name, x_name], [y_name, x_name]]
+        has_mask = mask_da is not None
+        has_mask_u = mask_u_da is not None
+        has_mask_v = mask_v_da is not None
+        if has_mask:
+            ufunc_args.append(mask_da)
+            core_dims_list.append([y_name, x_name])
+        if has_mask_u:
+            ufunc_args.append(mask_u_da)
+            core_dims_list.append([y_name, x_name])
+        if has_mask_v:
+            ufunc_args.append(mask_v_da)
+            core_dims_list.append([y_name, x_name])
+
+        def _gridfill_vec_block(
+            u_block: np.ndarray, v_block: np.ndarray, *extra_masks: np.ndarray
+        ) -> tuple[np.ndarray, np.ndarray]:
+            idx = 0
+            m_shared = None
+            m_u = None
+            m_v = None
+            if has_mask:
+                m_shared = ensure_contiguous_array(extra_masks[idx], dtype=bool)
+                idx += 1
+            if has_mask_u:
+                m_u = ensure_contiguous_array(extra_masks[idx], dtype=bool)
+                idx += 1
+            if has_mask_v:
+                m_v = ensure_contiguous_array(extra_masks[idx], dtype=bool)
+            u_out, v_out = _spharm_gridfill_vector(
+                ensure_contiguous_array(u_block),
+                ensure_contiguous_array(v_block),
+                mask=m_shared,
+                mask_u=m_u,
+                mask_v=m_v,
+                gridtype=gridtype,
+                lat=lat_values,
+                rsphere=rsphere,
+                method=method,
+                vector_mode=vector_mode,
+                init=init,
+                initial_value=initial_value,
+                tol=tol,
+                max_iter=max_iter,
+                relax=relax,
+                length_scale=length_scale,
+                blend_alpha=blend_alpha,
+                blend_length=blend_length,
+                ntrunc=ntrunc,
+                spectral_reg=spectral_reg,
+                layout="c",
+                lat_order=lat_order,
+                precision=precision,
+                return_info=False,
+                plan=plan,
+            )
+            return (
+                np.asarray(u_out, dtype=out_dtype_u),
+                np.asarray(v_out, dtype=out_dtype_v),
+            )
+
+        u_filled_da, v_filled_da = xr.apply_ufunc(
+            _gridfill_vec_block,
+            *ufunc_args,
+            input_core_dims=core_dims_list,
+            output_core_dims=[[y_name, x_name], [y_name, x_name]],
+            dask="parallelized",
+            output_dtypes=[out_dtype_u, out_dtype_v],
+            keep_attrs=False,
+        )
+        if tuple(u_filled_da.dims) != orig_u_dims:
+            u_filled_da = u_filled_da.transpose(*orig_u_dims)
+        if tuple(v_filled_da.dims) != orig_v_dims:
+            v_filled_da = v_filled_da.transpose(*orig_v_dims)
+        u_filled_da.name = u.name
+        v_filled_da.name = v.name
+        if keep_attrs:
+            u_filled_da = u_filled_da.assign_attrs(dict(u.attrs))
+            v_filled_da = v_filled_da.assign_attrs(dict(v.attrs))
+        return u_filled_da, v_filled_da
 
     mask_arr = _prepare_spherical_mask(mask, orig_u_dims, target_dims, y_name, x_name)
     mask_u_arr = _prepare_spherical_mask(

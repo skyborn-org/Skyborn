@@ -4,6 +4,7 @@ from typing import Any
 
 import numpy as np
 
+from skyborn._param_compat import resolve_deprecated_kwargs
 from skyborn._xarray_dispatch import is_xarray_dataarray
 
 __all__ = [
@@ -91,6 +92,58 @@ def _wrap_xarray_like(field: Any, values: np.ndarray) -> Any:
     )
 
 
+def _calculate_gradient_xarray_dask(
+    field: Any,
+    coordinates: np.ndarray,
+    axis_idx: int,
+    radius: float | None,
+    *,
+    cyclic: bool = False,
+    period: float | None = None,
+    func_name: str,
+) -> Any:
+    """Lazily compute finite-difference gradient on a Dask-backed DataArray."""
+    import xarray as xr
+
+    from skyborn._dask import (
+        ensure_contiguous_array,
+        validate_single_chunk_core_dims,
+    )
+
+    core_dim = str(field.dims[axis_idx])
+    validate_single_chunk_core_dims(field, [core_dim], func_name=func_name)
+    if coordinates.size != field.shape[axis_idx]:
+        raise ValueError(
+            f"Coordinate array size ({coordinates.size}) does not match field size "
+            f"({field.shape[axis_idx]}) on the specified axis"
+        )
+
+    def _grad_block(arr: np.ndarray) -> np.ndarray:
+        return _calculate_gradient_numpy(
+            ensure_contiguous_array(arr),
+            coordinates,
+            axis=-1,
+            radius=radius,
+            cyclic=cyclic,
+            period=period,
+        )
+
+    result = xr.apply_ufunc(
+        _grad_block,
+        field,
+        input_core_dims=[[core_dim]],
+        output_core_dims=[[core_dim]],
+        dask="parallelized",
+        output_dtypes=[float],
+        keep_attrs=False,
+    )
+    if result.dims != field.dims:
+        result = result.transpose(*field.dims)
+    result = result.assign_attrs(dict(field.attrs))
+    result.name = field.name
+    return result
+
+
 def _is_longitude_cyclic(longitudes: np.ndarray, tolerance: float = 1.0) -> bool:
     """Detect whether a 1D longitude array spans a full 360-degree cyclic domain."""
     if longitudes.size < 3:
@@ -131,13 +184,19 @@ def _centered_3pt_gradient(
     )
 
 
+def _compute_inv_cos_lat(lat_arr: np.ndarray) -> np.ndarray:
+    """Compute 1 / cos(lat) in degrees, masking polar latitudes with NaN."""
+    cos_lat = np.cos(np.radians(lat_arr))
+    inv_cos = np.full(cos_lat.shape, np.nan, dtype=float)
+    np.divide(1.0, cos_lat, out=inv_cos, where=np.abs(cos_lat) > 1e-12)
+    return inv_cos
+
+
 def _scale_zonal_gradient_by_cos_lat(
     grad_lon: np.ndarray, lat_arr: np.ndarray, lat_axis: int
 ) -> np.ndarray:
     """Scale longitudinal gradient in-place by 1 / cos(lat), masking poles with NaN."""
-    cos_lat = np.cos(np.radians(lat_arr))
-    inv_cos = np.full(cos_lat.shape, np.nan, dtype=float)
-    np.divide(1.0, cos_lat, out=inv_cos, where=np.abs(cos_lat) > 1e-12)
+    inv_cos = _compute_inv_cos_lat(lat_arr)
     bshape = [1] * grad_lon.ndim
     bshape[lat_axis] = lat_arr.size
     grad_lon *= inv_cos.reshape(bshape)
@@ -302,8 +361,9 @@ def _calculate_gradient_numpy(
 def calculate_gradient(
     field: np.ndarray | Any,
     coordinates: np.ndarray | Any | None = None,
-    axis: int | str = -1,
+    dim: int | str | None = None,
     radius: float | None = None,
+    **legacy_kwargs: Any,
 ) -> Any:
     """Calculate gradient of an arbitrary dimensional array along specified coordinates
 
@@ -313,49 +373,77 @@ def calculate_gradient(
         coordinates: Coordinate array along which to calculate the gradient, such as
                      latitude or longitude values. Optional for ``xarray.DataArray``
                      inputs when the target dimension has a matching coordinate.
-        axis: Specifies the dimensional axis (int or dimension name for ``xarray.DataArray``)
-              for gradient calculation, defaults to the last dimension (-1)
+        dim: Specifies the dimension (int axis index or dimension name for
+             ``xarray.DataArray``) for gradient calculation. Defaults to the last
+             dimension (``-1``) when ``None``.
         radius: Earth radius, default is None. If provided, coordinates are treated as latitude in degrees
                 and converted to distance in meters. If None, coordinates are used directly.
+
+    Notes:
+        Compatibility: the legacy ``axis`` keyword argument is deprecated and
+        scheduled for removal in Skyborn 1.0; use ``dim`` instead.
 
     Returns:
         Gradient field with the same shape (and xarray coordinates/metadata when input is ``xarray.DataArray``)
     """
+    resolved = resolve_deprecated_kwargs(
+        "calculate_gradient",
+        {"dim": dim},
+        {"axis": "dim"},
+        legacy_kwargs,
+    )
+    resolved_dim: int | str = -1 if resolved["dim"] is None else resolved["dim"]
+
     if is_xarray_dataarray(field):
-        if isinstance(axis, str):
-            axis_idx = int(field.get_axis_num(axis))
-        elif isinstance(axis, (int, np.integer)) and not isinstance(axis, bool):
-            axis_idx = int(axis)
+        if isinstance(resolved_dim, str):
+            axis_idx = int(field.get_axis_num(resolved_dim))
+        elif isinstance(resolved_dim, (int, np.integer)) and not isinstance(
+            resolved_dim, bool
+        ):
+            axis_idx = int(resolved_dim)
             if axis_idx < -field.ndim or axis_idx >= field.ndim:
                 raise IndexError(
-                    f"axis {axis_idx} is out of bounds for array of dimension {field.ndim}"
+                    f"dim {axis_idx} is out of bounds for array of dimension {field.ndim}"
                 )
             axis_idx = axis_idx % field.ndim
         else:
             raise TypeError(
-                f"axis must be an int or dimension name (str), got {type(axis).__name__}"
+                f"dim must be an int or dimension name (str), got {type(resolved_dim).__name__}"
             )
         coords_arr = _resolve_xarray_coordinate(
             field, coordinates, axis_idx, coord_label="coordinates"
         )
+        from skyborn._dask import is_dask_backed
+
+        if is_dask_backed(field):
+            return _calculate_gradient_xarray_dask(
+                field,
+                coords_arr,
+                axis_idx,
+                radius,
+                func_name="calculate_gradient",
+            )
         grad_np = _calculate_gradient_numpy(
             field.values, coords_arr, axis=axis_idx, radius=radius
         )
         return _wrap_xarray_like(field, grad_np)
 
-    if isinstance(axis, str):
-        raise TypeError("axis must be an integer for NumPy array inputs.")
+    if isinstance(resolved_dim, str):
+        raise TypeError("dim must be an integer for NumPy array inputs.")
     if coordinates is None:
         raise TypeError("coordinates is required for NumPy array inputs.")
 
-    return _calculate_gradient_numpy(field, coordinates, axis=int(axis), radius=radius)
+    return _calculate_gradient_numpy(
+        field, coordinates, axis=int(resolved_dim), radius=radius
+    )
 
 
 def calculate_meridional_gradient(
     field: np.ndarray | Any,
     latitudes: np.ndarray | Any | None = None,
-    lat_axis: int | str | None = None,
+    lat_dim: int | str | None = None,
     radius: float = 6371000.0,
+    **legacy_kwargs: Any,
 ) -> Any:
     """Calculate meridional gradient (gradient along latitude direction).
 
@@ -364,53 +452,75 @@ def calculate_meridional_gradient(
             Accepts NumPy arrays or ``xarray.DataArray`` objects.
         latitudes: Latitude array (degrees). Optional for ``xarray.DataArray`` inputs
             with latitude coordinates.
-        lat_axis: Specifies the axis (int or dimension name for ``xarray.DataArray``)
-            for latitude. Defaults to CF-detected latitude axis for ``xarray.DataArray``
-            and ``-2`` for NumPy arrays.
+        lat_dim: Specifies the latitude dimension (int axis index or dimension name for
+            ``xarray.DataArray``). Defaults to CF-detected latitude axis for
+            ``xarray.DataArray`` and ``-2`` for NumPy arrays.
         radius: Earth radius, default is 6371000.0 meters
+
+    Notes:
+        Compatibility: the legacy ``lat_axis`` keyword argument is deprecated and
+        scheduled for removal in Skyborn 1.0; use ``lat_dim`` instead.
 
     Returns:
         Meridional gradient field (``xarray.DataArray`` if ``field`` is an ``xarray.DataArray``)
 
     Raises:
-        ValueError: If ``lat_axis`` is out of bounds for ``field.ndim`` (including passing a 1D
-            NumPy array without specifying ``lat_axis=0``), or if ``latitudes.size`` does not match
-            ``field.shape[lat_axis]``.
+        ValueError: If ``lat_dim`` is out of bounds for ``field.ndim`` (including passing a 1D
+            NumPy array without specifying ``lat_dim=0``), or if ``latitudes.size`` does not match
+            ``field.shape[lat_dim]``.
     """
+    resolved = resolve_deprecated_kwargs(
+        "calculate_meridional_gradient",
+        {"lat_dim": lat_dim},
+        {"lat_axis": "lat_dim"},
+        legacy_kwargs,
+    )
+    resolved_lat_dim_arg: int | str | None = resolved["lat_dim"]
+
     if is_xarray_dataarray(field):
         from skyborn.calc._xarray_coords import detect_axis_indices
 
         _, ydim, _, _ = detect_axis_indices(field)
         axis_idx = _resolve_xarray_axis(
             field,
-            lat_axis,
+            resolved_lat_dim_arg,
             detected_axis=ydim,
             fallback_axis=-2,
-            axis_name="lat_axis",
+            axis_name="lat_dim",
         )
         lat_arr = _resolve_xarray_coordinate(
             field, latitudes, axis_idx, coord_label="latitudes", spatial_kind="y"
         )
+        from skyborn._dask import is_dask_backed
+
+        if is_dask_backed(field):
+            return _calculate_gradient_xarray_dask(
+                field,
+                lat_arr,
+                axis_idx,
+                radius,
+                func_name="calculate_meridional_gradient",
+            )
         grad_np = _calculate_gradient_numpy(
             field.values, lat_arr, axis=axis_idx, radius=radius
         )
         return _wrap_xarray_like(field, grad_np)
 
-    resolved_lat_axis = -2 if lat_axis is None else lat_axis
+    resolved_lat_axis = -2 if resolved_lat_dim_arg is None else resolved_lat_dim_arg
     if isinstance(resolved_lat_axis, str):
-        raise TypeError("lat_axis must be an integer for NumPy array inputs.")
+        raise TypeError("lat_dim must be an integer for NumPy array inputs.")
     if latitudes is None:
         raise TypeError("latitudes is required for NumPy array inputs.")
 
     field_arr = np.asarray(field)
     if field_arr.ndim == 1 and resolved_lat_axis == -2:
         raise ValueError(
-            "lat_axis=-2 is out of bounds for a 1D field; pass lat_axis=0 explicitly "
-            "for 1D latitude profiles."
+            "lat_dim=-2 is out of bounds for a 1D field; pass lat_dim=0 "
+            "(or legacy lat_axis=0) explicitly for 1D latitude profiles."
         )
     if resolved_lat_axis < -field_arr.ndim or resolved_lat_axis >= field_arr.ndim:
         raise ValueError(
-            f"lat_axis={resolved_lat_axis} is out of bounds for field with {field_arr.ndim} dimensions."
+            f"lat_dim={resolved_lat_axis} is out of bounds for field with {field_arr.ndim} dimensions."
         )
     return _calculate_gradient_numpy(
         field_arr, latitudes, axis=int(resolved_lat_axis), radius=radius
@@ -420,7 +530,8 @@ def calculate_meridional_gradient(
 def calculate_vertical_gradient(
     field: np.ndarray | Any,
     pressure: np.ndarray | Any | None = None,
-    pressure_axis: int | str | None = None,
+    lev_dim: int | str | None = None,
+    **legacy_kwargs: Any,
 ) -> Any:
     """Calculate vertical gradient (gradient along pressure direction)
 
@@ -428,35 +539,59 @@ def calculate_vertical_gradient(
         field: Data field for gradient calculation (NumPy array or ``xarray.DataArray``)
         pressure: Pressure array (Pa), must be monotonically decreasing. Optional for
             ``xarray.DataArray`` inputs with a vertical pressure coordinate.
-        pressure_axis: Specifies the axis (int or dimension name for ``xarray.DataArray``)
-            for pressure. Defaults to CF-detected vertical axis for ``xarray.DataArray``
-            and ``-3`` for NumPy arrays.
+        lev_dim: Specifies the vertical pressure dimension (int axis index or dimension
+            name for ``xarray.DataArray``). Defaults to CF-detected vertical axis for
+            ``xarray.DataArray`` and ``-3`` for NumPy arrays.
+
+    Notes:
+        Compatibility: the legacy ``pressure_axis`` keyword argument is deprecated and
+        scheduled for removal in Skyborn 1.0; use ``lev_dim`` instead.
 
     Returns:
         Vertical gradient field (``xarray.DataArray`` if ``field`` is an ``xarray.DataArray``)
     """
+    resolved = resolve_deprecated_kwargs(
+        "calculate_vertical_gradient",
+        {"lev_dim": lev_dim},
+        {"pressure_axis": "lev_dim"},
+        legacy_kwargs,
+    )
+    resolved_lev_dim_arg: int | str | None = resolved["lev_dim"]
+
     if is_xarray_dataarray(field):
         from skyborn.calc._xarray_coords import detect_axis_indices
 
         _, _, zdim, _ = detect_axis_indices(field)
         axis_idx = _resolve_xarray_axis(
             field,
-            pressure_axis,
+            resolved_lev_dim_arg,
             detected_axis=zdim,
             fallback_axis=-3,
-            axis_name="pressure_axis",
+            axis_name="lev_dim",
         )
         pres_arr = _resolve_xarray_coordinate(
             field, pressure, axis_idx, coord_label="pressure"
         )
+        from skyborn._dask import is_dask_backed
+
+        if is_dask_backed(field):
+            return _calculate_gradient_xarray_dask(
+                field,
+                pres_arr,
+                axis_idx,
+                None,
+                func_name="calculate_vertical_gradient",
+            )
         grad_np = _calculate_gradient_numpy(
             field.values, pres_arr, axis=axis_idx, radius=None
         )
         return _wrap_xarray_like(field, grad_np)
 
-    resolved_pressure_axis = -3 if pressure_axis is None else pressure_axis
+    resolved_pressure_axis = (
+        -3 if resolved_lev_dim_arg is None else resolved_lev_dim_arg
+    )
     if isinstance(resolved_pressure_axis, str):
-        raise TypeError("pressure_axis must be an integer for NumPy array inputs.")
+        raise TypeError("lev_dim must be an integer for NumPy array inputs.")
     if pressure is None:
         raise TypeError("pressure is required for NumPy array inputs.")
 
@@ -469,10 +604,11 @@ def calculate_zonal_gradient(
     field: np.ndarray | Any,
     longitudes: np.ndarray | Any | None = None,
     latitudes: np.ndarray | Any | None = None,
-    lon_axis: int | str | None = None,
-    lat_axis: int | str | None = None,
+    lon_dim: int | str | None = None,
+    lat_dim: int | str | None = None,
     radius: float = 6371000.0,
     cyclic: bool | None = None,
+    **legacy_kwargs: Any,
 ) -> Any:
     """Calculate zonal gradient (gradient along longitude direction)
 
@@ -482,38 +618,52 @@ def calculate_zonal_gradient(
         longitudes: Longitude array (degrees). Optional for ``xarray.DataArray`` inputs.
         latitudes: Latitude array (degrees), used to calculate actual distance between
             longitudes at different latitudes. Optional for ``xarray.DataArray`` inputs.
-        lon_axis: Specifies the axis (int or dimension name for ``xarray.DataArray``)
-            for longitude. Defaults to CF-detected longitude axis for ``xarray.DataArray``
-            and ``-1`` for NumPy arrays.
-        lat_axis: Specifies the axis (int or dimension name for ``xarray.DataArray``)
-            for latitude. Defaults to CF-detected latitude axis for ``xarray.DataArray``
-            and ``-2`` for NumPy arrays.
+        lon_dim: Specifies the longitude dimension (int axis index or dimension name for
+            ``xarray.DataArray``). Defaults to CF-detected longitude axis for
+            ``xarray.DataArray`` and ``-1`` for NumPy arrays.
+        lat_dim: Specifies the latitude dimension (int axis index or dimension name for
+            ``xarray.DataArray``). Defaults to CF-detected latitude axis for
+            ``xarray.DataArray`` and ``-2`` for NumPy arrays.
         radius: Earth radius, default is 6371000.0 meters
         cyclic: Whether to wrap longitude boundaries using second-order centered
             differences across the 360-degree seam. If ``None`` (default), automatically
             enabled when ``longitudes`` spans a full 360-degree global domain.
 
+    Notes:
+        Compatibility: the legacy ``lon_axis`` and ``lat_axis`` keyword arguments
+        are deprecated and scheduled for removal in Skyborn 1.0; use ``lon_dim``
+        and ``lat_dim`` instead.
+
     Returns:
         Zonal gradient field (``xarray.DataArray`` if ``field`` is an ``xarray.DataArray``).
         Polar latitudes where ``|cos(lat)| <= 1e-12`` are masked with ``np.nan``.
     """
+    resolved = resolve_deprecated_kwargs(
+        "calculate_zonal_gradient",
+        {"lon_dim": lon_dim, "lat_dim": lat_dim},
+        {"lon_axis": "lon_dim", "lat_axis": "lat_dim"},
+        legacy_kwargs,
+    )
+    resolved_lon_dim_arg: int | str | None = resolved["lon_dim"]
+    resolved_lat_dim_arg: int | str | None = resolved["lat_dim"]
+
     if is_xarray_dataarray(field):
         from skyborn.calc._xarray_coords import detect_axis_indices
 
         xdim, ydim, _, _ = detect_axis_indices(field)
         lon_idx = _resolve_xarray_axis(
             field,
-            lon_axis,
+            resolved_lon_dim_arg,
             detected_axis=xdim,
             fallback_axis=-1,
-            axis_name="lon_axis",
+            axis_name="lon_dim",
         )
         lat_idx = _resolve_xarray_axis(
             field,
-            lat_axis,
+            resolved_lat_dim_arg,
             detected_axis=ydim,
             fallback_axis=-2,
-            axis_name="lat_axis",
+            axis_name="lat_dim",
         )
         lon_arr = _resolve_xarray_coordinate(
             field, longitudes, lon_idx, coord_label="longitudes", spatial_kind="x"
@@ -527,6 +677,32 @@ def calculate_zonal_gradient(
                 f"({field.shape[lat_idx]}) on the specified axis"
             )
         is_cyclic = _is_longitude_cyclic(lon_arr) if cyclic is None else bool(cyclic)
+        from skyborn._dask import is_dask_backed
+
+        if is_dask_backed(field):
+            import xarray as xr
+
+            grad_lon_da = _calculate_gradient_xarray_dask(
+                field,
+                lon_arr,
+                lon_idx,
+                radius,
+                cyclic=is_cyclic,
+                period=360.0,
+                func_name="calculate_zonal_gradient",
+            )
+            inv_cos = _compute_inv_cos_lat(lat_arr)
+            lat_dim = str(field.dims[lat_idx])
+            inv_cos_coords = (
+                {lat_dim: field.coords[lat_dim]} if lat_dim in field.coords else None
+            )
+            inv_cos_da = xr.DataArray(inv_cos, dims=[lat_dim], coords=inv_cos_coords)
+            result = grad_lon_da * inv_cos_da
+            if result.dims != field.dims:
+                result = result.transpose(*field.dims)
+            result = result.assign_attrs(dict(field.attrs))
+            result.name = field.name
+            return result
         grad_lon = _calculate_gradient_numpy(
             field.values,
             lon_arr,
@@ -539,11 +715,11 @@ def calculate_zonal_gradient(
             field, _scale_zonal_gradient_by_cos_lat(grad_lon, lat_arr, lat_idx)
         )
 
-    resolved_lon_axis = -1 if lon_axis is None else lon_axis
-    resolved_lat_axis = -2 if lat_axis is None else lat_axis
+    resolved_lon_axis = -1 if resolved_lon_dim_arg is None else resolved_lon_dim_arg
+    resolved_lat_axis = -2 if resolved_lat_dim_arg is None else resolved_lat_dim_arg
     if isinstance(resolved_lon_axis, str) or isinstance(resolved_lat_axis, str):
         raise TypeError(
-            "lon_axis and lat_axis must be integers for NumPy array inputs."
+            "lon_dim and lat_dim must be integers for NumPy array inputs."
         )
     if longitudes is None or latitudes is None:
         raise TypeError("longitudes and latitudes are required for NumPy array inputs.")

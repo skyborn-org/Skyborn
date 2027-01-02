@@ -30,6 +30,7 @@ Examples:
 from __future__ import annotations
 
 import logging
+from typing import Any
 
 __all__ = ["trop_wmo"]
 
@@ -37,8 +38,17 @@ __all__ = ["trop_wmo"]
 import numpy as np
 import xarray as xr
 
+from skyborn._param_compat import resolve_deprecated_kwargs
+
 from .._xarray_coords import detect_axis_indices
 from . import core
+
+_TROP_XR_LEGACY_ALIASES = {
+    "xdim": "lon_dim",
+    "ydim": "lat_dim",
+    "levdim": "lev_dim",
+    "timedim": "time_dim",
+}
 
 logger = logging.getLogger(__name__)
 
@@ -123,15 +133,16 @@ def _detect_atmospheric_dimensions(
 def trop_wmo(
     temperature: DataArray,
     pressure: DataArray | None = None,
-    xdim: int | str | None = None,
-    ydim: int | str | None = None,
-    levdim: int | str | None = None,
-    timedim: int | str | None = None,
+    lon_dim: int | str | None = None,
+    lat_dim: int | str | None = None,
+    lev_dim: int | str | None = None,
+    time_dim: int | str | None = None,
     pressure_unit: str = "hPa",
     lapse_criterion: float = 2.0,
     missing_value: float = np.nan,
     keep_attrs: bool = True,
     auto_sort_levels: bool = True,
+    **legacy_kwargs: Any,
 ) -> xr.Dataset:
     """
     Calculate WMO tropopause properties for xarray DataArrays.
@@ -156,17 +167,17 @@ def trop_wmo(
         **CRITICAL**: Pressure levels MUST be sorted in ASCENDING order
         (from low pressure/high altitude to high pressure/low altitude).
         This is required by the underlying WMO tropopause algorithm.
-    xdim : int or str, optional
+    lon_dim : int or str, optional
         Longitude dimension index/name. Auto-detected if None. Not required for 1D profiles.
         For `(time, level, lat)` cross-sections, the missing longitude axis may be
         left as None or passed explicitly as -1.
-    ydim : int or str, optional
+    lat_dim : int or str, optional
         Latitude dimension index/name. Auto-detected if None. Not required for 1D profiles.
         For `(time, level, lon)` cross-sections, the missing latitude axis may be
         left as None or passed explicitly as -1.
-    levdim : int or str, optional
+    lev_dim : int or str, optional
         Vertical level dimension index/name. Auto-detected if None.
-    timedim : int or str, optional
+    time_dim : int or str, optional
         Time dimension index/name. Auto-detected if None.
     pressure_unit : str, default 'hPa'
         Unit of pressure data ('hPa' or 'Pa')
@@ -234,10 +245,10 @@ def trop_wmo(
     >>> # Explicitly mark the missing horizontal axis if desired
     >>> result = trop_wmo(
     ...     temp_time_lat,
-    ...     xdim=None,  # xdim=-1 is also accepted in the xarray wrapper
-    ...     ydim='lat',
-    ...     levdim='level',
-    ...     timedim='time',
+    ...     lon_dim=None,  # lon_dim=-1 is also accepted in the xarray wrapper
+    ...     lat_dim='lat',
+    ...     lev_dim='level',
+    ...     time_dim='time',
     ... )
 
     **Advanced usage with explicit isobaric pressure:**
@@ -246,7 +257,7 @@ def trop_wmo(
     >>> result = trop_wmo(
     ...     temperature_data,  # On isobaric levels
     ...     pressure=pressure_data,  # Corresponding isobaric pressure levels
-    ...     xdim='longitude', ydim='latitude', levdim='level',
+    ...     lon_dim='longitude', lat_dim='latitude', lev_dim='level',
     ...     lapse_criterion=2.5  # Custom WMO criterion
     ... )
 
@@ -263,6 +274,10 @@ def trop_wmo(
     - For model level data, first interpolate to pressure levels before using this function.
     - Requires the compiled `skyborn-backend` wheel (`pip install skyborn-backend`).
     - The underlying algorithm follows the WMO (1957) tropopause definition.
+    - Compatibility: the legacy keyword aliases ``xdim``, ``ydim``, ``levdim``,
+      and ``timedim`` are still accepted with a ``DeprecationWarning`` and are
+      scheduled for removal in Skyborn 1.0; prefer ``lon_dim``, ``lat_dim``,
+      ``lev_dim``, and ``time_dim``.
 
     The function automatically:
     - Detects spatial and temporal coordinates using metadata
@@ -274,6 +289,22 @@ def trop_wmo(
     --------
     skyborn.calc.troposphere.core.trop_wmo : Lower-level function for numpy arrays
     """
+    resolved = resolve_deprecated_kwargs(
+        "trop_wmo",
+        {
+            "lon_dim": lon_dim,
+            "lat_dim": lat_dim,
+            "lev_dim": lev_dim,
+            "time_dim": time_dim,
+        },
+        _TROP_XR_LEGACY_ALIASES,
+        legacy_kwargs,
+    )
+    xdim = resolved["lon_dim"]
+    ydim = resolved["lat_dim"]
+    levdim = resolved["lev_dim"]
+    timedim = resolved["time_dim"]
+
     # Validate input types
     if not isinstance(temperature, xr.DataArray):
         raise TypeError(
@@ -364,23 +395,35 @@ def trop_wmo(
             else None
         )
 
+    from skyborn._dask import (
+        any_dask_backed,
+        ensure_contiguous_array,
+        is_dask_backed,
+        validate_single_chunk_core_dims,
+    )
+
+    level_dim_name = str(temperature.dims[levdim])
+    needs_block_sort = False
+
     # Sort pressure levels if requested
     if auto_sort_levels:
-        # Get level dimension name for sorting (from temperature)
-        level_dim_name = list(temperature.dims)[levdim]
-
         # For 1D pressure, check if it's sorted
         if pressure.ndim == 1:
-            # Check 1D pressure values directly
-            if not np.all(pressure.values[:-1] <= pressure.values[1:]):
-                # Sort both pressure and temperature
-                sort_indices = np.argsort(pressure.values)
-                pressure = pressure.isel({pressure.dims[0]: sort_indices})
-                temperature = temperature.isel({level_dim_name: sort_indices})
+            if is_dask_backed(pressure):
+                needs_block_sort = True
+            else:
+                # Check 1D pressure values directly
+                if not np.all(pressure.values[:-1] <= pressure.values[1:]):
+                    # Sort both pressure and temperature
+                    sort_indices = np.argsort(pressure.values)
+                    pressure = pressure.isel({pressure.dims[0]: sort_indices})
+                    temperature = temperature.isel({level_dim_name: sort_indices})
         else:
             # Multi-dimensional pressure - use existing logic
             # Check if sorting is needed by examining pressure coordinate
-            if level_dim_name in pressure.coords:
+            if level_dim_name in pressure.coords and not is_dask_backed(
+                pressure.coords[level_dim_name]
+            ):
                 level_coord = pressure.coords[level_dim_name]
                 level_values = level_coord.values
 
@@ -389,6 +432,9 @@ def trop_wmo(
                     # Sort both pressure and temperature by level coordinate
                     pressure = pressure.sortby(level_dim_name)
                     temperature = temperature.sortby(level_dim_name)
+            elif is_dask_backed(pressure):
+                # Avoid eager sample_profile.values read on Dask arrays
+                needs_block_sort = True
             else:
                 # No level coordinate, check actual pressure values
                 # Take a sample pressure profile to check ordering
@@ -405,45 +451,167 @@ def trop_wmo(
                     pressure = pressure.isel({level_dim_name: sort_indices})
                     temperature = temperature.isel({level_dim_name: sort_indices})
 
-    # Extract numpy arrays
-    pressure_data = pressure.values
-    temperature_data = temperature.values
-
-    # Handle different dimensionalities
-    if temperature.ndim == 1:
-        # 1D profile - use dedicated profile function
-        result = core.trop_wmo_profile(
-            temperature_data,
-            pressure_data,
-            pressure_unit=pressure_unit,
-            lapse_criterion=lapse_criterion,
-            missing_value=missing_value,
+    if any_dask_backed(temperature, pressure):
+        p_core_dim = (
+            str(pressure.dims[0])
+            if pressure.ndim == 1
+            else level_dim_name
         )
+        validate_single_chunk_core_dims(
+            temperature, [level_dim_name], func_name="trop_wmo"
+        )
+        validate_single_chunk_core_dims(pressure, [p_core_dim], func_name="trop_wmo")
 
-        # Convert scalar results to 0D arrays for consistency
-        for key in result:
-            if not isinstance(result[key], np.ndarray):
-                result[key] = np.array(result[key])
+        idx_dtype = np.int64 if temperature.ndim == 1 else np.int32
+
+        def _trop_wmo_block(
+            temp_b: np.ndarray, pres_b: np.ndarray
+        ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+            t_c = ensure_contiguous_array(temp_b)
+            p_c = ensure_contiguous_array(pres_b)
+
+            if needs_block_sort:
+                if p_c.ndim == 1:
+                    if not np.all(p_c[:-1] <= p_c[1:]):
+                        sort_idx = np.argsort(p_c)
+                        p_c = ensure_contiguous_array(p_c[sort_idx])
+                        t_c = ensure_contiguous_array(np.take(t_c, sort_idx, axis=-1))
+                else:
+                    sample_p = p_c.reshape((-1, p_c.shape[-1]))[0]
+                    if not np.all(sample_p[:-1] <= sample_p[1:]):
+                        sort_idx = np.argsort(sample_p)
+                        p_c = ensure_contiguous_array(np.take(p_c, sort_idx, axis=-1))
+                        t_c = ensure_contiguous_array(np.take(t_c, sort_idx, axis=-1))
+
+            if t_c.ndim == 1:
+                res = core.trop_wmo_profile(
+                    t_c,
+                    p_c,
+                    pressure_unit=pressure_unit,
+                    lapse_criterion=lapse_criterion,
+                    missing_value=missing_value,
+                )
+            else:
+                if t_c.ndim == 2:
+                    b_ydim, b_xdim, b_levdim, b_timedim = 0, -1, 1, -1
+                elif t_c.ndim == 3:
+                    b_ydim, b_xdim, b_levdim, b_timedim = 0, 1, 2, -1
+                elif t_c.ndim == 4:
+                    b_timedim, b_ydim, b_xdim, b_levdim = 0, 1, 2, 3
+                else:
+                    lead_shape = t_c.shape[:-1]
+                    t_2d = t_c.reshape((-1, t_c.shape[-1]))
+                    p_in = (
+                        p_c if p_c.ndim == 1 else p_c.reshape((-1, p_c.shape[-1]))
+                    )
+                    res_2d = core.trop_wmo(
+                        t_2d,
+                        p_in,
+                        lon_dim=-1,
+                        lat_dim=0,
+                        lev_dim=1,
+                        time_dim=-1,
+                        pressure_unit=pressure_unit,
+                        lapse_criterion=lapse_criterion,
+                        missing_value=missing_value,
+                        check_pressure_order=not auto_sort_levels,
+                    )
+                    res = {
+                        k: np.asarray(v).reshape(lead_shape) for k, v in res_2d.items()
+                    }
+                    return (
+                        np.asarray(res["pressure"], dtype=np.float64),
+                        np.asarray(res["height"], dtype=np.float64),
+                        np.asarray(res["level_index"], dtype=idx_dtype),
+                        np.asarray(res["lapse_rate"], dtype=np.float64),
+                        np.asarray(res["success"], dtype=bool),
+                    )
+                res = core.trop_wmo(
+                    t_c,
+                    p_c,
+                    lon_dim=b_xdim,
+                    lat_dim=b_ydim,
+                    lev_dim=b_levdim,
+                    time_dim=b_timedim,
+                    pressure_unit=pressure_unit,
+                    lapse_criterion=lapse_criterion,
+                    missing_value=missing_value,
+                    check_pressure_order=not auto_sort_levels,
+                )
+
+            return (
+                np.asarray(res["pressure"], dtype=np.float64),
+                np.asarray(res["height"], dtype=np.float64),
+                np.asarray(res["level_index"], dtype=idx_dtype),
+                np.asarray(res["lapse_rate"], dtype=np.float64),
+                np.asarray(res["success"], dtype=bool),
+            )
+
+        p_out, h_out, idx_out, lr_out, ok_out = xr.apply_ufunc(
+            _trop_wmo_block,
+            temperature,
+            pressure,
+            input_core_dims=[[level_dim_name], [p_core_dim]],
+            output_core_dims=[[], [], [], [], []],
+            dask="parallelized",
+            output_dtypes=[np.float64, np.float64, idx_dtype, np.float64, bool],
+            keep_attrs=False,
+        )
+        output_dims = [d for d in temperature.dims if d != level_dim_name]
+        if output_dims:
+            p_out = p_out.transpose(*output_dims)
+            h_out = h_out.transpose(*output_dims)
+            idx_out = idx_out.transpose(*output_dims)
+            lr_out = lr_out.transpose(*output_dims)
+            ok_out = ok_out.transpose(*output_dims)
+
+        result = {
+            "pressure": p_out.data,
+            "height": h_out.data,
+            "level_index": idx_out.data,
+            "lapse_rate": lr_out.data,
+            "success": ok_out.data,
+        }
     else:
-        # Multi-dimensional data - use grid function with optimized 1D pressure
-        # Use -1 as a placeholder for missing dimensions
-        xdim_arg = xdim if xdim is not None else -1
-        ydim_arg = ydim if ydim is not None else -1
-        timedim_arg = timedim if timedim is not None else -1
+        # Extract numpy arrays
+        pressure_data = pressure.values
+        temperature_data = temperature.values
 
-        # Call the core tropopause calculation function with 1D pressure optimization
-        result = core.trop_wmo(
-            temperature_data,
-            pressure_data,  # This will be 1D for isobaric data
-            xdim=xdim_arg,
-            ydim=ydim_arg,
-            levdim=levdim,
-            timedim=timedim_arg,
-            pressure_unit=pressure_unit,
-            lapse_criterion=lapse_criterion,
-            missing_value=missing_value,
-            check_pressure_order=not auto_sort_levels,  # Skip check if we already sorted
-        )
+        # Handle different dimensionalities
+        if temperature.ndim == 1:
+            # 1D profile - use dedicated profile function
+            result = core.trop_wmo_profile(
+                temperature_data,
+                pressure_data,
+                pressure_unit=pressure_unit,
+                lapse_criterion=lapse_criterion,
+                missing_value=missing_value,
+            )
+
+            # Convert scalar results to 0D arrays for consistency
+            for key in result:
+                if not isinstance(result[key], np.ndarray):
+                    result[key] = np.array(result[key])
+        else:
+            # Multi-dimensional data - use grid function with optimized 1D pressure
+            # Use -1 as a placeholder for missing dimensions
+            xdim_arg = xdim if xdim is not None else -1
+            ydim_arg = ydim if ydim is not None else -1
+            timedim_arg = timedim if timedim is not None else -1
+
+            # Call the core tropopause calculation function with 1D pressure optimization
+            result = core.trop_wmo(
+                temperature_data,
+                pressure_data,  # This will be 1D for isobaric data
+                lon_dim=xdim_arg,
+                lat_dim=ydim_arg,
+                lev_dim=levdim,
+                time_dim=timedim_arg,
+                pressure_unit=pressure_unit,
+                lapse_criterion=lapse_criterion,
+                missing_value=missing_value,
+                check_pressure_order=not auto_sort_levels,  # Skip check if we already sorted
+            )
 
     # Create output Dataset with proper coordinates
     if temperature.ndim == 1:

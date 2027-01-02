@@ -11,6 +11,7 @@ import warnings
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any
 
+import numpy as np
 import xarray as xr
 
 from skyborn._optional import import_optional_dependency
@@ -18,23 +19,37 @@ from skyborn._optional import import_optional_dependency
 __all__ = [
     "any_dask_backed",
     "apply_dask_ufunc",
+    "ensure_contiguous_array",
     "ensure_single_chunk_axes",
     "ensure_single_chunk_core_dims",
     "is_dask_backed",
     "require_dask_array",
+    "validate_single_chunk_core_dims",
 ]
+
+
+def _get_dask_chunks(data: Any) -> Any:
+    """Return Dask ``chunks`` for *data* or its Pint magnitude, else ``None``."""
+    chunks = getattr(data, "chunks", None)
+    if chunks is not None:
+        return chunks
+    magnitude = getattr(data, "magnitude", None)
+    if magnitude is not None:
+        return getattr(magnitude, "chunks", None)
+    return None
 
 
 def is_dask_backed(obj: Any) -> bool:
     """Return ``True`` if *obj* is a Dask array or Dask-backed xarray object."""
+    if obj is None:
+        return False
     if isinstance(obj, xr.DataArray):
-        return getattr(obj.data, "chunks", None) is not None
+        return _get_dask_chunks(obj.data) is not None
     if isinstance(obj, xr.Dataset):
         return any(
-            getattr(var.data, "chunks", None) is not None
-            for var in obj.data_vars.values()
+            _get_dask_chunks(var.data) is not None for var in obj.data_vars.values()
         )
-    return getattr(obj, "chunks", None) is not None
+    return _get_dask_chunks(obj) is not None
 
 
 def any_dask_backed(*objs: Any) -> bool:
@@ -64,7 +79,7 @@ def ensure_single_chunk_core_dims(
     multiple chunks, emit a :class:`UserWarning` and lazily rechunk those
     dimensions to a single chunk (``-1``).
     """
-    chunks = getattr(array.data, "chunks", None)
+    chunks = _get_dask_chunks(array.data)
     if chunks is None:
         return array
 
@@ -88,6 +103,60 @@ def ensure_single_chunk_core_dims(
     )
     rechunked: xr.DataArray = array.chunk({dim: -1 for dim in split_dims})
     return rechunked
+
+
+def validate_single_chunk_core_dims(
+    da: Any,
+    core_dims: Sequence[str],
+    *,
+    func_name: str | None = None,
+) -> None:
+    """Ensure every core dimension in *core_dims* occupies a single Dask chunk.
+
+    Raises
+    ------
+    ValueError
+        If any required core dimension is split across multiple Dask chunks,
+        naming the dimension and recommending ``.chunk({dim: -1})``.
+    """
+    if not is_dask_backed(da):
+        return
+
+    chunks = getattr(da, "chunks", None)
+    if chunks is None:
+        chunks = _get_dask_chunks(getattr(da, "data", None))
+    if chunks is None:
+        return
+
+    target = f"'{func_name}'" if func_name else "this operation"
+    dims = tuple(da.dims)
+    for dim in core_dims:
+        if dim not in dims:
+            continue
+        axis = dims.index(dim)
+        dim_chunks = chunks[axis]
+        if len(dim_chunks) > 1:
+            raise ValueError(
+                f"Core dimension '{dim}' for {target} cannot be chunked across "
+                f"multiple Dask chunks (got {len(dim_chunks)} chunks: {dim_chunks}). "
+                f"Rechunk with `.chunk({{{dim!r}: -1}})` before calling."
+            )
+
+
+def ensure_contiguous_array(
+    arr: Any,
+    *,
+    dtype: Any = None,
+    order: str = "C",
+) -> np.ndarray:
+    """Return a C- or F-contiguous NumPy array for compiled kernel handoff."""
+    if order.upper() == "F":
+        if dtype is not None:
+            return np.asfortranarray(arr, dtype=dtype)
+        return np.asfortranarray(arr)
+    if dtype is not None:
+        return np.ascontiguousarray(arr, dtype=dtype)
+    return np.ascontiguousarray(arr)
 
 
 def ensure_single_chunk_axes(

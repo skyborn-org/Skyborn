@@ -35,7 +35,7 @@ Examples:
     >>> masked_data = ma.array(data, mask=mask)
     >>>
     >>> # Fill the missing values
-    >>> filled_data, converged = fill(masked_data, xdim=1, ydim=0, eps=1e-4)
+    >>> filled_data, converged = fill(masked_data, lon_dim=1, lat_dim=0, eps=1e-4)
     >>> print(f"Convergence: {converged}")
 
 Note:
@@ -55,13 +55,39 @@ from skybornbackend.gridfill._gridfill import (
 )
 from skybornbackend.gridfill._gridfill import poisson_fill_grids as _poisson_fill_grids
 
+from skyborn._param_compat import resolve_deprecated_kwargs
 from skyborn._xarray_dispatch import is_xarray_dataarray
 
 _UNSET: Any = object()
+_GRIDFILL_LEGACY_ALIASES = {
+    "xdim": "lon_dim",
+    "ydim": "lat_dim",
+    "x_dim": "lon_dim",
+    "y_dim": "lat_dim",
+}
 
 _DEFAULT_POISSON_FILL_GRIDS = _poisson_fill_grids
 
 __all__ = ["fill"]
+
+
+def _normalize_spatial_dims(ndim: int, xdim: int, ydim: int) -> tuple[int, int]:
+    """Normalize negative spatial dimension indices into ``[0, ndim)``."""
+    norm_xdim = xdim + ndim if xdim < 0 else xdim
+    norm_ydim = ydim + ndim if ydim < 0 else ydim
+    if (
+        norm_xdim < 0
+        or norm_xdim >= ndim
+        or norm_ydim < 0
+        or norm_ydim >= ndim
+        or norm_xdim == norm_ydim
+    ):
+        raise ValueError(
+            "xdim and ydim must be the numbers of "
+            "the array dimensions corresponding to the "
+            "x-coordinate and y-coordinate respectively"
+        )
+    return norm_xdim, norm_ydim
 
 
 def _order_dims(grid: np.ndarray, xpos: int, ypos: int) -> tuple[np.ndarray, list]:
@@ -99,16 +125,10 @@ def _order_dims(grid: np.ndarray, xpos: int, ypos: int) -> tuple[np.ndarray, lis
     >>> reordered, order = _order_dims(data, xpos=2, ypos=1)
     >>> print(reordered.shape)  # (20, 30, 10) -> (lat, lon, time)
     """
+    xpos, ypos = _normalize_spatial_dims(grid.ndim, xpos, ypos)
     outorder = list(range(grid.ndim))
-    try:
-        outorder.remove(xpos)
-        outorder.remove(ypos)
-    except ValueError:
-        raise ValueError(
-            "xdim and ydim must be the numbers of "
-            "the array dimensions corresponding to the "
-            "x-coordinate and y-coordinate respectively"
-        )
+    outorder.remove(xpos)
+    outorder.remove(ypos)
     outorder = [ypos, xpos] + outorder
     grid = np.moveaxis(grid, xpos, 0)
     if ypos < xpos:
@@ -227,12 +247,7 @@ def _fill_with_mask_corder(
     """Zero-copy-layout C-order Poisson fill via ``poisson_fill_corder``."""
     data_arr = np.asarray(raw_data)
     ndim = data_arr.ndim
-    if xdim < 0 or xdim >= ndim or ydim < 0 or ydim >= ndim or xdim == ydim:
-        raise ValueError(
-            "xdim and ydim must be the numbers of "
-            "the array dimensions corresponding to the "
-            "x-coordinate and y-coordinate respectively"
-        )
+    xdim, ydim = _normalize_spatial_dims(ndim, xdim, ydim)
 
     mask_bool = np.asarray(mask, dtype=bool)
     if mask_bool.shape != data_arr.shape:
@@ -299,82 +314,72 @@ def _is_integer(value: Any) -> bool:
 
 def _resolve_xarray_fill_args(
     data: Any,
-    xdim: Any,
-    ydim: Any,
+    lon_dim: Any,
+    lat_dim: Any,
     eps: Any,
-    x_dim: str | None,
-    y_dim: str | None,
-) -> tuple[float, str | None, str | None]:
+    legacy_kwargs: dict[str, Any],
+) -> tuple[float, int | str | None, int | str | None]:
     """Validate and resolve positional/keyword arguments for xarray ``fill`` calls."""
-    resolved_x_dim = x_dim
-    resolved_y_dim = y_dim
-
-    if xdim is None and ydim is None:
-        if eps is None:
-            raise TypeError(
-                "fill() missing required argument: 'eps' (pass fill(data, eps=...) "
-                "or fill(data, eps))"
-            )
-        if not _is_real_number(eps):
-            raise TypeError(
-                f"eps must be a numeric tolerance, got {type(eps).__name__}"
-            )
-        return float(eps), resolved_x_dim, resolved_y_dim
-
-    # NumPy-style integer axis call: fill(da, xdim=1, ydim=0, eps=1e-4)
-    if _is_integer(xdim) and _is_integer(ydim) and eps is not None:
-        if not _is_real_number(eps):
-            raise TypeError(
-                f"eps must be a numeric tolerance, got {type(eps).__name__}"
-            )
-        if resolved_x_dim is not None:
-            raise TypeError("fill() got multiple values for argument 'x_dim'")
-        if resolved_y_dim is not None:
-            raise TypeError("fill() got multiple values for argument 'y_dim'")
-        try:
-            resolved_x_dim = str(data.dims[int(xdim)])
-            resolved_y_dim = str(data.dims[int(ydim)])
-        except IndexError as exc:
-            raise ValueError(
-                f"xdim={xdim} or ydim={ydim} is out of bounds for DataArray with "
-                f"dims {data.dims}"
-            ) from exc
-        return float(eps), resolved_x_dim, resolved_y_dim
-
-    # Xarray positional style: fill(da, eps[, x_dim[, y_dim]])
-    if _is_real_number(xdim):
-        if ydim is None and eps is not None:
+    # Xarray positional style: fill(da, eps[, lon_dim[, lat_dim]])
+    is_numpy_style_int_call = (
+        _is_integer(lon_dim) and _is_integer(lat_dim) and eps is not None
+    )
+    if (
+        lon_dim is not None
+        and _is_real_number(lon_dim)
+        and not is_numpy_style_int_call
+    ):
+        if lat_dim is None and eps is not None:
             raise TypeError("fill() got multiple values for argument 'eps'")
-        if ydim is not None and not isinstance(ydim, str):
+        if lat_dim is not None and not isinstance(lat_dim, str):
             raise TypeError(
-                "For xarray.DataArray inputs, positional x_dim must be a dimension "
-                f"name (str), got {type(ydim).__name__}"
+                "For xarray.DataArray inputs, positional lon_dim must be a dimension "
+                f"name (str), got {type(lat_dim).__name__}"
             )
         if eps is not None and not isinstance(eps, str):
             raise TypeError(
-                "For xarray.DataArray inputs, positional y_dim must be a dimension "
+                "For xarray.DataArray inputs, positional lat_dim must be a dimension "
                 f"name (str), got {type(eps).__name__}"
             )
-        if ydim is not None:
-            if resolved_x_dim is not None:
-                raise TypeError("fill() got multiple values for argument 'x_dim'")
-            resolved_x_dim = ydim
-        if eps is not None:
-            if resolved_y_dim is not None:
-                raise TypeError("fill() got multiple values for argument 'y_dim'")
-            resolved_y_dim = eps
-        return float(xdim), resolved_x_dim, resolved_y_dim
+        resolved_eps = float(lon_dim)
+        pos_lon_dim: int | str | None = lat_dim
+        pos_lat_dim: int | str | None = eps
+        resolved = resolve_deprecated_kwargs(
+            "fill",
+            {"lon_dim": pos_lon_dim, "lat_dim": pos_lat_dim},
+            _GRIDFILL_LEGACY_ALIASES,
+            legacy_kwargs,
+            stacklevel=4,
+        )
+        return resolved_eps, resolved["lon_dim"], resolved["lat_dim"]
 
-    raise TypeError(
-        "Invalid arguments for xarray.DataArray fill(); expected "
-        "fill(data, eps, x_dim=None, y_dim=None, ...) or fill(data, eps=...)."
+    resolved = resolve_deprecated_kwargs(
+        "fill",
+        {"lon_dim": lon_dim, "lat_dim": lat_dim},
+        _GRIDFILL_LEGACY_ALIASES,
+        legacy_kwargs,
+        stacklevel=4,
     )
+    resolved_lon_dim = resolved["lon_dim"]
+    resolved_lat_dim = resolved["lat_dim"]
+
+    if eps is None:
+        raise TypeError(
+            "fill() missing required argument: 'eps' (pass fill(data, eps=...) "
+            "or fill(data, eps))"
+        )
+    if not _is_real_number(eps):
+        raise TypeError(
+            f"eps must be a numeric tolerance, got {type(eps).__name__}"
+        )
+
+    return float(eps), resolved_lon_dim, resolved_lat_dim
 
 
 def fill(
     grids: ma.MaskedArray | Any,
-    xdim: int | float | None = None,
-    ydim: int | str | None = None,
+    lon_dim: int | float | str | None = None,
+    lat_dim: int | str | None = None,
     eps: float | str | None = None,
     relax: float = 0.6,
     itermax: int = 100,
@@ -384,9 +389,8 @@ def fill(
     initial_value: float = 0.0,
     verbose: bool = False,
     *,
-    x_dim: str | None = None,
-    y_dim: str | None = None,
     keep_attrs: Any = _UNSET,
+    **legacy_kwargs: Any,
 ) -> Any:
     """
     Fill missing values in grids using Poisson equation solver.
@@ -398,13 +402,17 @@ def fill(
 
     Parameters
     ----------
-    grids : numpy.ma.MaskedArray
-        Masked array containing data with missing values to fill. Missing
-        values are indicated by the mask.
-    xdim : int
-        Index of the dimension representing the x-coordinate (longitude)
-    ydim : int
-        Index of the dimension representing the y-coordinate (latitude)
+    grids : numpy.ma.MaskedArray or xarray.DataArray
+        Masked array or ``xarray.DataArray`` containing data with missing values
+        to fill. Missing values are indicated by the mask or NaNs.
+    lon_dim : int or str, optional
+        Longitude (x-coordinate) dimension index (for NumPy or xarray; negative
+        indices are supported following NumPy axis conventions) or dimension
+        name (for xarray). Auto-detected when ``None`` for xarray inputs.
+    lat_dim : int or str, optional
+        Latitude (y-coordinate) dimension index (for NumPy or xarray; negative
+        indices are supported following NumPy axis conventions) or dimension
+        name (for xarray). Auto-detected when ``None`` for xarray inputs.
     eps : float
         Convergence tolerance. Iteration stops when the maximum residual
         falls below this threshold.
@@ -436,29 +444,24 @@ def fill(
         Default: 0.0
     verbose : bool, optional
         Print convergence information for each grid. Default: False
-    x_dim : str, optional
-        Longitude dimension name when ``grids`` is an ``xarray.DataArray``.
-        Auto-detected from coordinate metadata if omitted.
-    y_dim : str, optional
-        Latitude dimension name when ``grids`` is an ``xarray.DataArray``.
-        Auto-detected from coordinate metadata if omitted.
     keep_attrs : bool, optional
         Whether to preserve input ``xarray.DataArray`` attributes on the
         returned DataArray (defaults to ``True`` for xarray inputs).
 
     Returns
     -------
-    filled_grids : numpy.ndarray
+    filled_grids : numpy.ndarray or xarray.DataArray
         Array with missing values filled, same shape as input
     converged : numpy.ndarray
         Boolean array indicating convergence status for each 2D grid slice
+        (returned for NumPy inputs)
 
     Raises
     ------
     TypeError
-        If input is not a masked array
+        If input is not a masked array or conflicting parameters are passed
     ValueError
-        If xdim or ydim are invalid dimension indices
+        If lon_dim or lat_dim are invalid dimension indices
 
     Notes
     -----
@@ -470,6 +473,9 @@ def fill(
 
     where the residual is computed using a 5-point stencil.
 
+    Compatibility: the legacy keyword aliases ``xdim``, ``ydim``, ``x_dim``,
+    and ``y_dim`` are still accepted with a ``DeprecationWarning`` and are
+    scheduled for removal in Skyborn 1.0; prefer ``lon_dim`` and ``lat_dim``.
 
     Examples
     --------
@@ -486,7 +492,7 @@ def fill(
     >>> masked_data = ma.array(data, mask=mask)
     >>>
     >>> # Fill missing values
-    >>> filled, converged = fill(masked_data, xdim=1, ydim=0, eps=1e-4)
+    >>> filled, converged = fill(masked_data, lon_dim=1, lat_dim=0, eps=1e-4)
     >>> print(f"Converged: {converged[0]}")
 
     Fill multiple time steps:
@@ -497,7 +503,7 @@ def fill(
     >>> mask_3d[:, 20:30, 40:60] = True
     >>> masked_3d = ma.array(data_3d, mask=mask_3d)
     >>>
-    >>> filled_3d, converged_3d = fill(masked_3d, xdim=2, ydim=1, eps=1e-4)
+    >>> filled_3d, converged_3d = fill(masked_3d, lon_dim=2, lat_dim=1, eps=1e-4)
     >>> print(f"Convergence rate: {converged_3d.mean():.1%}")
 
     See Also
@@ -508,8 +514,8 @@ def fill(
     skyborn.gridfill.xarray.fill : Fill xarray DataArrays with automatic coordinate detection
     """
     if is_xarray_dataarray(grids):
-        resolved_eps, resolved_x_dim, resolved_y_dim = _resolve_xarray_fill_args(
-            grids, xdim, ydim, eps, x_dim, y_dim
+        resolved_eps, resolved_lon_dim, resolved_lat_dim = _resolve_xarray_fill_args(
+            grids, lon_dim, lat_dim, eps, legacy_kwargs
         )
         resolved_keep_attrs = True if keep_attrs is _UNSET else bool(keep_attrs)
         from .xarray import fill as _fill_xarray
@@ -517,8 +523,8 @@ def fill(
         return _fill_xarray(
             grids,
             eps=resolved_eps,
-            x_dim=resolved_x_dim,
-            y_dim=resolved_y_dim,
+            lon_dim=resolved_lon_dim,
+            lat_dim=resolved_lat_dim,
             relax=relax,
             itermax=itermax,
             initzonal=initzonal,
@@ -529,29 +535,43 @@ def fill(
             keep_attrs=resolved_keep_attrs,
         )
 
-    if x_dim is not None or y_dim is not None:
+    if legacy_kwargs.get("x_dim") is not None or legacy_kwargs.get("y_dim") is not None:
         raise TypeError(
             "x_dim and y_dim are only supported for xarray.DataArray inputs; "
-            "pass integer xdim and ydim for NumPy masked arrays."
+            "pass integer lon_dim and lat_dim for NumPy masked arrays."
         )
+
+    resolved = resolve_deprecated_kwargs(
+        "fill",
+        {"lon_dim": lon_dim, "lat_dim": lat_dim},
+        _GRIDFILL_LEGACY_ALIASES,
+        legacy_kwargs,
+    )
+    resolved_lon = resolved["lon_dim"]
+    resolved_lat = resolved["lat_dim"]
+
     if keep_attrs is not _UNSET:
         raise TypeError("keep_attrs is only supported for xarray.DataArray inputs.")
 
     if not hasattr(grids, "mask") or not hasattr(grids, "filled"):
         raise TypeError("grids must be a masked array")
 
-    if xdim is None or ydim is None or eps is None:
+    if resolved_lon is None or resolved_lat is None or eps is None:
         raise TypeError(
             "fill() missing required arguments for NumPy masked array: "
-            "'xdim', 'ydim', and 'eps'"
+            "'lon_dim', 'lat_dim', and 'eps'"
         )
-    if not _is_integer(xdim) or not _is_integer(ydim) or not _is_real_number(eps):
+    if (
+        not _is_integer(resolved_lon)
+        or not _is_integer(resolved_lat)
+        or not _is_real_number(eps)
+    ):
         raise TypeError(
-            "For NumPy masked arrays, xdim and ydim must be integers and eps must be numeric."
+            "For NumPy masked arrays, lon_dim and lat_dim must be integers and eps must be numeric."
         )
 
-    xdim_int = int(xdim)
-    ydim_int = int(ydim)
+    xdim_int = int(resolved_lon)
+    ydim_int = int(resolved_lat)
     eps_float = float(eps)
     cyclic_bool = False if cyclic is None else bool(cyclic)
 
