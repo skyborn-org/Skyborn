@@ -71,7 +71,7 @@ def test_valid_docs_tree_passes(
     assert exit_code == 0
     assert captured.err == ""
     assert (
-        "Verified 10 static HTML pages and 19 required assets cleanly." in captured.out
+        "Verified 11 static HTML pages and 20 required assets cleanly." in captured.out
     )
 
 

@@ -67,6 +67,31 @@ pip install "skyborn[grib]"
 
 **Full documentation is available at: [Documentation](https://skyborn.readthedocs.io/en/latest/)**
 
+## Quick Start (Offline Synthetic Data)
+
+Run Skyborn diagnostics immediately after `pip install skyborn` with zero external NetCDF files or network access using `skyborn.datasets`:
+
+```python
+import skyborn
+from skyborn.calc.mann_kendall import mann_kendall_xarray
+from skyborn.gridfill.xarray import gridfill
+from skyborn.windspharm.xarray import VectorWind
+
+# 1. Global wind diagnostics (streamfunction & velocity potential)
+wind_ds = skyborn.datasets.example_wind()
+sf, vp = VectorWind(wind_ds["u"], wind_ds["v"]).sfvp()
+
+# 2. Spherical gap filling on masked fields
+masked_ds = skyborn.datasets.example_masked_field()
+temp_filled = gridfill(masked_ds["temperature"])
+
+# 3. Multidimensional Mann-Kendall trends on monthly gridded time series
+series_ds = skyborn.datasets.example_monthly_series()
+trends = mann_kendall_xarray(series_ds["precip"], dim="time", test="hamed_rao")
+```
+
+Switching from NCL, MetPy, GeoCAT, `windspharm`, or `pymannkendall`? See the side-by-side [Migration Guide](https://skyborn-org.github.io/Skyborn/migration.html).
+
 ## Key Features & Submodules
 
 ### Spatial Trend Analysis & Climate Index Regression
@@ -102,7 +127,10 @@ Skyborn provides high-throughput spatial trend calculation, multidimensional Man
 ```python
 import cartopy.crs as ccrs
 import matplotlib.pyplot as plt
+import skyborn
 from skyborn.plot import curly_vector
+
+ds = skyborn.datasets.example_wind()
 
 fig = plt.figure(figsize=(12, 6))
 ax = plt.axes(projection=ccrs.Robinson(central_longitude=180))
